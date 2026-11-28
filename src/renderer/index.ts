@@ -40,6 +40,9 @@ window.followmeow.onFrame((frame) => {
     model.asset,
     model.glyph,
     model.scaleX,
+    model.width,
+    model.height,
+    model.opacity,
   ].join(":");
   if (visualKey === lastVisualKey) {
     return;
@@ -47,6 +50,15 @@ window.followmeow.onFrame((frame) => {
   lastVisualKey = visualKey;
   canvas.dataset.visible = String(model.visible);
   canvas.dataset.facing = model.scaleX === 1 ? "right" : "left";
+  canvas.style.width = `${model.width}px`;
+  canvas.style.height = `${model.height}px`;
+  canvas.style.setProperty("--followmeow-opacity", String(model.opacity));
+  cat.style.width = `${model.width}px`;
+  cat.style.height = `${model.height}px`;
+  const visualScale = model.width / 144;
+  glyph.style.width = `${28 * visualScale}px`;
+  glyph.style.fontSize = `${17 * visualScale}px`;
+  glyph.style.lineHeight = `${24 * visualScale}px`;
   cat.src = model.asset;
   cat.style.transform = `scaleX(${model.scaleX})`;
   glyphTransition.update(model.glyph);

@@ -8,6 +8,9 @@ export type RenderViewModel = Readonly<{
   asset: string;
   glyph: "" | "A" | "한";
   scaleX: -1 | 1;
+  width: number;
+  height: number;
+  opacity: number;
 }>;
 
 const HIDDEN_MODEL: RenderViewModel = {
@@ -15,6 +18,9 @@ const HIDDEN_MODEL: RenderViewModel = {
   asset: "./assets/cat-idle.svg",
   glyph: "",
   scaleX: 1,
+  width: 144,
+  height: 96,
+  opacity: 1,
 };
 
 function frameAsset(frame: Extract<RenderFrame, { kind: "show" }>): string {
@@ -42,5 +48,8 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     asset: frameAsset(frame),
     glyph: frame.glyph === "hidden" ? "" : frame.glyph,
     scaleX: frame.facesRight ? 1 : -1,
+    width: frame.bounds.width,
+    height: frame.bounds.height,
+    opacity: frame.opacityPercent / 100,
   };
 }

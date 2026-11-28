@@ -14,6 +14,8 @@ describe("renderer view model", () => {
       sequence: 1,
       observedAtMs: 1,
       bounds: { x: 2, y: 3, width: 144, height: 96 },
+      catSizePercent: 100,
+      opacityPercent: 100,
       motion,
       facesRight: true,
       glyph: "A",
@@ -22,6 +24,9 @@ describe("renderer view model", () => {
     expect(model.asset).toBe(asset);
     expect(model.glyph).toBe("A");
     expect(model.scaleX).toBe(1);
+    expect(model.width).toBe(144);
+    expect(model.height).toBe(96);
+    expect(model.opacity).toBe(1);
   });
 
   it("alternates walk assets, mirrors left, and clears hidden frames", () => {
@@ -30,6 +35,8 @@ describe("renderer view model", () => {
       sequence: 2,
       observedAtMs: 2,
       bounds: { x: 2, y: 3, width: 144, height: 96 },
+      catSizePercent: 100,
+      opacityPercent: 75,
       motion: "walk",
       facesRight: false,
       glyph: "hidden",
@@ -39,6 +46,9 @@ describe("renderer view model", () => {
       asset: "./assets/cat-walk-2.svg",
       glyph: "",
       scaleX: -1,
+      width: 144,
+      height: 96,
+      opacity: 0.75,
     });
     expect(
       toViewModel({
@@ -52,6 +62,9 @@ describe("renderer view model", () => {
       asset: "./assets/cat-idle.svg",
       glyph: "",
       scaleX: 1,
+      width: 144,
+      height: 96,
+      opacity: 1,
     });
   });
 });

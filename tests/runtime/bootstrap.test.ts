@@ -71,7 +71,9 @@ describe("packaged browser runtime", () => {
       kind: "show",
       sequence: 1,
       observedAtMs: 1,
-      bounds: { x: 10, y: 20, width: 144, height: 96 },
+      bounds: { x: 10, y: 20, width: 216, height: 144 },
+      catSizePercent: 150,
+      opacityPercent: 75,
       motion: "idle",
       facesRight: true,
       glyph: "A",
@@ -82,6 +84,13 @@ describe("packaged browser runtime", () => {
       document.querySelector<HTMLElement>("#followmeow-canvas")?.dataset
         .visible,
     ).toBe("true");
+    const canvas =
+      document.querySelector<HTMLElement>("#followmeow-canvas");
+    expect(canvas?.style.width).toBe("216px");
+    expect(canvas?.style.height).toBe("144px");
+    expect(canvas?.style.getPropertyValue("--followmeow-opacity")).toBe("0.75");
+    expect(cat?.style.width).toBe("216px");
+    expect(cat?.style.height).toBe("144px");
     expect(document.querySelector("#followmeow-glyph")?.textContent).toBe("A");
     onFrame?.({
       ...firstFrame,
@@ -163,6 +172,8 @@ describe("packaged preload runtime", () => {
         sequence: 1,
         observedAtMs: 1,
         bounds: { x: 0, y: 0, width: 144, height: 96 },
+        catSizePercent: 100,
+        opacityPercent: 100,
         motion: "idle",
         facesRight: true,
         glyph: "hidden",

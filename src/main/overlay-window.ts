@@ -125,6 +125,10 @@ export class OverlayWindow {
       "show",
       roundedX,
       roundedY,
+      Math.round(frame.bounds.width),
+      Math.round(frame.bounds.height),
+      frame.catSizePercent,
+      frame.opacityPercent,
       frame.motion,
       phaseBucket,
       frame.facesRight ? 1 : 0,
@@ -135,13 +139,18 @@ export class OverlayWindow {
     }
     this.lastShowKey = showKey;
 
-    const boundsKey = `${roundedX}:${roundedY}`;
+    const boundsKey = [
+      roundedX,
+      roundedY,
+      Math.round(frame.bounds.width),
+      Math.round(frame.bounds.height),
+    ].join(":");
     if (boundsKey !== this.lastBoundsKey) {
       this.window.setBounds({
       x: roundedX,
       y: roundedY,
-      width: OVERLAY_SIZE.width,
-      height: OVERLAY_SIZE.height,
+      width: Math.round(frame.bounds.width),
+      height: Math.round(frame.bounds.height),
       });
       this.lastBoundsKey = boundsKey;
     }
