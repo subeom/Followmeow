@@ -6,6 +6,7 @@ import {
   OVERLAY_SIZE,
   type DisplaySnapshot,
   type Point,
+  type Size,
 } from "./types";
 
 export const FOLLOWER_GAP_DIP = 34;
@@ -34,7 +35,12 @@ export function findContainingDisplay(
   );
 }
 
-export function desiredOverlayOrigin(cursor: Point, heading: Point): Point {
+export function desiredOverlayOrigin(
+  cursor: Point,
+  heading: Point,
+  size: Size = OVERLAY_SIZE,
+  gap: number = FOLLOWER_GAP_DIP,
+): Point {
   if (!isFinitePoint(cursor) || !isFinitePoint(heading)) {
     throw new RangeError("cursor and heading must be finite");
   }
@@ -43,17 +49,18 @@ export function desiredOverlayOrigin(cursor: Point, heading: Point): Point {
     Number.isFinite(length) && length > 0.0001
       ? { x: heading.x / length, y: heading.y / length }
       : { x: 1, y: 0 };
-  const centerDistance = FOLLOWER_GAP_DIP + OVERLAY_SIZE.width / 2;
+  const centerDistance = gap + size.width / 2;
 
   return {
-    x: cursor.x - unit.x * centerDistance - OVERLAY_SIZE.width / 2,
-    y: cursor.y - unit.y * centerDistance - OVERLAY_SIZE.height / 2,
+    x: cursor.x - unit.x * centerDistance - size.width / 2,
+    y: cursor.y - unit.y * centerDistance - size.height / 2,
   };
 }
 
 export function clampOverlayOrigin(
   origin: Point,
   display: DisplaySnapshot,
+  size: Size = OVERLAY_SIZE,
 ): Point | null {
   if (!isFinitePoint(origin)) {
     return null;
@@ -62,10 +69,10 @@ export function clampOverlayOrigin(
   const { bounds } = display;
   const minimumX = bounds.x + DISPLAY_MARGIN_DIP;
   const maximumX =
-    bounds.x + bounds.width - DISPLAY_MARGIN_DIP - OVERLAY_SIZE.width;
+    bounds.x + bounds.width - DISPLAY_MARGIN_DIP - size.width;
   const minimumY = bounds.y + DISPLAY_MARGIN_DIP;
   const maximumY =
-    bounds.y + bounds.height - DISPLAY_MARGIN_DIP - OVERLAY_SIZE.height;
+    bounds.y + bounds.height - DISPLAY_MARGIN_DIP - size.height;
 
   if (
     ![minimumX, maximumX, minimumY, maximumY].every(Number.isFinite) ||
@@ -85,10 +92,11 @@ function clearOfCursor(
   origin: Point,
   cursor: Point,
   gap: number,
+  size: Size,
 ): boolean {
   return (
     origin.x >= cursor.x + gap ||
-    origin.x + OVERLAY_SIZE.width <= cursor.x - gap
+    origin.x + size.width <= cursor.x - gap
   );
 }
 
@@ -96,38 +104,44 @@ export function clampOverlayOriginClearOfCursor(
   origin: Point,
   cursor: Point,
   display: DisplaySnapshot,
+  size: Size = OVERLAY_SIZE,
+  gap: number = FOLLOWER_GAP_DIP,
 ): Point | null {
   if (!isFinitePoint(origin) || !isFinitePoint(cursor)) {
     return null;
   }
 
-  const request = clampOverlayOrigin(origin, display);
+  const request = clampOverlayOrigin(origin, display, size);
   if (request === null) {
     return null;
   }
-  if (clearOfCursor(request, cursor, FOLLOWER_GAP_DIP)) {
+  if (clearOfCursor(request, cursor, gap, size)) {
     return request;
   }
 
-  for (const gap of [FOLLOWER_GAP_DIP, 0]) {
+  for (const candidateGap of [gap, 0]) {
     const candidates = [
       clampOverlayOrigin(
         {
-          x: cursor.x - gap - OVERLAY_SIZE.width,
+          x: cursor.x - candidateGap - size.width,
           y: request.y,
         },
         display,
+        size,
       ),
       clampOverlayOrigin(
         {
-          x: cursor.x + gap,
+          x: cursor.x + candidateGap,
           y: request.y,
         },
         display,
+        size,
       ),
     ]
       .filter((candidate): candidate is Point => candidate !== null)
-      .filter((candidate) => clearOfCursor(candidate, cursor, gap))
+      .filter((candidate) =>
+        clearOfCursor(candidate, cursor, candidateGap, size),
+      )
       .sort(
         (left, right) =>
           Math.abs(left.x - origin.x) - Math.abs(right.x - origin.x),

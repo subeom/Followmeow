@@ -92,8 +92,11 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
   if (value.kind === "show") {
     const keys = Object.keys(value).sort();
     return (
-      keys.join(",") === "bounds,facesRight,glyph,kind,motion,observedAtMs,phaseMs,sequence" &&
+      keys.join(",") ===
+        "bounds,catSizePercent,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence" &&
       isRect(value.bounds) &&
+      [75, 100, 125, 150].includes(value.catSizePercent as number) &&
+      [50, 75, 90, 100].includes(value.opacityPercent as number) &&
       MOTION_STATES.includes(value.motion as MotionState) &&
       typeof value.facesRight === "boolean" &&
       LANGUAGE_GLYPHS.includes(value.glyph as LanguageGlyph) &&

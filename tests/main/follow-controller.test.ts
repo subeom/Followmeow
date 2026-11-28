@@ -45,6 +45,54 @@ describe("follow controller", () => {
     });
   });
 
+  it("emits selected appearance and responds to live size changes", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      {
+        ...defaultSettings("darwin"),
+        catSizePercent: 150,
+        opacityPercent: 75,
+        cursorGapDip: 48,
+      },
+      true,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      bounds: {
+        width: 216,
+        height: 144,
+      },
+      catSizePercent: 150,
+      opacityPercent: 75,
+    });
+    if (frames.at(-1)?.kind === "show") {
+      expect(excludesCursor(frames.at(-1), { x: 500, y: 400 })).toBe(true);
+    }
+
+    controller.setSettings({
+      ...defaultSettings("darwin"),
+      catSizePercent: 75,
+      opacityPercent: 50,
+      cursorGapDip: 24,
+    });
+    controller.tick(sample(2, 500, 1_016), 1_016);
+
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      bounds: {
+        width: 108,
+        height: 72,
+      },
+      catSizePercent: 75,
+      opacityPercent: 50,
+    });
+    expect(frames).toHaveLength(2);
+  });
+
   it("hides stale samples without preserving the glyph", () => {
     const frames: RenderFrame[] = [];
     const controller = new FollowController(

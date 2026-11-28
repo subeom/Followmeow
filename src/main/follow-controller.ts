@@ -20,7 +20,7 @@ import {
 import { evaluateVisibility } from "../domain/policy";
 import {
   MAX_FRAME_STEPS,
-  OVERLAY_SIZE,
+  overlaySizeForPercent,
   type AppSettings,
   type CursorSample,
   type DisplaySnapshot,
@@ -144,7 +144,8 @@ export class FollowController {
     }
     this.previousDisplayGeneration = current.displayGeneration;
 
-    const target = this.targetOrigin(current, display);
+    const overlaySize = overlaySizeForPercent(this.settings.catSizePercent);
+    const target = this.targetOrigin(current, display, overlaySize);
     if (target === null) {
       this.resetMotion();
       this.emitHide("screen-unknown", nowMs);
@@ -165,6 +166,8 @@ export class FollowController {
       this.follower.position,
       current.cursor,
       display,
+      overlaySize,
+      this.settings.cursorGapDip,
     );
     if (clampedFollower === null) {
       this.resetMotion();
@@ -202,9 +205,10 @@ export class FollowController {
       bounds: {
         x: this.follower.position.x,
         y: this.follower.position.y,
-        width: OVERLAY_SIZE.width,
-        height: OVERLAY_SIZE.height,
+        ...overlaySize,
       },
+      catSizePercent: this.settings.catSizePercent,
+      opacityPercent: this.settings.opacityPercent,
       motion: state,
       facesRight: this.facesRight,
       glyph: this.resolveGlyph(nowMs),
@@ -216,6 +220,7 @@ export class FollowController {
   private targetOrigin(
     sample: CursorSample,
     display: DisplaySnapshot,
+    overlaySize: Readonly<{ width: number; height: number }>,
   ): Point | null {
     if (this.lastSample !== null) {
       const deltaX = sample.cursor.x - this.lastSample.cursor.x;
@@ -264,9 +269,16 @@ export class FollowController {
       }
     }
     return clampOverlayOriginClearOfCursor(
-      desiredOverlayOrigin(sample.cursor, this.heading),
+      desiredOverlayOrigin(
+        sample.cursor,
+        this.heading,
+        overlaySize,
+        this.settings.cursorGapDip,
+      ),
       sample.cursor,
       display,
+      overlaySize,
+      this.settings.cursorGapDip,
     );
   }
 
@@ -374,6 +386,10 @@ export class FollowController {
       "show",
       Math.round(frame.bounds.x),
       Math.round(frame.bounds.y),
+      frame.bounds.width,
+      frame.bounds.height,
+      frame.catSizePercent,
+      frame.opacityPercent,
       frame.motion,
       phaseBucket,
       frame.facesRight ? 1 : 0,

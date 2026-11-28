@@ -11,6 +11,13 @@ export const SAMPLE_INTERVAL_MS = 16;
 export type Point = Readonly<{ x: number; y: number }>;
 export type Size = Readonly<{ width: number; height: number }>;
 export type Rect = Point & Size;
+
+export function overlaySizeForPercent(catSizePercent: number): Size {
+  return {
+    width: Math.round((OVERLAY_SIZE.width * catSizePercent) / 100),
+    height: Math.round((OVERLAY_SIZE.height * catSizePercent) / 100),
+  };
+}
 export type DisplaySnapshot = Readonly<{
   id: number;
   bounds: Rect;
@@ -62,6 +69,8 @@ export type RenderFrame =
       sequence: number;
       observedAtMs: number;
       bounds: Rect;
+      catSizePercent: 75 | 100 | 125 | 150;
+      opacityPercent: 50 | 75 | 90 | 100;
       motion: MotionState;
       facesRight: boolean;
       glyph: LanguageGlyph;

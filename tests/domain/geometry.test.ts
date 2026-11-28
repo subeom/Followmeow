@@ -5,7 +5,10 @@ import {
   desiredOverlayOrigin,
   findContainingDisplay,
 } from "../../src/domain/geometry";
-import type { DisplaySnapshot } from "../../src/domain/types";
+import {
+  overlaySizeForPercent,
+  type DisplaySnapshot,
+} from "../../src/domain/types";
 
 const left: DisplaySnapshot = {
   id: 2,
@@ -30,6 +33,23 @@ describe("display geometry", () => {
     });
   });
 
+  it("derives preset overlay sizes and uses the selected cursor gap", () => {
+    expect(overlaySizeForPercent(75)).toEqual({ width: 108, height: 72 });
+    expect(overlaySizeForPercent(100)).toEqual({ width: 144, height: 96 });
+    expect(overlaySizeForPercent(150)).toEqual({ width: 216, height: 144 });
+    expect(
+      desiredOverlayOrigin(
+        { x: 1000, y: 500 },
+        { x: 1, y: 0 },
+        { width: 216, height: 144 },
+        48,
+      ),
+    ).toEqual({
+      x: 736,
+      y: 428,
+    });
+  });
+
   it("mirrors the follower position for a left-facing cursor", () => {
     expect(desiredOverlayOrigin({ x: 1000, y: 500 }, { x: -1, y: 0 })).toEqual({
       x: 1034,
@@ -46,6 +66,32 @@ describe("display geometry", () => {
       x: 1768,
       y: 976,
     });
+  });
+
+  it("clamps every selected Cat size inside the display and clear of the cursor", () => {
+    for (const percent of [75, 100, 125, 150] as const) {
+      const size = overlaySizeForPercent(percent);
+      const clamped = clampOverlayOrigin(
+        { x: 2_000, y: 1_200 },
+        primary,
+        size,
+      );
+      expect(clamped).toEqual({
+        x: primary.bounds.width - 8 - size.width,
+        y: primary.bounds.height - 8 - size.height,
+      });
+      const clear = clampOverlayOriginClearOfCursor(
+        clamped!,
+        { x: 1_900, y: 900 },
+        primary,
+        size,
+        48,
+      );
+      expect(clear).not.toBeNull();
+      expect(
+        clear!.x >= 1_948 || clear!.x + size.width <= 1_852,
+      ).toBe(true);
+    }
   });
 
   it("rejects a non-finite origin or a display smaller than the overlay", () => {
