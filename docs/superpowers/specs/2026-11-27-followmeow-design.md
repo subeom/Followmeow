@@ -356,6 +356,9 @@ state; it must not report success.
 | `enabled` | boolean | `true` | Tray `Enable Followmeow` |
 | `languageMode` | `automatic`, `hidden`, `A`, `한` | `automatic` | Tray `Torso label` submenu |
 | `followSpeedPercent` | integer 75-150 | `100` | Tray `Follow speed` submenu |
+| `catSizePercent` | `75`, `100`, `125`, `150` | `100` | Tray `Cat size` submenu |
+| `opacityPercent` | `50`, `75`, `90`, `100` | `100` | Tray `Opacity` submenu |
+| `cursorGapDip` | `24`, `34`, `48` | `34` | Tray `Cursor distance` submenu |
 | `showOverFullScreen` | boolean | `true` on macOS; `false` on Windows | macOS tray `Show over full screen`; omitted on Windows |
 | `launchAtLogin` | boolean | `false` | Tray `Launch at login` |
 | `motionPolicy` | `system`, `reduced` | `system` | Validated settings file; tray `Reduce motion` toggle |
@@ -379,12 +382,15 @@ The menu order and labels are stable:
 4. `Torso label` submenu: `Automatic`, `Hidden`, `A`, `한`
 5. `Follow speed` submenu: `Calm (75%)`, `Normal (100%)`, `Playful (125%)`,
    `Quick (150%)`
-6. `Reduce motion`
-7. `Show over full screen` (macOS only; omitted on Windows)
-8. `Launch at login`
-9. separator
-10. `About Followmeow` (opens the locally packaged notices document)
-11. `Quit`
+6. `Cat size` submenu: `75%`, `100%`, `125%`, `150%`
+7. `Opacity` submenu: `50%`, `75%`, `90%`, `100%`
+8. `Cursor distance` submenu: `Close (24)`, `Normal (34)`, `Far (48)`
+9. `Reduce motion`
+10. `Show over full screen` (macOS only; omitted on Windows)
+11. `Launch at login`
+12. separator
+13. `About Followmeow` (opens the locally packaged notices document)
+14. `Quit`
 
 Checkbox and radio state comes from the last successfully persisted settings
 snapshot. A failed setting write leaves the previous checkmark. A click never
@@ -565,7 +571,7 @@ Implementation is complete only when all criteria are true:
 | Click-through | Underlying browser button receives click through cat | Same | Same | Same |
 | Full-screen | Cat appears in full-screen policy mode on supported workspace; hides if capability is unavailable | Same | No tray control; native borderless/full-screen observation only | Same |
 | Sleep/resume | Cat hides on stale after resume, then recovers without stale position | Same | Same | Same |
-| Tray/settings | Enable, glyph, speed, reduced motion, launch-at-login, and quit persist | Same | Same | Same |
+| Tray/settings | Enable, glyph, speed, Cat size, opacity, cursor distance, reduced motion, launch-at-login, and quit persist | Same | Same | Same |
 | Automatic A/한 | `/usr/bin/defaults` parser follows 2SetHangul/known-Latin layouts; provider failure hides the glyph and backs off | Same | Foreground layout/IME state parser follows Korean-open, Korean-closed, Latin, unknown, and malformed output | Same |
 | Privacy | Runtime request log is empty and OS permission list has no added requirement | Same | Same | Same |
 | Packaging | ZIP unpacks and launches; uninstaller not required on macOS | Same | NSIS installs, launches, and uninstalls | Same |

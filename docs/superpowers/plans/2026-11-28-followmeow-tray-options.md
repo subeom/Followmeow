@@ -22,7 +22,7 @@
 - Test: `tests/main/tray.test.ts`
 - Test: `tests/main/lifecycle.test.ts`
 
-- [ ] **Step 1: Add failing settings, tray, and lifecycle tests**
+- [x] **Step 1: Add failing settings, tray, and lifecycle tests**
 
 Add cases that require:
 
@@ -40,7 +40,7 @@ macOS `Show over full screen` row. Require lifecycle updates for each new
 action and preserve `setFullScreenVisibility(true)` after any unrelated
 appearance change.
 
-- [ ] **Step 2: Run focused RED tests**
+- [x] **Step 2: Run focused RED tests**
 
 Run:
 
@@ -51,7 +51,7 @@ npm test -- --run tests/domain/settings.test.ts tests/main/tray.test.ts tests/ma
 Expected: FAIL because `AppSettings` and `TrayAction` do not yet contain the
 new keys/actions.
 
-- [ ] **Step 3: Implement strict presets**
+- [x] **Step 3: Implement strict presets**
 
 Add `catSizePercent`, `opacityPercent`, and `cursorGapDip` to types, defaults,
 known-key decoding, `isAppSettings`, tray menu radios, and lifecycle action
@@ -65,7 +65,7 @@ CURSOR_GAPS = [24, 34, 48]
 
 Keep `showOverFullScreen` defaults and platform visibility unchanged.
 
-- [ ] **Step 4: Verify focused tests**
+- [x] **Step 4: Verify focused tests**
 
 Run the Step 2 command again.
 
@@ -80,7 +80,7 @@ Expected: PASS, with existing menu and lifecycle behaviors intact.
 - Test: `tests/domain/geometry.test.ts`
 - Test: `tests/main/follow-controller.test.ts`
 
-- [ ] **Step 1: Add failing geometry and controller tests**
+- [x] **Step 1: Add failing geometry and controller tests**
 
 Require a helper for effective size:
 
@@ -92,7 +92,7 @@ Add edge/corner cases for all four Cat sizes and all three cursor gaps. Add a
 controller test that changes Cat size and emits one show frame with the new
 width/height without containing the cursor.
 
-- [ ] **Step 2: Run focused RED tests**
+- [x] **Step 2: Run focused RED tests**
 
 Run:
 
@@ -102,14 +102,14 @@ npm test -- --run tests/domain/geometry.test.ts tests/main/follow-controller.tes
 
 Expected: FAIL because geometry currently hardcodes 144 x 96 and 34 DIP.
 
-- [ ] **Step 3: Parameterize geometry and frame output**
+- [x] **Step 3: Parameterize geometry and frame output**
 
 Implement `overlaySizeForPercent`. Give geometry functions optional explicit
 size/gap parameters with current defaults so unrelated callers remain
 compatible. Use the settings values in `targetOrigin`, follower clamping,
 frame bounds, and frame visual keys.
 
-- [ ] **Step 4: Verify focused tests**
+- [x] **Step 4: Verify focused tests**
 
 Run the Step 2 command again.
 
@@ -128,7 +128,7 @@ Expected: PASS, including all cursor-collision and display-edge assertions.
 - Test: `tests/renderer/view-model.test.ts`
 - Test: `tests/runtime/bootstrap.test.ts`
 
-- [ ] **Step 1: Add failing overlay and runtime tests**
+- [x] **Step 1: Add failing overlay and runtime tests**
 
 Require show frames to contain `catSizePercent` and `opacityPercent`, the view
 model to preserve both, and the packaged renderer to update:
@@ -141,7 +141,7 @@ canvas.style.getPropertyValue("--followmeow-opacity") === "0.75";
 
 Require `OverlayWindow` to pass dynamic width/height into `setBounds`.
 
-- [ ] **Step 2: Run focused RED tests**
+- [x] **Step 2: Run focused RED tests**
 
 Run:
 
@@ -152,14 +152,14 @@ npm test -- --run tests/main/overlay-window.test.ts tests/renderer/view-model.te
 Expected: FAIL because show frames currently omit appearance settings and
 renderer dimensions are hardcoded.
 
-- [ ] **Step 3: Implement dynamic render appearance**
+- [x] **Step 3: Implement dynamic render appearance**
 
 Extend validated show frames with size and opacity. Include size/opacity in
 main/overlay visual keys. Set dynamic `BrowserWindow` bounds and renderer
 canvas dimensions. Use a CSS custom property for opacity, leaving hide
 visibility transition separate from chosen body opacity.
 
-- [ ] **Step 4: Verify focused tests**
+- [x] **Step 4: Verify focused tests**
 
 Run the Step 2 command again.
 
@@ -173,13 +173,13 @@ duplicate unchanged frames remain deduplicated.
 - Modify: `docs/superpowers/specs/2026-11-27-followmeow-design.md`
 - Optional proof: `docs/release-smoke-checklist.md`
 
-- [ ] **Step 1: Update user and developer documentation**
+- [x] **Step 1: Update user and developer documentation**
 
 Add the three tray controls, defaults, value ranges, and renderer/geometry
 data-flow notes. Explicitly state that `Show over full screen` remains macOS
 only and default ON.
 
-- [ ] **Step 2: Run type checking**
+- [x] **Step 2: Run type checking**
 
 Run:
 
@@ -189,7 +189,7 @@ npm run check
 
 Expected: PASS with no TypeScript errors.
 
-- [ ] **Step 3: Run all unit and integration tests**
+- [x] **Step 3: Run all unit and integration tests**
 
 Run:
 
@@ -199,7 +199,7 @@ npm test
 
 Expected: PASS with zero failed tests.
 
-- [ ] **Step 4: Run clean build and packaged renderer smoke**
+- [x] **Step 4: Run clean build and packaged renderer smoke**
 
 Run:
 
@@ -212,7 +212,7 @@ npm run test:runtime:clean
 Expected: PASS. The bundle contains no CommonJS renderer globals, the preload
 forwards only validated frames, and the dynamic canvas/opacity smoke succeeds.
 
-- [ ] **Step 5: Review and commit the implementation**
+- [x] **Step 5: Review and commit the implementation**
 
 Run:
 

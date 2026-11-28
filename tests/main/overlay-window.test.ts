@@ -50,6 +50,32 @@ describe("overlay window", () => {
     });
   });
 
+  it("applies the full-screen policy on macOS", () => {
+    const window = fakeWindow();
+    const overlay = new OverlayWindow(
+      () => window as never,
+      "/app/dist/renderer/index.html",
+    );
+
+    overlay.setFullScreenVisibility(true);
+    overlay.setFullScreenVisibility(false);
+
+    if (process.platform === "darwin") {
+      expect(window.setVisibleOnAllWorkspaces).toHaveBeenNthCalledWith(1, true, {
+        visibleOnFullScreen: true,
+      });
+      expect(window.setVisibleOnAllWorkspaces).toHaveBeenNthCalledWith(
+        2,
+        false,
+        {
+          visibleOnFullScreen: false,
+        },
+      );
+    } else {
+      expect(window.setVisibleOnAllWorkspaces).not.toHaveBeenCalled();
+    }
+  });
+
   it("makes the page click-through and applies show/hide frames", () => {
     const window = fakeWindow();
     const ready = vi.fn();

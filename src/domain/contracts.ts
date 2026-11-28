@@ -119,8 +119,11 @@ export function isAppSettings(value: unknown): value is AppSettings {
     Number.isInteger(value.followSpeedPercent) &&
     value.followSpeedPercent >= 75 &&
     value.followSpeedPercent <= 150 &&
+    isFiniteNumber(value.catSizePercent) &&
     [75, 100, 125, 150].includes(value.catSizePercent) &&
+    isFiniteNumber(value.opacityPercent) &&
     [50, 75, 90, 100].includes(value.opacityPercent) &&
+    isFiniteNumber(value.cursorGapDip) &&
     [24, 34, 48].includes(value.cursorGapDip) &&
     typeof value.showOverFullScreen === "boolean" &&
     typeof value.launchAtLogin === "boolean" &&
