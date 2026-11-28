@@ -17,6 +17,9 @@ const KNOWN_KEYS = [
   "enabled",
   "languageMode",
   "followSpeedPercent",
+  "catSizePercent",
+  "opacityPercent",
+  "cursorGapDip",
   "showOverFullScreen",
   "launchAtLogin",
   "motionPolicy",
@@ -33,6 +36,9 @@ export function defaultSettings(platform: PlatformName): AppSettings {
     enabled: true,
     languageMode: "automatic",
     followSpeedPercent: 100,
+    catSizePercent: 100,
+    opacityPercent: 100,
+    cursorGapDip: 34,
     showOverFullScreen: platform === "darwin",
     launchAtLogin: false,
     motionPolicy: "system",
@@ -86,6 +92,36 @@ export function decodeSettings(
     warnings.push("invalid-key:followSpeedPercent");
   }
 
+  let catSizePercent = defaults.catSizePercent;
+  if (
+    typeof value.catSizePercent === "number" &&
+    [75, 100, 125, 150].includes(value.catSizePercent)
+  ) {
+    catSizePercent = value.catSizePercent as AppSettings["catSizePercent"];
+  } else if ("catSizePercent" in value) {
+    warnings.push("invalid-key:catSizePercent");
+  }
+
+  let cursorGapDip = defaults.cursorGapDip;
+  if (
+    typeof value.cursorGapDip === "number" &&
+    [24, 34, 48].includes(value.cursorGapDip)
+  ) {
+    cursorGapDip = value.cursorGapDip as AppSettings["cursorGapDip"];
+  } else if ("cursorGapDip" in value) {
+    warnings.push("invalid-key:cursorGapDip");
+  }
+
+  let opacityPercent = defaults.opacityPercent;
+  if (
+    typeof value.opacityPercent === "number" &&
+    [50, 75, 90, 100].includes(value.opacityPercent)
+  ) {
+    opacityPercent = value.opacityPercent as AppSettings["opacityPercent"];
+  } else if ("opacityPercent" in value) {
+    warnings.push("invalid-key:opacityPercent");
+  }
+
   let showOverFullScreen = defaults.showOverFullScreen;
   if (typeof value.showOverFullScreen === "boolean") {
     showOverFullScreen = value.showOverFullScreen;
@@ -112,6 +148,9 @@ export function decodeSettings(
       enabled,
       languageMode,
       followSpeedPercent,
+      catSizePercent,
+      opacityPercent,
+      cursorGapDip,
       showOverFullScreen,
       launchAtLogin,
       motionPolicy,

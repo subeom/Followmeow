@@ -42,6 +42,9 @@ export type AppSettings = Readonly<{
   enabled: boolean;
   languageMode: LanguageMode;
   followSpeedPercent: number;
+  catSizePercent: 75 | 100 | 125 | 150;
+  opacityPercent: 50 | 75 | 90 | 100;
+  cursorGapDip: 24 | 34 | 48;
   showOverFullScreen: boolean;
   launchAtLogin: boolean;
   motionPolicy: MotionPolicy;

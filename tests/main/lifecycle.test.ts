@@ -178,6 +178,36 @@ describe("app lifecycle", () => {
     });
   });
 
+  it.each([
+    ["set-cat-size", 150, { catSizePercent: 150 }],
+    ["set-opacity", 75, { opacityPercent: 75 }],
+    ["set-cursor-gap", 48, { cursorGapDip: 48 }],
+  ] as const)(
+    "persists and applies %s while preserving full-screen policy",
+    async (type, value, expected) => {
+      const h = harness({
+        ...defaultSettings("darwin"),
+        showOverFullScreen: true,
+      });
+      h.lifecycle.initialize();
+      await h.lifecycle.handleAction({ type, value } as never);
+
+      expect(h.store.save).toHaveBeenCalledWith(
+        expect.objectContaining(expected),
+      );
+      expect(h.controller.setSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          ...expected,
+          showOverFullScreen: true,
+        }),
+      );
+      expect(h.overlay.setFullScreenVisibility).toHaveBeenLastCalledWith(true);
+      expect(h.tray.update).toHaveBeenLastCalledWith(
+        expect.objectContaining(expected),
+      );
+    },
+  );
+
   it("does not apply a delayed save after quit destroys runtime objects", async () => {
     const h = harness();
     let release: (() => void) | undefined;

@@ -11,6 +11,9 @@ export type TrayAction =
   | { type: "toggle-enabled"; value: boolean }
   | { type: "set-language"; value: LanguageMode }
   | { type: "set-speed"; value: 75 | 100 | 125 | 150 }
+  | { type: "set-cat-size"; value: 75 | 100 | 125 | 150 }
+  | { type: "set-opacity"; value: 50 | 75 | 90 | 100 }
+  | { type: "set-cursor-gap"; value: 24 | 34 | 48 }
   | { type: "set-reduced-motion"; value: boolean }
   | { type: "set-full-screen"; value: boolean }
   | { type: "set-launch-at-login"; value: boolean }
@@ -70,6 +73,34 @@ export function buildTrayMenuModel(
     checked: settings.followSpeedPercent === value,
     action: { type: "set-speed", value },
   }));
+  const sizeItems: readonly TrayMenuEntry[] = (
+    [75, 100, 125, 150] as const
+  ).map((value) => ({
+    label: `${value}%`,
+    type: "radio",
+    checked: settings.catSizePercent === value,
+    action: { type: "set-cat-size", value },
+  }));
+  const opacityItems: readonly TrayMenuEntry[] = (
+    [50, 75, 90, 100] as const
+  ).map((value) => ({
+    label: `${value}%`,
+    type: "radio",
+    checked: settings.opacityPercent === value,
+    action: { type: "set-opacity", value },
+  }));
+  const cursorDistanceItems: readonly TrayMenuEntry[] = (
+    [
+      ["Close (24)", 24],
+      ["Normal (34)", 34],
+      ["Far (48)", 48],
+    ] as const
+  ).map(([label, value]) => ({
+    label,
+    type: "radio",
+    checked: settings.cursorGapDip === value,
+    action: { type: "set-cursor-gap", value },
+  }));
 
   const entries: TrayMenuEntry[] = [
     { label: `Followmeow ${version}`, enabled: false },
@@ -82,6 +113,13 @@ export function buildTrayMenuModel(
     { label: "separator", type: "separator" },
     { label: "Torso label", type: "submenu", items: languageItems },
     { label: "Follow speed", type: "submenu", items: speedItems },
+    { label: "Cat size", type: "submenu", items: sizeItems },
+    { label: "Opacity", type: "submenu", items: opacityItems },
+    {
+      label: "Cursor distance",
+      type: "submenu",
+      items: cursorDistanceItems,
+    },
     {
       label: "Reduce motion",
       type: "checkbox",
@@ -93,7 +131,7 @@ export function buildTrayMenuModel(
     },
   ];
   if (platform === "darwin") {
-    entries.splice(6, 0, {
+    entries.push({
       label: "Show over full screen",
       type: "checkbox",
       checked: settings.showOverFullScreen,

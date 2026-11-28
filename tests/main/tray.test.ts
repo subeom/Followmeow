@@ -21,6 +21,9 @@ describe("tray menu model", () => {
       "separator",
       "Torso label",
       "Follow speed",
+      "Cat size",
+      "Opacity",
+      "Cursor distance",
       "Reduce motion",
       "Show over full screen",
       "Launch at login",
@@ -43,6 +46,28 @@ describe("tray menu model", () => {
         .find((item) => item.label === "Follow speed")
         ?.items?.find((item) => item.label === "Playful (125%)")?.checked,
     ).toBe(true);
+    expect(
+      menu
+        .find((item) => item.label === "Cat size")
+        ?.items?.map((item) => item.label),
+    ).toEqual(["75%", "100%", "125%", "150%"]);
+    expect(
+      menu
+        .find((item) => item.label === "Opacity")
+        ?.items?.map((item) => item.label),
+    ).toEqual(["50%", "75%", "90%", "100%"]);
+    expect(
+      menu
+        .find((item) => item.label === "Cursor distance")
+        ?.items?.map((item) => item.label),
+    ).toEqual(["Close (24)", "Normal (34)", "Far (48)"]);
+    expect(
+      menu.find((item) => item.label === "Show over full screen"),
+    ).toMatchObject({
+      type: "checkbox",
+      checked: true,
+      action: { type: "set-full-screen", value: false },
+    });
   });
 
   it("checks automatic mode by default", () => {
@@ -59,5 +84,34 @@ describe("tray menu model", () => {
     expect(menu.map((item) => item.label)).not.toContain(
       "Show over full screen",
     );
+  });
+
+  it("checks selected appearance and distance presets", () => {
+    const menu = buildTrayMenuModel(
+      "0.1.0",
+      {
+        ...defaultSettings("darwin"),
+        catSizePercent: 150,
+        opacityPercent: 90,
+        cursorGapDip: 24,
+      },
+      "darwin",
+    );
+
+    expect(
+      menu
+        .find((item) => item.label === "Cat size")
+        ?.items?.find((item) => item.label === "150%")?.checked,
+    ).toBe(true);
+    expect(
+      menu
+        .find((item) => item.label === "Opacity")
+        ?.items?.find((item) => item.label === "90%")?.checked,
+    ).toBe(true);
+    expect(
+      menu
+        .find((item) => item.label === "Cursor distance")
+        ?.items?.find((item) => item.label === "Close (24)")?.checked,
+    ).toBe(true);
   });
 });

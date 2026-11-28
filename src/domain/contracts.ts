@@ -109,13 +109,16 @@ export function isAppSettings(value: unknown): value is AppSettings {
   return (
     isRecord(value) &&
     Object.keys(value).sort().join(",") ===
-      "enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,showOverFullScreen" &&
+      "catSizePercent,cursorGapDip,enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,opacityPercent,showOverFullScreen" &&
     typeof value.enabled === "boolean" &&
     LANGUAGE_MODES.includes(value.languageMode as LanguageMode) &&
     isFiniteNumber(value.followSpeedPercent) &&
     Number.isInteger(value.followSpeedPercent) &&
     value.followSpeedPercent >= 75 &&
     value.followSpeedPercent <= 150 &&
+    [75, 100, 125, 150].includes(value.catSizePercent) &&
+    [50, 75, 90, 100].includes(value.opacityPercent) &&
+    [24, 34, 48].includes(value.cursorGapDip) &&
     typeof value.showOverFullScreen === "boolean" &&
     typeof value.launchAtLogin === "boolean" &&
     (value.motionPolicy === "system" || value.motionPolicy === "reduced")

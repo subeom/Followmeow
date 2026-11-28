@@ -150,6 +150,12 @@ export class AppLifecycle {
         return { ...settings, languageMode: action.value };
       case "set-speed":
         return { ...settings, followSpeedPercent: action.value };
+      case "set-cat-size":
+        return { ...settings, catSizePercent: action.value };
+      case "set-opacity":
+        return { ...settings, opacityPercent: action.value };
+      case "set-cursor-gap":
+        return { ...settings, cursorGapDip: action.value };
       case "set-reduced-motion":
         return {
           ...settings,
