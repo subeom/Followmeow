@@ -5,6 +5,7 @@ import type {
   AppSettings,
   LanguageMode,
   MotionPolicy,
+  CursorPlacement,
   PlatformName,
 } from "./types";
 
@@ -13,11 +14,23 @@ export type SettingsDecodeResult = Readonly<{
   warnings: readonly string[];
 }>;
 
+export type SettingsPatch = Partial<AppSettings>;
+
+export type SettingsSnapshot = Readonly<{
+  settings: AppSettings;
+  platform: PlatformName;
+}>;
+
+export type SettingsUpdateResult =
+  | Readonly<{ ok: true; snapshot: SettingsSnapshot }>
+  | Readonly<{ ok: false; error: string }>;
+
 const KNOWN_KEYS = [
   "enabled",
   "languageMode",
   "followSpeedPercent",
   "catSizePercent",
+  "cursorPlacement",
   "opacityPercent",
   "cursorGapDip",
   "showOverFullScreen",
@@ -30,13 +43,21 @@ const LANGUAGE_MODES: readonly LanguageMode[] = [
   "A",
   "한",
 ];
+const CURSOR_PLACEMENTS: readonly CursorPlacement[] = [
+  "auto",
+  "topLeft",
+  "topRight",
+  "bottomLeft",
+  "bottomRight",
+];
 
 export function defaultSettings(platform: PlatformName): AppSettings {
   return {
     enabled: true,
     languageMode: "automatic",
     followSpeedPercent: 100,
-    catSizePercent: 100,
+    catSizePercent: 75,
+    cursorPlacement: "auto",
     opacityPercent: 100,
     cursorGapDip: 34,
     showOverFullScreen: platform === "darwin",
@@ -95,11 +116,20 @@ export function decodeSettings(
   let catSizePercent = defaults.catSizePercent;
   if (
     typeof value.catSizePercent === "number" &&
-    [75, 100, 125, 150].includes(value.catSizePercent)
+    [50, 75, 100, 125, 150].includes(value.catSizePercent)
   ) {
     catSizePercent = value.catSizePercent as AppSettings["catSizePercent"];
   } else if ("catSizePercent" in value) {
     warnings.push("invalid-key:catSizePercent");
+  }
+
+  let cursorPlacement = defaults.cursorPlacement;
+  if (
+    CURSOR_PLACEMENTS.includes(value.cursorPlacement as CursorPlacement)
+  ) {
+    cursorPlacement = value.cursorPlacement as CursorPlacement;
+  } else if ("cursorPlacement" in value) {
+    warnings.push("invalid-key:cursorPlacement");
   }
 
   let cursorGapDip = defaults.cursorGapDip;
@@ -149,6 +179,7 @@ export function decodeSettings(
       languageMode,
       followSpeedPercent,
       catSizePercent,
+      cursorPlacement,
       opacityPercent,
       cursorGapDip,
       showOverFullScreen,
@@ -157,4 +188,15 @@ export function decodeSettings(
     },
     warnings,
   };
+}
+
+export function applySettingsPatch(
+  current: AppSettings,
+  patch: unknown,
+  platform: PlatformName,
+): SettingsDecodeResult {
+  if (!isRecord(patch) || Object.keys(patch).length !== 1) {
+    return { settings: current, warnings: ["invalid-patch"] };
+  }
+  return decodeSettings({ ...current, ...patch }, platform);
 }

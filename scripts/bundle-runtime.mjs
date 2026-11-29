@@ -7,6 +7,7 @@ import { mkdir } from "node:fs/promises";
 await Promise.all([
   mkdir("dist/renderer", { recursive: true }),
   mkdir("dist/preload", { recursive: true }),
+  mkdir("dist/settings", { recursive: true }),
 ]);
 
 await Promise.all([
@@ -23,6 +24,27 @@ await Promise.all([
   build({
     entryPoints: ["src/preload/index.ts"],
     outfile: "dist/preload/index.bundle.cjs",
+    bundle: true,
+    format: "cjs",
+    platform: "node",
+    target: ["node22"],
+    external: ["electron"],
+    charset: "utf8",
+    legalComments: "inline",
+  }),
+  build({
+    entryPoints: ["src/settings/index.ts"],
+    outfile: "dist/settings/index.bundle.js",
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: ["chrome124"],
+    charset: "utf8",
+    legalComments: "inline",
+  }),
+  build({
+    entryPoints: ["src/preload/settings.ts"],
+    outfile: "dist/preload/settings.bundle.cjs",
     bundle: true,
     format: "cjs",
     platform: "node",

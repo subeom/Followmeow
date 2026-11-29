@@ -187,3 +187,58 @@ describe("packaged preload runtime", () => {
     expect(listener).toHaveBeenCalledOnce();
   });
 });
+
+describe("packaged settings runtime", () => {
+  it("loads the settings bundle and renders a validated snapshot", async () => {
+    const html = readFileSync("dist/settings/index.html", "utf8");
+    document.open();
+    document.write(html);
+    document.close();
+
+    const snapshot = {
+      settings: {
+        enabled: true,
+        languageMode: "automatic",
+        followSpeedPercent: 100,
+        catSizePercent: 75,
+        opacityPercent: 90,
+        cursorGapDip: 48,
+        cursorPlacement: "topLeft",
+        showOverFullScreen: true,
+        launchAtLogin: false,
+        motionPolicy: "system",
+      },
+      platform: "darwin",
+    } as const;
+    Object.assign(window, {
+      followmeowSettings: {
+        getSnapshot: async () => snapshot,
+        update: vi.fn(),
+        onSnapshot: vi.fn(() => () => {}),
+      },
+    });
+
+    const bundle = readFileSync("dist/settings/index.bundle.js", "utf8");
+    vm.runInContext(
+      bundle,
+      vm.createContext({
+        window,
+        document,
+        console,
+        HTMLInputElement: window.HTMLInputElement,
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(
+      document.querySelector<HTMLInputElement>(
+        '[name="catSizePercent"][value="75"]',
+      )?.checked,
+    ).toBe(true);
+    expect(
+      document.querySelector<HTMLInputElement>(
+        '[name="cursorPlacement"][value="topLeft"]',
+      )?.checked,
+    ).toBe(true);
+  });
+});

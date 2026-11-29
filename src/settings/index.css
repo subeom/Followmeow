@@ -1,0 +1,66 @@
+/* SPDX-FileCopyrightText: 2026 subeomlee */
+/* SPDX-License-Identifier: GPL-2.0-only */
+
+:root {
+  color-scheme: light;
+  font-family:
+    "SF Pro Text", "Segoe UI", sans-serif;
+  color: #29333f;
+  background: #f7f6f2;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  width: min(420px, calc(100vw - 32px));
+  margin: 0 auto;
+  padding: 24px 0 28px;
+}
+
+header {
+  margin-bottom: 20px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+header p {
+  margin: 6px 0 0;
+  color: #68717c;
+}
+
+fieldset,
+section {
+  border: 1px solid #d8d9dc;
+  border-radius: 12px;
+  background: #fff;
+  margin: 0 0 12px;
+  padding: 12px;
+}
+
+legend {
+  padding: 0 6px;
+  font-weight: 650;
+}
+
+label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 88px;
+  margin: 5px 8px 5px 0;
+}
+
+section label {
+  display: flex;
+}
+
+#settings-error {
+  min-height: 20px;
+  color: #8f3d4d;
+  font-size: 13px;
+}

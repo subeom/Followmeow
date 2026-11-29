@@ -150,6 +150,37 @@ describe("overlay window", () => {
     expect(window.webContents.send).toHaveBeenCalledOnce();
   });
 
+  it("forwards tilt-only visual changes", () => {
+    const window = fakeWindow();
+    const overlay = new OverlayWindow(
+      () => window as never,
+      "/app/dist/renderer/index.html",
+    );
+    const base = {
+      kind: "show" as const,
+      sequence: 1,
+      observedAtMs: 1,
+      bounds: { x: 100, y: 200, width: 144, height: 96 },
+      catSizePercent: 100,
+      opacityPercent: 100,
+      tiltDegrees: 0,
+      motion: "idle" as const,
+      facesRight: true,
+      glyph: "hidden" as const,
+      phaseMs: 0,
+    };
+    overlay.apply(base);
+    overlay.apply({
+      ...base,
+      sequence: 2,
+      observedAtMs: 2,
+      tiltDegrees: 4,
+    });
+
+    expect(window.webContents.send).toHaveBeenCalledTimes(2);
+    expect(window.setBounds).toHaveBeenCalledOnce();
+  });
+
   it("resizes and forwards appearance-only changes", () => {
     const window = fakeWindow();
     const overlay = new OverlayWindow(

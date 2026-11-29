@@ -3,6 +3,7 @@ import {
   clampOverlayOrigin,
   clampOverlayOriginClearOfCursor,
   desiredOverlayOrigin,
+  desiredOverlayOriginForPlacement,
   findContainingDisplay,
 } from "../../src/domain/geometry";
 import {
@@ -34,6 +35,7 @@ describe("display geometry", () => {
   });
 
   it("derives preset overlay sizes and uses the selected cursor gap", () => {
+    expect(overlaySizeForPercent(50)).toEqual({ width: 72, height: 48 });
     expect(overlaySizeForPercent(75)).toEqual({ width: 108, height: 72 });
     expect(overlaySizeForPercent(100)).toEqual({ width: 144, height: 96 });
     expect(overlaySizeForPercent(150)).toEqual({ width: 216, height: 144 });
@@ -48,6 +50,24 @@ describe("display geometry", () => {
       x: 736,
       y: 428,
     });
+
+  });
+
+  it.each([
+    ["topLeft", { x: 822, y: 370 }],
+    ["topRight", { x: 1034, y: 370 }],
+    ["bottomLeft", { x: 822, y: 534 }],
+    ["bottomRight", { x: 1034, y: 534 }],
+  ] as const)("places the cat in the %s cursor quadrant", (placement, expected) => {
+    expect(
+      desiredOverlayOriginForPlacement(
+        { x: 1000, y: 500 },
+        { x: 1, y: 0 },
+        { width: 144, height: 96 },
+        34,
+        placement,
+      ),
+    ).toEqual(expected);
   });
 
   it("mirrors the follower position for a left-facing cursor", () => {
@@ -69,7 +89,7 @@ describe("display geometry", () => {
   });
 
   it("clamps every selected Cat size inside the display and clear of the cursor", () => {
-    for (const percent of [75, 100, 125, 150] as const) {
+    for (const percent of [50, 75, 100, 125, 150] as const) {
       const size = overlaySizeForPercent(percent);
       const clamped = clampOverlayOrigin(
         { x: 2_000, y: 1_200 },
@@ -80,6 +100,7 @@ describe("display geometry", () => {
         x: primary.bounds.width - 8 - size.width,
         y: primary.bounds.height - 8 - size.height,
       });
+
       const clear = clampOverlayOriginClearOfCursor(
         clamped!,
         { x: 1_900, y: 900 },
@@ -92,6 +113,18 @@ describe("display geometry", () => {
         clear!.x >= 1_948 || clear!.x + size.width <= 1_852,
       ).toBe(true);
     }
+  });
+
+  it("keeps fixed bottom placement on a separate vertical side at top edge", () => {
+    const placed = clampOverlayOriginClearOfCursor(
+      { x: 20, y: 8 },
+      { x: 20, y: 8 },
+      primary,
+      { width: 144, height: 96 },
+      34,
+      "bottomLeft",
+    );
+    expect(placed).toEqual({ x: 8, y: 42 });
   });
 
   it("rejects a non-finite origin or a display smaller than the overlay", () => {

@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 subeomlee -->
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Followmeow Settings</title>
+    <link rel="stylesheet" href="./index.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Followmeow</h1>
+        <p>Cursor companion appearance and placement</p>
+      </header>
+      <form id="settings-form">
+        <fieldset>
+          <legend>Cat size</legend>
+          <label><input name="catSizePercent" type="radio" value="50" /> 50%</label>
+          <label><input name="catSizePercent" type="radio" value="75" /> 75%</label>
+          <label><input name="catSizePercent" type="radio" value="100" /> 100%</label>
+          <label><input name="catSizePercent" type="radio" value="125" /> 125%</label>
+          <label><input name="catSizePercent" type="radio" value="150" /> 150%</label>
+        </fieldset>
+        <fieldset>
+          <legend>Opacity</legend>
+          <label><input name="opacityPercent" type="radio" value="50" /> 50%</label>
+          <label><input name="opacityPercent" type="radio" value="75" /> 75%</label>
+          <label><input name="opacityPercent" type="radio" value="90" /> 90%</label>
+          <label><input name="opacityPercent" type="radio" value="100" /> 100%</label>
+        </fieldset>
+        <fieldset>
+          <legend>Cursor distance</legend>
+          <label><input name="cursorGapDip" type="radio" value="24" /> Close</label>
+          <label><input name="cursorGapDip" type="radio" value="34" /> Normal</label>
+          <label><input name="cursorGapDip" type="radio" value="48" /> Far</label>
+        </fieldset>
+        <fieldset>
+          <legend>Position</legend>
+          <label><input name="cursorPlacement" type="radio" value="auto" /> Auto trail</label>
+          <label><input name="cursorPlacement" type="radio" value="topLeft" /> Top left</label>
+          <label><input name="cursorPlacement" type="radio" value="topRight" /> Top right</label>
+          <label><input name="cursorPlacement" type="radio" value="bottomLeft" /> Bottom left</label>
+          <label><input name="cursorPlacement" type="radio" value="bottomRight" /> Bottom right</label>
+        </fieldset>
+        <section>
+          <label class="switch"><input name="reducedMotion" type="checkbox" /> Reduce motion</label>
+          <label class="switch"><input name="showOverFullScreen" type="checkbox" /> Show over full screen</label>
+          <label class="switch"><input name="launchAtLogin" type="checkbox" /> Launch at login</label>
+        </section>
+        <p id="settings-error" role="alert"></p>
+      </form>
+    </main>
+    <script src="./index.bundle.js"></script>
+  </body>
+</html>

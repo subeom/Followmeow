@@ -4,6 +4,7 @@
 import type {
   AppSettings,
   LanguageMode,
+  CursorPlacement,
   PlatformName,
 } from "../domain/types";
 
@@ -11,13 +12,15 @@ export type TrayAction =
   | { type: "toggle-enabled"; value: boolean }
   | { type: "set-language"; value: LanguageMode }
   | { type: "set-speed"; value: 75 | 100 | 125 | 150 }
-  | { type: "set-cat-size"; value: 75 | 100 | 125 | 150 }
+  | { type: "set-cat-size"; value: 50 | 75 | 100 | 125 | 150 }
   | { type: "set-opacity"; value: 50 | 75 | 90 | 100 }
   | { type: "set-cursor-gap"; value: 24 | 34 | 48 }
+  | { type: "set-cursor-placement"; value: CursorPlacement }
   | { type: "set-reduced-motion"; value: boolean }
   | { type: "set-full-screen"; value: boolean }
   | { type: "set-launch-at-login"; value: boolean }
   | { type: "about" }
+  | { type: "open-settings" }
   | { type: "quit" };
 
 export type TrayMenuEntry = Readonly<{
@@ -74,7 +77,7 @@ export function buildTrayMenuModel(
     action: { type: "set-speed", value },
   }));
   const sizeItems: readonly TrayMenuEntry[] = (
-    [75, 100, 125, 150] as const
+    [50, 75, 100, 125, 150] as const
   ).map((value) => ({
     label: `${value}%`,
     type: "radio",
@@ -101,6 +104,20 @@ export function buildTrayMenuModel(
     checked: settings.cursorGapDip === value,
     action: { type: "set-cursor-gap", value },
   }));
+  const cursorPlacementItems: readonly TrayMenuEntry[] = (
+    [
+      ["Auto trail", "auto"],
+      ["Top left", "topLeft"],
+      ["Top right", "topRight"],
+      ["Bottom left", "bottomLeft"],
+      ["Bottom right", "bottomRight"],
+    ] as const
+  ).map(([label, value]) => ({
+    label,
+    type: "radio",
+    checked: settings.cursorPlacement === value,
+    action: { type: "set-cursor-placement", value },
+  }));
 
   const entries: TrayMenuEntry[] = [
     { label: `Followmeow ${version}`, enabled: false },
@@ -119,6 +136,11 @@ export function buildTrayMenuModel(
       label: "Cursor distance",
       type: "submenu",
       items: cursorDistanceItems,
+    },
+    {
+      label: "Cursor position",
+      type: "submenu",
+      items: cursorPlacementItems,
     },
     {
       label: "Reduce motion",
@@ -153,6 +175,7 @@ export function buildTrayMenuModel(
       },
     },
     { label: "separator", type: "separator" },
+    { label: "Settings…", action: { type: "open-settings" } },
     { label: "About Followmeow", action: { type: "about" } },
     { label: "Quit", action: { type: "quit" } },
   ];

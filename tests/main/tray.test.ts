@@ -24,10 +24,12 @@ describe("tray menu model", () => {
       "Cat size",
       "Opacity",
       "Cursor distance",
+      "Cursor position",
       "Reduce motion",
       "Show over full screen",
       "Launch at login",
       "separator",
+      "Settings…",
       "About Followmeow",
       "Quit",
     ]);
@@ -50,7 +52,7 @@ describe("tray menu model", () => {
       menu
         .find((item) => item.label === "Cat size")
         ?.items?.map((item) => item.label),
-    ).toEqual(["75%", "100%", "125%", "150%"]);
+    ).toEqual(["50%", "75%", "100%", "125%", "150%"]);
     expect(
       menu
         .find((item) => item.label === "Opacity")
@@ -68,6 +70,31 @@ describe("tray menu model", () => {
       checked: true,
       action: { type: "set-full-screen", value: false },
     });
+
+  });
+
+  it("includes the 50% Cat size preset and placement submenu", () => {
+    const menu = buildTrayMenuModel(
+      "0.3.0",
+      defaultSettings("darwin"),
+      "darwin",
+    );
+    expect(
+      menu
+        .find((item) => item.label === "Cat size")
+        ?.items?.map((item) => item.label),
+    ).toEqual(["50%", "75%", "100%", "125%", "150%"]);
+    expect(
+      menu
+        .find((item) => item.label === "Cursor position")
+        ?.items?.map((item) => item.label),
+    ).toEqual([
+      "Auto trail",
+      "Top left",
+      "Top right",
+      "Bottom left",
+      "Bottom right",
+    ]);
   });
 
   it("checks automatic mode by default", () => {

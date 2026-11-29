@@ -26,6 +26,7 @@ import {
 import { AppLifecycle } from "./lifecycle";
 import { OverlayWindow } from "./overlay-window";
 import { SettingsStore } from "./settings-store";
+import { SettingsWindow } from "./settings-window";
 import { buildTrayMenuModel, type TrayMenuEntry } from "./tray";
 import type { AppSettings, DisplaySnapshot } from "../domain/types";
 
@@ -176,6 +177,10 @@ async function bootstrap(): Promise<void> {
       }
     },
   );
+  const settingsWindow = new SettingsWindow(
+    (options) => new BrowserWindow(options),
+    join(__dirname, "../settings/index.html"),
+  );
   lifecycle = new AppLifecycle({
     store,
     controller,
@@ -183,6 +188,8 @@ async function bootstrap(): Promise<void> {
     overlay,
     tray: trayPort,
     languageProvider,
+    settingsWindow,
+    platform,
     systemReducedMotion,
     setLoginItem(enabled) {
       app.setLoginItemSettings({ openAtLogin: enabled });
@@ -190,6 +197,11 @@ async function bootstrap(): Promise<void> {
     now: () => performance.now(),
     openAbout() {
       void shell.openPath(join(process.resourcesPath, "THIRD_PARTY_NOTICES.md"));
+    },
+    openSettings() {
+      void settingsWindow
+        .open(lifecycle!.snapshot())
+        .catch(() => trayPort.showError("settings-window-failed"));
     },
     quitApp() {
       app.quit();
@@ -201,6 +213,21 @@ async function bootstrap(): Promise<void> {
     if (overlay.ownsWebContents(event.sender as WebContents)) {
       overlay.ready();
     }
+  });
+  ipcMain.handle("followmeow:settings-get", (event) => {
+    if (!settingsWindow.ownsWebContents(event.sender as WebContents)) {
+      throw new Error("settings-window-forbidden");
+    }
+    return lifecycle?.snapshot();
+  });
+  ipcMain.handle("followmeow:settings-update", async (event, patch) => {
+    if (!settingsWindow.ownsWebContents(event.sender as WebContents)) {
+      throw new Error("settings-window-forbidden");
+    }
+    if (lifecycle === null) {
+      return { ok: false, error: "quitting" };
+    }
+    return lifecycle.patchSettings(patch);
   });
   screen.on("display-added", () => sampler.noteDisplayChange());
   screen.on("display-removed", () => sampler.noteDisplayChange());

@@ -7,6 +7,7 @@ import {
   type DisplaySnapshot,
   type Point,
   type Size,
+  type CursorPlacement,
 } from "./types";
 
 export const FOLLOWER_GAP_DIP = 34;
@@ -44,6 +45,7 @@ export function desiredOverlayOrigin(
   if (!isFinitePoint(cursor) || !isFinitePoint(heading)) {
     throw new RangeError("cursor and heading must be finite");
   }
+
   const length = Math.hypot(heading.x, heading.y);
   const unit =
     Number.isFinite(length) && length > 0.0001
@@ -55,6 +57,31 @@ export function desiredOverlayOrigin(
     x: cursor.x - unit.x * centerDistance - size.width / 2,
     y: cursor.y - unit.y * centerDistance - size.height / 2,
   };
+}
+
+export function desiredOverlayOriginForPlacement(
+  cursor: Point,
+  heading: Point,
+  size: Size,
+  gap: number,
+  placement: Exclude<CursorPlacement, "auto">,
+): Point {
+  if (placement === "topLeft") {
+    return {
+      x: cursor.x - gap - size.width,
+      y: cursor.y - gap - size.height,
+    };
+  }
+  if (placement === "topRight") {
+    return { x: cursor.x + gap, y: cursor.y - gap - size.height };
+  }
+  if (placement === "bottomLeft") {
+    return { x: cursor.x - gap - size.width, y: cursor.y + gap };
+  }
+  if (placement === "bottomRight") {
+    return { x: cursor.x + gap, y: cursor.y + gap };
+  }
+  return desiredOverlayOrigin(cursor, heading, size, gap);
 }
 
 export function clampOverlayOrigin(
@@ -96,6 +123,20 @@ function clearOfCursor(
 ): boolean {
   return (
     origin.x >= cursor.x + gap ||
+    origin.x + size.width <= cursor.x - gap ||
+    origin.y >= cursor.y + gap ||
+    origin.y + size.height <= cursor.y - gap
+  );
+}
+
+function clearOfCursorHorizontally(
+  origin: Point,
+  cursor: Point,
+  gap: number,
+  size: Size,
+): boolean {
+  return (
+    origin.x >= cursor.x + gap ||
     origin.x + size.width <= cursor.x - gap
   );
 }
@@ -106,6 +147,7 @@ export function clampOverlayOriginClearOfCursor(
   display: DisplaySnapshot,
   size: Size = OVERLAY_SIZE,
   gap: number = FOLLOWER_GAP_DIP,
+  placement: CursorPlacement = "auto",
 ): Point | null {
   if (!isFinitePoint(origin) || !isFinitePoint(cursor)) {
     return null;
@@ -115,39 +157,112 @@ export function clampOverlayOriginClearOfCursor(
   if (request === null) {
     return null;
   }
-  if (clearOfCursor(request, cursor, gap, size)) {
+  const clearsRequested =
+    placement === "auto"
+      ? clearOfCursorHorizontally(request, cursor, gap, size)
+      : clearOfCursor(request, cursor, gap, size);
+  if (clearsRequested) {
     return request;
   }
 
   for (const candidateGap of [gap, 0]) {
-    const candidates = [
-      clampOverlayOrigin(
-        {
+    if (placement === "auto") {
+      const candidates = [
+        clampOverlayOrigin(
+          {
+            x: cursor.x - candidateGap - size.width,
+            y: request.y,
+          },
+          display,
+          size,
+        ),
+        clampOverlayOrigin(
+          {
+            x: cursor.x + candidateGap,
+            y: request.y,
+          },
+          display,
+          size,
+        ),
+      ]
+        .filter((candidate): candidate is Point => candidate !== null)
+        .filter((candidate) =>
+          clearOfCursorHorizontally(candidate, cursor, candidateGap, size),
+        )
+        .sort(
+          (left, right) =>
+            Math.abs(left.x - origin.x) - Math.abs(right.x - origin.x),
+        );
+      if (candidates[0] !== undefined) {
+        return candidates[0];
+      }
+      continue;
+    }
+    const quadrantOrigins = [
+      {
+        placement: "topLeft",
+        point: {
           x: cursor.x - candidateGap - size.width,
-          y: request.y,
+          y: cursor.y - candidateGap - size.height,
         },
-        display,
-        size,
-      ),
-      clampOverlayOrigin(
-        {
+      },
+      {
+        placement: "topRight",
+        point: {
           x: cursor.x + candidateGap,
-          y: request.y,
+          y: cursor.y - candidateGap - size.height,
         },
-        display,
-        size,
-      ),
-    ]
-      .filter((candidate): candidate is Point => candidate !== null)
-      .filter((candidate) =>
-        clearOfCursor(candidate, cursor, candidateGap, size),
+      },
+      {
+        placement: "bottomLeft",
+        point: {
+          x: cursor.x - candidateGap - size.width,
+          y: cursor.y + candidateGap,
+        },
+      },
+      {
+        placement: "bottomRight",
+        point: {
+          x: cursor.x + candidateGap,
+          y: cursor.y + candidateGap,
+        },
+      },
+    ] as const;
+    const candidates = quadrantOrigins
+      .map(({ placement: candidatePlacement, point }) => ({
+        placement: candidatePlacement,
+        point: clampOverlayOrigin(point, display, size),
+      }))
+      .filter(
+        (
+          candidate,
+        ): candidate is {
+          placement: Exclude<CursorPlacement, "auto">;
+          point: Point;
+        } => candidate.point !== null,
       )
-      .sort(
-        (left, right) =>
-          Math.abs(left.x - origin.x) - Math.abs(right.x - origin.x),
-      );
+      .filter(({ point }) =>
+        clearOfCursor(point, cursor, candidateGap, size),
+      )
+      .sort((left, right) => {
+        const preferredDelta =
+          Number(right.placement === placement) -
+          Number(left.placement === placement);
+        if (preferredDelta !== 0) {
+          return preferredDelta;
+        }
+        const leftDistance = Math.hypot(
+          left.point.x - origin.x,
+          left.point.y - origin.y,
+        );
+        const rightDistance = Math.hypot(
+          right.point.x - origin.x,
+          right.point.y - origin.y,
+        );
+        return leftDistance - rightDistance;
+      });
     if (candidates[0] !== undefined) {
-      return candidates[0];
+      return candidates[0].point;
     }
   }
   return null;

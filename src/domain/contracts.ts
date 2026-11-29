@@ -94,7 +94,7 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
     const keys = Object.keys(value).sort();
     if (
       typeof value.catSizePercent !== "number" ||
-      ![75, 100, 125, 150].includes(value.catSizePercent)
+      ![50, 75, 100, 125, 150].includes(value.catSizePercent)
     ) {
       return false;
     }
@@ -124,7 +124,7 @@ export function isAppSettings(value: unknown): value is AppSettings {
   return (
     isRecord(value) &&
     Object.keys(value).sort().join(",") ===
-      "catSizePercent,cursorGapDip,enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,opacityPercent,showOverFullScreen" &&
+      "catSizePercent,cursorGapDip,cursorPlacement,enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,opacityPercent,showOverFullScreen" &&
     typeof value.enabled === "boolean" &&
     LANGUAGE_MODES.includes(value.languageMode as LanguageMode) &&
     isFiniteNumber(value.followSpeedPercent) &&
@@ -132,7 +132,10 @@ export function isAppSettings(value: unknown): value is AppSettings {
     value.followSpeedPercent >= 75 &&
     value.followSpeedPercent <= 150 &&
     isFiniteNumber(value.catSizePercent) &&
-    [75, 100, 125, 150].includes(value.catSizePercent) &&
+    [50, 75, 100, 125, 150].includes(value.catSizePercent) &&
+    ["auto", "topLeft", "topRight", "bottomLeft", "bottomRight"].includes(
+      value.cursorPlacement as string,
+    ) &&
     isFiniteNumber(value.opacityPercent) &&
     [50, 75, 90, 100].includes(value.opacityPercent) &&
     isFiniteNumber(value.cursorGapDip) &&

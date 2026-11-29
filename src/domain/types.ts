@@ -31,6 +31,12 @@ export type CursorSample = Readonly<{
 }>;
 
 export type MotionState = "idle" | "walk" | "run" | "turn";
+export type CursorPlacement =
+  | "auto"
+  | "topLeft"
+  | "topRight"
+  | "bottomLeft"
+  | "bottomRight";
 export type LanguageGlyph = "hidden" | "A" | "한";
 export type LanguageMode = "automatic" | LanguageGlyph;
 export type MotionPolicy = "system" | "reduced";
@@ -49,7 +55,8 @@ export type AppSettings = Readonly<{
   enabled: boolean;
   languageMode: LanguageMode;
   followSpeedPercent: number;
-  catSizePercent: 75 | 100 | 125 | 150;
+  catSizePercent: 50 | 75 | 100 | 125 | 150;
+  cursorPlacement: CursorPlacement;
   opacityPercent: 50 | 75 | 90 | 100;
   cursorGapDip: 24 | 34 | 48;
   showOverFullScreen: boolean;
@@ -69,7 +76,7 @@ export type RenderFrame =
       sequence: number;
       observedAtMs: number;
       bounds: Rect;
-      catSizePercent: 75 | 100 | 125 | 150;
+      catSizePercent: 50 | 75 | 100 | 125 | 150;
       opacityPercent: 50 | 75 | 90 | 100;
       tiltDegrees: number;
       motion: MotionState;

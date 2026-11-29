@@ -6,12 +6,7 @@ import type {
   BrowserWindow,
   BrowserWindowConstructorOptions,
 } from "electron";
-import type { AppSettings, PlatformName } from "../domain/types";
-
-export type SettingsSnapshot = Readonly<{
-  settings: AppSettings;
-  platform: PlatformName;
-}>;
+import type { SettingsSnapshot } from "../domain/settings";
 
 export const SETTINGS_WINDOW_OPTIONS: BrowserWindowConstructorOptions = {
   width: 480,

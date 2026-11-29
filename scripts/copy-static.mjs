@@ -8,6 +8,8 @@ await mkdir("dist/legal", { recursive: true });
 await Promise.all([
   copyFile("src/renderer/index.html", "dist/renderer/index.html"),
   copyFile("src/renderer/index.css", "dist/renderer/index.css"),
+  copyFile("src/settings/index.html", "dist/settings/index.html"),
+  copyFile("src/settings/index.css", "dist/settings/index.css"),
   cp("src/renderer/assets", "dist/renderer/assets", {
     recursive: true,
     force: true,

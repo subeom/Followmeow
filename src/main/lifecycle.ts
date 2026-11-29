@@ -2,16 +2,28 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 import type { AppSettings, HideReason } from "../domain/types";
+import type {
+  SettingsPatch,
+  SettingsSnapshot,
+  SettingsUpdateResult,
+} from "../domain/settings";
+import { applySettingsPatch } from "../domain/settings";
 import type { TrayAction } from "./tray";
 
 export type SanitizedLifecycleError =
   | "settings-save-failed"
   | "login-item-failed"
-  | "language-provider-failed";
+  | "language-provider-failed"
+  | "settings-window-failed";
 
 interface SettingsPort {
   readonly value: AppSettings;
   save(next: AppSettings): Promise<void>;
+}
+
+interface SettingsWindowPort {
+  update(snapshot: SettingsSnapshot): void;
+  destroy(): void;
 }
 
 interface ControllerPort {
@@ -51,11 +63,14 @@ export type LifecycleDependencies = Readonly<{
   overlay: OverlayPort;
   tray: TrayPort;
   languageProvider: LanguageProviderPort;
+  settingsWindow: SettingsWindowPort;
   setLoginItem: (enabled: boolean) => void;
   now: () => number;
   openAbout: () => void;
+  openSettings: () => void;
   quitApp?: () => void;
   systemReducedMotion?: boolean;
+  platform: "darwin" | "win32";
 }>;
 
 export class AppLifecycle {
@@ -73,6 +88,48 @@ export class AppLifecycle {
       settings.showOverFullScreen,
     );
     this.dependencies.tray.update(settings);
+  }
+
+  snapshot(): SettingsSnapshot {
+    return {
+      settings: this.dependencies.store.value,
+      platform: this.dependencies.platform,
+    };
+  }
+
+  patchSettings(patch: SettingsPatch): Promise<SettingsUpdateResult> {
+    const transaction = async (): Promise<SettingsUpdateResult> => {
+      if (this.quitting) {
+        return { ok: false, error: "quitting" };
+      }
+      const decoded = applySettingsPatch(
+        this.dependencies.store.value,
+        patch,
+        this.dependencies.platform,
+      );
+      if (decoded.warnings.length > 0) {
+        return {
+          ok: false,
+          error: decoded.warnings.join(","),
+        };
+      }
+      try {
+        await this.dependencies.store.save(decoded.settings);
+      } catch {
+        return { ok: false, error: "settings-save-failed" };
+      }
+      if (this.quitting) {
+        return { ok: false, error: "quitting" };
+      }
+      this.applySavedSettings(decoded.settings);
+      return { ok: true, snapshot: this.snapshot() };
+    };
+    const pending = this.actionQueue.then(transaction, transaction);
+    this.actionQueue = pending.then(
+      () => {},
+      () => {},
+    );
+    return pending;
   }
 
   async rendererReady(): Promise<void> {
@@ -94,6 +151,10 @@ export class AppLifecycle {
     }
     if (action.type === "about") {
       this.dependencies.openAbout();
+      return Promise.resolve();
+    }
+    if (action.type === "open-settings") {
+      this.dependencies.openSettings();
       return Promise.resolve();
     }
 
@@ -135,13 +196,17 @@ export class AppLifecycle {
     this.providerRunning = false;
     this.dependencies.controller.quit(this.dependencies.now());
     this.dependencies.overlay.destroy();
+    this.dependencies.settingsWindow.destroy();
     this.dependencies.tray.destroy();
     this.dependencies.quitApp?.();
   }
 
   private nextSettings(
     settings: AppSettings,
-    action: Exclude<TrayAction, { type: "about" } | { type: "quit" }>,
+    action: Exclude<
+      TrayAction,
+      { type: "about" } | { type: "open-settings" } | { type: "quit" }
+    >,
   ): AppSettings {
     switch (action.type) {
       case "toggle-enabled":
@@ -156,6 +221,8 @@ export class AppLifecycle {
         return { ...settings, opacityPercent: action.value };
       case "set-cursor-gap":
         return { ...settings, cursorGapDip: action.value };
+      case "set-cursor-placement":
+        return { ...settings, cursorPlacement: action.value };
       case "set-reduced-motion":
         return {
           ...settings,
@@ -214,6 +281,10 @@ export class AppLifecycle {
       settings.showOverFullScreen,
     );
     this.dependencies.tray.update(settings);
+    this.dependencies.settingsWindow.update({
+      settings,
+      platform: this.dependencies.platform,
+    });
     if (!settings.enabled) {
       this.stopRuntime();
       this.dependencies.controller.invalidate(

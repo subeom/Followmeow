@@ -39,6 +39,11 @@ function harness(initial: AppSettings = defaultSettings("darwin")) {
     reset: vi.fn(),
   };
   const login = vi.fn();
+  const openSettings = vi.fn();
+  const settingsWindow = {
+    update: vi.fn(),
+    destroy: vi.fn(() => calls.push("settings-destroy")),
+  };
   const lifecycle = new AppLifecycle({
     store,
     controller,
@@ -46,9 +51,12 @@ function harness(initial: AppSettings = defaultSettings("darwin")) {
     overlay,
     tray,
     languageProvider: provider,
+    settingsWindow,
     setLoginItem: login,
+    platform: "darwin",
     now: () => 10_000,
     openAbout: vi.fn(),
+    openSettings,
   });
   return {
     lifecycle,
@@ -59,6 +67,8 @@ function harness(initial: AppSettings = defaultSettings("darwin")) {
     tray,
     provider,
     login,
+    openSettings,
+    settingsWindow,
     calls,
     setValue(next: AppSettings) {
       value = next;
@@ -98,6 +108,7 @@ describe("app lifecycle", () => {
       "provider-stop",
       "controller-quit",
       "overlay-destroy",
+      "settings-destroy",
       "tray-destroy",
     ]);
   });
@@ -126,6 +137,56 @@ describe("app lifecycle", () => {
     expect(h.login).toHaveBeenNthCalledWith(1, true);
     expect(h.login).toHaveBeenNthCalledWith(2, false);
     expect(h.store.value.launchAtLogin).toBe(false);
+  });
+
+  it("opens the settings window without quitting and updates it after saves", async () => {
+    const h = harness();
+    await h.lifecycle.handleAction({ type: "open-settings" });
+    expect(h.openSettings).toHaveBeenCalledOnce();
+    expect(h.tray.destroy).not.toHaveBeenCalled();
+
+    await h.lifecycle.handleAction({ type: "set-cursor-placement", value: "topLeft" });
+    expect(h.settingsWindow.update).toHaveBeenLastCalledWith({
+      settings: h.store.value,
+      platform: "darwin",
+    });
+  });
+
+  it("validates one-key settings window patches through the same queue", async () => {
+    const h = harness();
+    const result = await h.lifecycle.patchSettings({
+      cursorPlacement: "bottomRight",
+    });
+    expect(result).toEqual({
+      ok: true,
+      snapshot: {
+        settings: expect.objectContaining({
+          cursorPlacement: "bottomRight",
+        }),
+        platform: "darwin",
+      },
+    });
+    expect(h.settingsWindow.update).toHaveBeenCalledWith({
+      settings: expect.objectContaining({
+        cursorPlacement: "bottomRight",
+      }),
+      platform: "darwin",
+    });
+  });
+
+  it("rejects multi-key and invalid settings window patches", async () => {
+    const h = harness();
+    expect(
+      await h.lifecycle.patchSettings({
+        cursorPlacement: "topLeft",
+        catSizePercent: 50,
+      }),
+    ).toEqual({ ok: false, error: "invalid-patch" });
+    expect(
+      await h.lifecycle.patchSettings({
+        cursorPlacement: "sideways",
+      } as never),
+    ).toEqual({ ok: false, error: "invalid-key:cursorPlacement" });
   });
 
   it("serializes actions and re-reads settings for each save", async () => {

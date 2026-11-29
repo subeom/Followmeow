@@ -50,6 +50,13 @@ describe("runtime contracts", () => {
     expect(isRenderFrame(hide)).toBe(true);
     expect(isRenderFrame({ ...show, bounds: { ...show.bounds, width: -1 } })).toBe(false);
     expect(isRenderFrame({ ...show, opacityPercent: 40 })).toBe(false);
+    expect(
+      isRenderFrame({
+        ...show,
+        catSizePercent: 50,
+        bounds: { ...show.bounds, width: 72, height: 48 },
+      }),
+    ).toBe(true);
     expect(isRenderFrame({ ...show, tiltDegrees: 10.1 })).toBe(false);
     expect(isRenderFrame({ ...show, tiltDegrees: -10 })).toBe(true);
     expect(

@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { decodeSettings, defaultSettings } from "../../src/domain/settings";
+import {
+  applySettingsPatch,
+  decodeSettings,
+  defaultSettings,
+} from "../../src/domain/settings";
 
 describe("settings", () => {
   it("uses platform defaults and automatic language mode", () => {
     expect(defaultSettings("darwin")).toMatchObject({
-      catSizePercent: 100,
+      catSizePercent: 75,
       cursorGapDip: 34,
       opacityPercent: 100,
       showOverFullScreen: true,
     });
     expect(defaultSettings("win32").showOverFullScreen).toBe(false);
     expect(defaultSettings("darwin").languageMode).toBe("automatic");
+    expect(defaultSettings("darwin").catSizePercent).toBe(75);
+    expect(defaultSettings("darwin").cursorPlacement).toBe("auto");
   });
 
   it("validates each known key independently", () => {
@@ -63,6 +69,32 @@ describe("settings", () => {
     expect(
       decodeSettings({ languageMode: "guess" }, "darwin").settings.languageMode,
     ).toBe("automatic");
+    expect(
+      decodeSettings({ catSizePercent: 50, cursorPlacement: "topLeft" }, "darwin")
+        .settings,
+    ).toMatchObject({
+      catSizePercent: 50,
+      cursorPlacement: "topLeft",
+    });
+  });
+
+  it("migrates missing appearance and placement keys to v0.3 defaults", () => {
+    const decoded = decodeSettings(
+      {
+        enabled: true,
+        languageMode: "automatic",
+        followSpeedPercent: 100,
+        opacityPercent: 75,
+        cursorGapDip: 24,
+        showOverFullScreen: true,
+        launchAtLogin: false,
+        motionPolicy: "system",
+      },
+      "darwin",
+    );
+    expect(decoded.settings.catSizePercent).toBe(75);
+    expect(decoded.settings.cursorPlacement).toBe("auto");
+    expect(decoded.warnings).toEqual([]);
   });
 
   it("accepts only approved appearance presets", () => {
@@ -90,7 +122,7 @@ describe("settings", () => {
       "darwin",
     );
     expect(invalid.settings).toMatchObject({
-      catSizePercent: 100,
+      catSizePercent: 75,
       opacityPercent: 100,
       cursorGapDip: 34,
     });
@@ -99,5 +131,37 @@ describe("settings", () => {
       "invalid-key:cursorGapDip",
       "invalid-key:opacityPercent",
     ]);
+  });
+
+  it("applies exactly one validated settings patch at a time", () => {
+    const current = defaultSettings("darwin");
+    const updated = applySettingsPatch(
+      current,
+      { cursorPlacement: "bottomRight" },
+      "darwin",
+    );
+    expect(updated.settings).toEqual({
+      ...current,
+      cursorPlacement: "bottomRight",
+    });
+    expect(updated.warnings).toEqual([]);
+
+    expect(
+      applySettingsPatch(
+        current,
+        {
+          cursorPlacement: "topLeft",
+          catSizePercent: 50,
+        },
+        "darwin",
+      ).warnings,
+    ).toEqual(["invalid-patch"]);
+    expect(
+      applySettingsPatch(
+        current,
+        { cursorPlacement: "sideways" },
+        "darwin",
+      ).warnings,
+    ).toEqual(["invalid-key:cursorPlacement"]);
   });
 });
