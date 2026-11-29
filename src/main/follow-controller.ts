@@ -41,6 +41,7 @@ export class FollowController {
   private previousDisplayGeneration: number | null = null;
   private lastSample: CursorSample | null = null;
   private follower: SpringFollower | null = null;
+  private followerNeedsReset = false;
   private heading: Point = { x: 1, y: 0 };
   private facesRight = true;
   private motion: MotionState = "idle";
@@ -55,6 +56,9 @@ export class FollowController {
     private settings: AppSettings,
     private reducedMotion: boolean,
     private readonly emit: (frame: RenderFrame) => void,
+    private readonly createFollower: (initial: Point) => SpringFollower = (
+      initial,
+    ) => new SpringFollower(initial),
   ) {}
 
   rendererReady(): void {
@@ -115,7 +119,7 @@ export class FollowController {
     if (decision.kind === "hide") {
       if (isCursorSample(sample) && decision.reason === "topology-changed") {
         this.previousDisplayGeneration = sample.displayGeneration;
-        this.resetMotion();
+        this.resetMotion(true);
       }
       if (
         decision.reason === "stale-cursor" ||
@@ -140,7 +144,7 @@ export class FollowController {
       this.previousDisplayGeneration !== null &&
       current.displayGeneration !== this.previousDisplayGeneration
     ) {
-      this.resetMotion();
+      this.resetMotion(true);
     }
     this.previousDisplayGeneration = current.displayGeneration;
 
@@ -152,14 +156,20 @@ export class FollowController {
       return;
     }
 
-    if (
-      this.follower === null ||
+    if (this.follower === null) {
+      this.follower = this.createFollower(target);
+    } else if (
       !sameDisplay ||
-      this.reducedMotion ||
-      this.committedTurnThisFrame
+      this.committedTurnThisFrame ||
+      this.followerNeedsReset
     ) {
-      this.follower = new SpringFollower(target);
-    } else {
+      this.follower.reset(target);
+      this.followerNeedsReset = false;
+    } else if (this.reducedMotion) {
+      if (!this.follower.isSettledAt(target)) {
+        this.follower.reset(target);
+      }
+    } else if (!this.follower.isSettledAt(target)) {
       this.advanceSpring(target, current.observedAtMs);
     }
     const clampedFollower = clampOverlayOriginClearOfCursor(
@@ -286,6 +296,9 @@ export class FollowController {
     if (this.follower === null) {
       return;
     }
+    if (this.follower.isSettledAt(target)) {
+      return;
+    }
     const elapsedMs =
       this.lastSample === null
         ? 0
@@ -401,9 +414,14 @@ export class FollowController {
     return this.lastEmittedSequence + 1;
   }
 
-  private resetMotion(): void {
+  private resetMotion(preserveFollower = false): void {
     this.turns.reset();
-    this.follower = null;
+    if (!preserveFollower) {
+      this.follower = null;
+      this.followerNeedsReset = false;
+    } else if (this.follower !== null) {
+      this.followerNeedsReset = true;
+    }
     this.lastSample = null;
     this.heading = { x: 1, y: 0 };
     this.facesRight = true;

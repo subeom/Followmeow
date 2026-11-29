@@ -59,6 +59,18 @@ describe("spring and turn", () => {
     expect(follower.position.x).toBeCloseTo(100, 1);
   });
 
+  it("reports a settled follower within visual and velocity tolerances", () => {
+    const follower = new SpringFollower({ x: 100, y: 200 });
+    expect(follower.isSettledAt({ x: 100.03, y: 199.97 }, 0.05, 0.01)).toBe(
+      true,
+    );
+    expect(follower.isSettledAt({ x: 100.06, y: 200 }, 0.05, 0.01)).toBe(
+      false,
+    );
+    follower.velocity = { x: 0.02, y: 0 };
+    expect(follower.isSettledAt({ x: 100, y: 200 }, 0.05, 0.01)).toBe(false);
+  });
+
   it("holds a turn for 120 ms and prevents a lockout retrigger", () => {
     const turn = new TurnTracker();
     expect(turn.update(0, true, true, 0)).toBe(false);

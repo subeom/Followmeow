@@ -43,6 +43,21 @@ export class SpringFollower {
     this.velocity = { x: 0, y: 0 };
   }
 
+  isSettledAt(
+    target: Point,
+    positionTolerance = 0.05,
+    velocityTolerance = 0.01,
+  ): boolean {
+    this.assertPoint(target);
+    return (
+      Math.hypot(
+        target.x - this.position.x,
+        target.y - this.position.y,
+      ) <= positionTolerance &&
+      Math.hypot(this.velocity.x, this.velocity.y) <= velocityTolerance
+    );
+  }
+
   step(target: Point, seconds: number, speedPercent: number): void {
     this.assertPoint(target);
     if (!Number.isFinite(seconds) || seconds <= 0) {

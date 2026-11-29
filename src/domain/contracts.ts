@@ -13,6 +13,7 @@ import type {
   Rect,
   RenderFrame,
 } from "./types";
+import { overlaySizeForPercent } from "./types";
 
 const HIDE_REASONS: readonly HideReason[] = [
   "disabled",
@@ -91,11 +92,19 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
 
   if (value.kind === "show") {
     const keys = Object.keys(value).sort();
+    if (
+      typeof value.catSizePercent !== "number" ||
+      ![75, 100, 125, 150].includes(value.catSizePercent)
+    ) {
+      return false;
+    }
+    const expectedSize = overlaySizeForPercent(value.catSizePercent);
     return (
       keys.join(",") ===
         "bounds,catSizePercent,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence" &&
       isRect(value.bounds) &&
-      [75, 100, 125, 150].includes(value.catSizePercent as number) &&
+      value.bounds.width === expectedSize.width &&
+      value.bounds.height === expectedSize.height &&
       [50, 75, 90, 100].includes(value.opacityPercent as number) &&
       MOTION_STATES.includes(value.motion as MotionState) &&
       typeof value.facesRight === "boolean" &&

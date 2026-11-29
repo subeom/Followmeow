@@ -49,6 +49,20 @@ describe("runtime contracts", () => {
     expect(isRenderFrame(hide)).toBe(true);
     expect(isRenderFrame({ ...show, bounds: { ...show.bounds, width: -1 } })).toBe(false);
     expect(isRenderFrame({ ...show, opacityPercent: 40 })).toBe(false);
+    expect(
+      isRenderFrame({
+        ...show,
+        catSizePercent: 150,
+        bounds: { ...show.bounds, width: 144, height: 96 },
+      }),
+    ).toBe(false);
+    expect(
+      isRenderFrame({
+        ...show,
+        catSizePercent: 150,
+        bounds: { ...show.bounds, width: 216, height: 144 },
+      }),
+    ).toBe(true);
     expect(isRenderFrame({ ...show, sequence: -1 })).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../src/domain/settings";
+import { SpringFollower } from "../../src/domain/motion";
 import type { CursorSample, RenderFrame } from "../../src/domain/types";
 import { FollowController } from "../../src/main/follow-controller";
 
@@ -515,6 +516,105 @@ describe("follow controller", () => {
       sequence: 1,
       motion: "idle",
     });
+  });
+
+  it("does not step an already settled follower for unchanged idle ticks", () => {
+    const frames: RenderFrame[] = [];
+    const step = vi.spyOn(SpringFollower.prototype, "step");
+    const controller = new FollowController(
+      { ...defaultSettings("darwin"), languageMode: "hidden" },
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+
+    for (let index = 0; index < 36_000; index += 1) {
+      controller.tick(
+        sample(index + 1, 500, 1_000 + index * 16),
+        1_000 + index * 16,
+      );
+    }
+
+    expect(frames).toHaveLength(1);
+    expect(step).not.toHaveBeenCalled();
+    step.mockRestore();
+  });
+
+  it("reuses one follower and performs no steps for static reduced motion", () => {
+    const step = vi.spyOn(SpringFollower.prototype, "step");
+    const createFollower = vi.fn(
+      (initial: { x: number; y: number }) => new SpringFollower(initial),
+    );
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      true,
+      vi.fn(),
+      createFollower,
+    );
+    controller.rendererReady();
+
+    for (let index = 0; index < 36_000; index += 1) {
+      controller.tick(
+        sample(index + 1, 500, 1_000 + index * 16),
+        1_000 + index * 16,
+      );
+    }
+
+    expect(createFollower).toHaveBeenCalledTimes(1);
+    expect(step).not.toHaveBeenCalled();
+    step.mockRestore();
+  });
+
+  it("still steps for real movement and resets one follower on turn", () => {
+    const step = vi.spyOn(SpringFollower.prototype, "step");
+    const createFollower = vi.fn(
+      (initial: { x: number; y: number }) => new SpringFollower(initial),
+    );
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      vi.fn(),
+      createFollower,
+    );
+    controller.rendererReady();
+
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    controller.tick(sample(2, 530, 1_016), 1_016);
+    expect(step).toHaveBeenCalled();
+
+    controller.tick(sample(3, 470, 1_032), 1_032);
+    expect(createFollower).toHaveBeenCalledTimes(1);
+    step.mockRestore();
+  });
+
+  it("reuses one follower across a display generation discontinuity", () => {
+    const createFollower = vi.fn(
+      (initial: { x: number; y: number }) => new SpringFollower(initial),
+    );
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      vi.fn(),
+      createFollower,
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    controller.tick(
+      {
+        ...sample(2, 500, 1_016),
+        displayGeneration: 1,
+      },
+      1_016,
+    );
+    controller.tick(
+      {
+        ...sample(3, 500, 1_032),
+        displayGeneration: 1,
+      },
+      1_032,
+    );
+
+    expect(createFollower).toHaveBeenCalledTimes(1);
   });
 
   it("emits a fresh sequence after a deduplicated hide transition", () => {
