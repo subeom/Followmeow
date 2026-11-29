@@ -37,6 +37,7 @@ if (!INSTANCE_LOCK) {
 
 let lifecycle: AppLifecycle | null = null;
 let allowAppQuit = false;
+let terminalExitCode: number | null = null;
 
 function snapshots(): readonly DisplaySnapshot[] {
   return screen.getAllDisplays().map((display) => ({
@@ -206,7 +207,11 @@ async function bootstrap(): Promise<void> {
     },
     quitApp() {
       allowAppQuit = true;
-      app.quit();
+      if (terminalExitCode === null) {
+        app.quit();
+      } else {
+        app.exit(terminalExitCode);
+      }
     },
   });
   lifecycle.initialize();
@@ -251,6 +256,11 @@ app.on("before-quit", (event) => {
 if (INSTANCE_LOCK) {
   void app.whenReady().then(bootstrap).catch(() => {
     console.error("[followmeow] bootstrap-failed");
-    app.exit(1);
+    if (lifecycle === null) {
+      app.exit(1);
+      return;
+    }
+    terminalExitCode = 1;
+    lifecycle.quit();
   });
 }

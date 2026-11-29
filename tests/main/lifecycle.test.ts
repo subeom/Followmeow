@@ -88,6 +88,17 @@ describe("app lifecycle", () => {
     expect(h.provider.start).toHaveBeenCalledOnce();
   });
 
+  it("reconciles the native login item from persisted settings at startup", () => {
+    const h = harness({
+      ...defaultSettings("darwin"),
+      launchAtLogin: true,
+    });
+
+    h.lifecycle.initialize();
+
+    expect(h.login).toHaveBeenCalledWith(true);
+  });
+
   it("persists disable, stops work, and rebuilds tray state", async () => {
     const h = harness();
     await h.lifecycle.rendererReady();
@@ -240,6 +251,39 @@ describe("app lifecycle", () => {
     expect(h.login).toHaveBeenNthCalledWith(2, false);
     expect(h.store.value.launchAtLogin).toBe(false);
     expect(h.controller.setSettings).not.toHaveBeenCalled();
+  });
+
+  it("reconciles persistence if a native login-item rollback fails", async () => {
+    const h = harness({
+      ...defaultSettings("darwin"),
+      launchAtLogin: false,
+    });
+    h.login
+      .mockImplementationOnce(() => {})
+      .mockImplementationOnce(() => {
+        throw new Error("rollback failed");
+      });
+    h.store.save
+      .mockRejectedValueOnce(new Error("transient disk failure"))
+      .mockImplementation(async (next: AppSettings) => {
+        h.setValue(next);
+      });
+
+    await expect(
+      h.lifecycle.patchSettings({ launchAtLogin: true }),
+    ).resolves.toEqual({
+      ok: true,
+      snapshot: {
+        settings: expect.objectContaining({ launchAtLogin: true }),
+        platform: "darwin",
+      },
+    });
+
+    expect(h.store.save).toHaveBeenCalledTimes(2);
+    expect(h.store.value.launchAtLogin).toBe(true);
+    expect(h.controller.setSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ launchAtLogin: true }),
+    );
   });
 
   it("rejects multi-key and invalid settings window patches", async () => {

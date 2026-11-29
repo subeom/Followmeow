@@ -91,6 +91,11 @@ export class AppLifecycle {
 
   initialize(): void {
     const settings = this.dependencies.store.value;
+    try {
+      this.dependencies.setLoginItem(settings.launchAtLogin);
+    } catch {
+      this.dependencies.tray.showError("login-item-failed");
+    }
     this.dependencies.overlay.setFullScreenVisibility(
       settings.showOverFullScreen,
     );
@@ -257,7 +262,16 @@ export class AppLifecycle {
         try {
           this.dependencies.setLoginItem(previous.launchAtLogin);
         } catch {
-          return { ok: false, error: "login-item-failed" };
+          try {
+            await this.dependencies.store.save(next);
+          } catch {
+            return { ok: false, error: "login-item-failed" };
+          }
+          if (!this.quitting) {
+            this.applySavedSettings(next);
+            return { ok: true };
+          }
+          return { ok: false, error: "quitting" };
         }
       }
       return { ok: false, error: "settings-save-failed" };
