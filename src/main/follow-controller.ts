@@ -69,11 +69,17 @@ export class FollowController {
   }
 
   setSettings(settings: AppSettings): void {
+    const placementChanged =
+      this.settings.cursorPlacement !== settings.cursorPlacement;
     const geometryChanged =
       this.settings.catSizePercent !== settings.catSizePercent ||
       this.settings.cursorGapDip !== settings.cursorGapDip ||
-      this.settings.cursorPlacement !== settings.cursorPlacement;
+      placementChanged;
     this.settings = settings;
+    if (placementChanged) {
+      this.resetMotion();
+      return;
+    }
     if (geometryChanged) {
       this.followerNeedsReset = true;
     }

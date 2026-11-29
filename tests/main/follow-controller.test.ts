@@ -145,6 +145,32 @@ describe("follow controller", () => {
     }
   });
 
+  it("clears an active automatic turn when switching to fixed placement", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    controller.tick(sample(2, 600, 1_016), 1_016);
+    controller.tick(sample(3, 580, 1_032), 1_032);
+    expect(frames.at(-1)).toMatchObject({ motion: "turn" });
+
+    controller.setSettings({
+      ...defaultSettings("darwin"),
+      cursorPlacement: "bottomRight",
+    });
+    controller.tick(sample(4, 580, 1_048), 1_048);
+
+    expect(frames.at(-1)).toMatchObject({
+      motion: "idle",
+      tiltDegrees: 0,
+      facesRight: false,
+    });
+  });
+
   it("hides stale samples without preserving the glyph", () => {
     const frames: RenderFrame[] = [];
     const controller = new FollowController(

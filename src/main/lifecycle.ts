@@ -73,6 +73,13 @@ export type LifecycleDependencies = Readonly<{
   platform: "darwin" | "win32";
 }>;
 
+type SettingsTransactionResult =
+  | Readonly<{ ok: true }>
+  | Readonly<{
+      ok: false;
+      error: SanitizedLifecycleError | "quitting";
+    }>;
+
 export class AppLifecycle {
   private rendererIsReady = false;
   private quitting = false;
@@ -113,15 +120,13 @@ export class AppLifecycle {
           error: decoded.warnings.join(","),
         };
       }
-      try {
-        await this.dependencies.store.save(decoded.settings);
-      } catch {
-        return { ok: false, error: "settings-save-failed" };
+      const result = await this.persistSettings(
+        this.dependencies.store.value,
+        decoded.settings,
+      );
+      if (!result.ok) {
+        return result;
       }
-      if (this.quitting) {
-        return { ok: false, error: "quitting" };
-      }
-      this.applySavedSettings(decoded.settings);
       return { ok: true, snapshot: this.snapshot() };
     };
     const pending = this.actionQueue.then(transaction, transaction);
@@ -164,20 +169,11 @@ export class AppLifecycle {
       }
       const previous = this.dependencies.store.value;
       const next = this.nextSettings(previous, action);
-      if (action.type === "set-launch-at-login") {
-        await this.updateLoginSetting(previous, next);
-        return;
-      }
-      try {
-        await this.dependencies.store.save(next);
-      } catch {
-        if (!this.quitting) {
-          this.dependencies.tray.showError("settings-save-failed");
+      const result = await this.persistSettings(previous, next);
+      if (!result.ok) {
+        if (!this.quitting && result.error !== "quitting") {
+          this.dependencies.tray.showError(result.error);
         }
-        return;
-      }
-      if (!this.quitting) {
-        this.applySavedSettings(next);
       }
     };
     const pending = this.actionQueue.then(transaction, transaction);
@@ -235,36 +231,57 @@ export class AppLifecycle {
     }
   }
 
-  private async updateLoginSetting(
+  private async persistSettings(
     previous: AppSettings,
     next: AppSettings,
-  ): Promise<void> {
-    try {
-      this.dependencies.setLoginItem(next.launchAtLogin);
-    } catch {
-      if (!this.quitting) {
-        this.dependencies.tray.showError("login-item-failed");
+  ): Promise<SettingsTransactionResult> {
+    const loginChanged = previous.launchAtLogin !== next.launchAtLogin;
+    if (loginChanged) {
+      try {
+        this.dependencies.setLoginItem(next.launchAtLogin);
+      } catch {
+        return { ok: false, error: "login-item-failed" };
       }
-      return;
     }
     try {
       await this.dependencies.store.save(next);
     } catch {
-      try {
-        this.dependencies.setLoginItem(previous.launchAtLogin);
-      } catch {
-        if (!this.quitting) {
-          this.dependencies.tray.showError("login-item-failed");
+      if (loginChanged) {
+        try {
+          this.dependencies.setLoginItem(previous.launchAtLogin);
+        } catch {
+          return { ok: false, error: "login-item-failed" };
         }
-        return;
       }
-      if (!this.quitting) {
-        this.dependencies.tray.showError("settings-save-failed");
+      return { ok: false, error: "settings-save-failed" };
+    }
+    if (this.quitting) {
+      if (loginChanged) {
+        await this.rollbackQuittingSave(previous, next);
       }
+      return { ok: false, error: "quitting" };
+    }
+    this.applySavedSettings(next);
+    return { ok: true };
+  }
+
+  private async rollbackQuittingSave(
+    previous: AppSettings,
+    next: AppSettings,
+  ): Promise<void> {
+    try {
+      await this.dependencies.store.save(previous);
+    } catch {
       return;
     }
-    if (!this.quitting) {
-      this.applySavedSettings(next);
+    try {
+      this.dependencies.setLoginItem(previous.launchAtLogin);
+    } catch {
+      try {
+        await this.dependencies.store.save(next);
+      } catch {
+        return;
+      }
     }
   }
 

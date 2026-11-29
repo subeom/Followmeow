@@ -174,6 +174,71 @@ describe("app lifecycle", () => {
     });
   });
 
+  it("sets the native login item before saving a settings-window patch", async () => {
+    const h = harness({
+      ...defaultSettings("darwin"),
+      launchAtLogin: false,
+    });
+    const operations: string[] = [];
+    h.login.mockImplementation((enabled: boolean) => {
+      operations.push(`login:${enabled}`);
+    });
+    h.store.save.mockImplementation(async (next: AppSettings) => {
+      operations.push("save");
+      h.setValue(next);
+    });
+
+    const result = await h.lifecycle.patchSettings({ launchAtLogin: true });
+
+    expect(operations).toEqual(["login:true", "save"]);
+    expect(result).toEqual({
+      ok: true,
+      snapshot: {
+        settings: expect.objectContaining({ launchAtLogin: true }),
+        platform: "darwin",
+      },
+    });
+    expect(h.controller.setSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ launchAtLogin: true }),
+    );
+    expect(h.settingsWindow.update).toHaveBeenLastCalledWith({
+      settings: expect.objectContaining({ launchAtLogin: true }),
+      platform: "darwin",
+    });
+  });
+
+  it("returns login-item failure without saving a settings-window patch", async () => {
+    const h = harness();
+    h.login.mockImplementation(() => {
+      throw new Error("native failure");
+    });
+
+    await expect(
+      h.lifecycle.patchSettings({ launchAtLogin: true }),
+    ).resolves.toEqual({ ok: false, error: "login-item-failed" });
+
+    expect(h.login).toHaveBeenCalledWith(true);
+    expect(h.store.save).not.toHaveBeenCalled();
+    expect(h.settingsWindow.update).not.toHaveBeenCalled();
+  });
+
+  it("rolls back a native login-item change when a settings patch save fails", async () => {
+    const h = harness({
+      ...defaultSettings("darwin"),
+      launchAtLogin: false,
+    });
+    h.store.save.mockRejectedValueOnce(new Error("disk full"));
+
+    await expect(
+      h.lifecycle.patchSettings({ launchAtLogin: true }),
+    ).resolves.toEqual({ ok: false, error: "settings-save-failed" });
+
+    expect(h.login).toHaveBeenNthCalledWith(1, true);
+    expect(h.login).toHaveBeenNthCalledWith(2, false);
+    expect(h.store.value.launchAtLogin).toBe(false);
+    expect(h.controller.setSettings).not.toHaveBeenCalled();
+  });
+
   it("rejects multi-key and invalid settings window patches", async () => {
     const h = harness();
     expect(
@@ -293,5 +358,39 @@ describe("app lifecycle", () => {
     expect(h.controller.setSettings).not.toHaveBeenCalled();
     expect(h.overlay.setFullScreenVisibility).not.toHaveBeenCalled();
     expect(h.tray.update).not.toHaveBeenCalled();
+  });
+
+  it("rolls back a delayed login-item transaction after quitting", async () => {
+    const h = harness({
+      ...defaultSettings("darwin"),
+      launchAtLogin: false,
+    });
+    let release: (() => void) | undefined;
+    h.store.save.mockImplementationOnce(
+      async (next: AppSettings) =>
+        await new Promise<void>((resolve) => {
+          release = () => {
+            h.setValue(next);
+            resolve();
+          };
+        }),
+    );
+    h.store.save.mockImplementation(async (next: AppSettings) => {
+      h.setValue(next);
+    });
+
+    const pending = h.lifecycle.patchSettings({ launchAtLogin: true });
+    await Promise.resolve();
+    h.lifecycle.quit();
+    release?.();
+    await expect(pending).resolves.toEqual({ ok: false, error: "quitting" });
+
+    expect(h.login).toHaveBeenNthCalledWith(1, true);
+    expect(h.store.save).toHaveBeenCalledTimes(2);
+    expect(h.store.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ launchAtLogin: false }),
+    );
+    expect(h.login).toHaveBeenNthCalledWith(2, false);
+    expect(h.controller.setSettings).not.toHaveBeenCalled();
   });
 });
