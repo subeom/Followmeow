@@ -1,16 +1,22 @@
-# Followmeow 0.1.0
+# Followmeow 0.2.0
 
-This build packages the first tray-only Followmeow implementation for macOS
-x64/arm64 and Windows x64/arm64.
+This release adds configurable tray options for the cursor-following cat on
+macOS and Windows.
 
-- Transparent, click-through cursor-following cat overlay
-- Original idle, walk, run, and turn artwork
-- Automatic A/한 classification with explicit manual override
-- Local settings, tray controls, launch-at-login, and reduced motion
-- GPL-2.0-only source and dependency/Deskflow attribution
+- Cat size: 75%, 100%, 125%, or 150%
+- Opacity: 50%, 75%, 90%, or 100%
+- Cursor distance: Close, Normal, or Far
+- Dynamic overlay bounds that preserve display clamping and cursor clearance
+- Show over full screen remains a macOS option and remains enabled by default
+- Existing automatic/manual A/한 label, follow speed, reduced motion, launch at
+  login, privacy boundaries, and click-through behavior remain intact
+
+Existing `0.1.0` settings migrate safely. Missing new keys resolve to 100% Cat
+size, 100% opacity, and Normal cursor distance, while the macOS full-screen
+setting remains enabled.
 
 Release artifacts are unsigned and not notarized unless a configured signing
-job explicitly verifies signatures. Packaged architecture is checked from the
-Mach-O or PE header. Native macOS/Windows arm64 runtime behavior still requires
-the physical/native-VM smoke checklist in
+job explicitly verifies signatures. CI packages and inspects macOS x64/arm64
+and Windows x64/arm64 artifacts from their Mach-O or PE headers. Physical
+runtime smoke coverage for the current hardware/VM remains tracked in
 `docs/release-smoke-checklist.md`.
