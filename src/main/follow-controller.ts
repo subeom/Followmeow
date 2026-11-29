@@ -13,6 +13,7 @@ import {
 } from "../domain/geometry";
 import {
   SpringFollower,
+  TiltSpring,
   TurnTracker,
   TURN_DISPLACEMENT_DIP,
   chooseMotionState,
@@ -50,6 +51,7 @@ export class FollowController {
   private lastMovementAtMs = 0;
   private automaticLanguage: LanguageObservation | null = null;
   private readonly turns = new TurnTracker();
+  private readonly tilt = new TiltSpring();
   private committedTurnThisFrame = false;
 
   constructor(
@@ -191,6 +193,10 @@ export class FollowController {
       this.follower.reset(clampedFollower);
     }
 
+    const previousObservedAtMs =
+      this.lastSample === null
+        ? current.observedAtMs
+        : this.lastSample.observedAtMs;
     const metrics = this.updateMotionMetrics(current, nowMs, target);
     const nextNormalState = chooseMotionState(
       this.normalMotionState,
@@ -223,6 +229,13 @@ export class FollowController {
       facesRight: this.facesRight,
       glyph: this.resolveGlyph(nowMs),
       phaseMs: Math.max(0, nowMs - this.motionStartedAtMs),
+      tiltDegrees: this.tilt.step(
+        this.follower.velocity,
+        current.cursor.y -
+          (this.follower.position.y + overlaySize.height / 2),
+        current.observedAtMs - previousObservedAtMs,
+        this.reducedMotion,
+      ),
     };
     this.emitVisual(frame);
   }
@@ -403,6 +416,7 @@ export class FollowController {
       frame.bounds.height,
       frame.catSizePercent,
       frame.opacityPercent,
+      Math.round(frame.tiltDegrees * 100) / 100,
       frame.motion,
       phaseBucket,
       frame.facesRight ? 1 : 0,
@@ -416,6 +430,7 @@ export class FollowController {
 
   private resetMotion(preserveFollower = false): void {
     this.turns.reset();
+    this.tilt.reset();
     if (!preserveFollower) {
       this.follower = null;
       this.followerNeedsReset = false;

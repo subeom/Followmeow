@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   SpringFollower,
   TurnTracker,
+  TiltSpring,
   chooseMotionState,
 } from "../../src/domain/motion";
 
@@ -69,6 +70,45 @@ describe("spring and turn", () => {
     );
     follower.velocity = { x: 0.02, y: 0 };
     expect(follower.isSettledAt({ x: 100, y: 200 }, 0.05, 0.01)).toBe(false);
+  });
+
+  it("leans toward motion and cursor vertical direction within ±10 degrees", () => {
+    const tilt = new TiltSpring();
+    const down = tilt.step(
+      { x: 600, y: 500 },
+      40,
+      16,
+      false,
+    );
+    const up = tilt.step(
+      { x: 600, y: -500 },
+      -40,
+      16,
+      false,
+    );
+    const maximum = tilt.step(
+      { x: 20, y: 10_000 },
+      1_000,
+      250,
+      false,
+    );
+
+    expect(down).toBeGreaterThan(0);
+    expect(up).toBeLessThan(0);
+    expect(maximum).toBeLessThanOrEqual(10);
+    expect(maximum).toBeGreaterThanOrEqual(-10);
+  });
+
+  it("settles tilt toward zero and forces reduced motion to zero", () => {
+    const tilt = new TiltSpring();
+    tilt.step({ x: 600, y: 400 }, 40, 120, false);
+    expect(tilt.value).toBeGreaterThan(0);
+    for (let index = 0; index < 120; index += 1) {
+      tilt.step({ x: 0, y: 0 }, 0, 16, false);
+    }
+    expect(Math.abs(tilt.value)).toBeLessThan(0.01);
+    tilt.step({ x: 600, y: 400 }, 40, 16, true);
+    expect(tilt.value).toBe(0);
   });
 
   it("holds a turn for 120 ms and prevents a lockout retrigger", () => {

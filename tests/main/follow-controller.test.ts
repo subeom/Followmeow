@@ -40,6 +40,7 @@ describe("follow controller", () => {
 
     expect(frames.at(-1)).toMatchObject({
       kind: "show",
+      tiltDegrees: 0,
       sequence: 2,
       glyph: "한",
       motion: "walk",
@@ -489,6 +490,7 @@ describe("follow controller", () => {
       expect(frame.kind).toBe("show");
       if (frame.kind === "show") {
         expect(frame.motion).toBe("idle");
+        expect(frame.tiltDegrees).toBe(0);
         expect(excludesCursor(frame, { x: 480, y: 400 })).toBe(true);
       }
     }
@@ -538,6 +540,45 @@ describe("follow controller", () => {
     expect(frames).toHaveLength(1);
     expect(step).not.toHaveBeenCalled();
     step.mockRestore();
+  });
+
+  it("emits bounded tilt from vertical follower motion and settles it", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    controller.tick(
+      {
+        ...sample(2, 500, 1_016),
+        cursor: { x: 500, y: 440 },
+      },
+      1_016,
+    );
+    const moving = frames.at(-1);
+    expect(moving).toMatchObject({ kind: "show" });
+    if (moving?.kind === "show") {
+      expect(moving.tiltDegrees).toBeGreaterThan(0);
+      expect(moving.tiltDegrees).toBeLessThanOrEqual(10);
+    }
+
+    for (let index = 0; index < 100; index += 1) {
+      controller.tick(
+        {
+          ...sample(3 + index, 500, 1_032 + index * 16),
+          cursor: { x: 500, y: 440 },
+        },
+        1_032 + index * 16,
+      );
+    }
+    const settled = frames.at(-1);
+    expect(settled).toMatchObject({ kind: "show" });
+    if (settled?.kind === "show") {
+      expect(Math.abs(settled.tiltDegrees)).toBeLessThan(0.01);
+    }
   });
 
   it("reuses one follower and performs no steps for static reduced motion", () => {

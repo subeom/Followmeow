@@ -97,6 +97,52 @@ export class SpringFollower {
   }
 }
 
+export class TiltSpring {
+  public value = 0;
+
+  step(
+    velocity: Point,
+    verticalOffset: number,
+    elapsedMs: number,
+    reducedMotion: boolean,
+  ): number {
+    if (reducedMotion) {
+      return this.reset();
+    }
+    if (!Number.isFinite(elapsedMs) || elapsedMs < 0) {
+      throw new RangeError("tilt elapsed time must be a non-negative finite number");
+    }
+    const speed = Math.hypot(velocity.x, velocity.y);
+    const target =
+      speed < 0.5
+        ? 0
+        : Math.max(
+            -10,
+            Math.min(
+              10,
+              Math.atan2(
+                velocity.y,
+                Math.max(120, Math.abs(velocity.x)),
+              ) *
+                (180 / Math.PI) *
+                0.8 +
+                (Math.max(-120, Math.min(120, verticalOffset)) / 120) * 4,
+            ),
+          );
+    const alpha = 1 - Math.exp(-Math.min(elapsedMs, 250) / 80);
+    this.value += (target - this.value) * alpha;
+    if (Math.abs(this.value) < 0.01 && Math.abs(target) < 0.01) {
+      this.value = 0;
+    }
+    return this.value;
+  }
+
+  reset(): number {
+    this.value = 0;
+    return this.value;
+  }
+}
+
 export function chooseMotionState(
   previous: MotionState,
   metrics: MotionMetrics,

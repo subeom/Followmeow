@@ -33,6 +33,7 @@ describe("runtime contracts", () => {
       bounds: { x: 10, y: 20, width: 144, height: 96 },
       catSizePercent: 100,
       opacityPercent: 100,
+      tiltDegrees: 0,
       motion: "walk",
       facesRight: true,
       glyph: "한",
@@ -49,6 +50,8 @@ describe("runtime contracts", () => {
     expect(isRenderFrame(hide)).toBe(true);
     expect(isRenderFrame({ ...show, bounds: { ...show.bounds, width: -1 } })).toBe(false);
     expect(isRenderFrame({ ...show, opacityPercent: 40 })).toBe(false);
+    expect(isRenderFrame({ ...show, tiltDegrees: 10.1 })).toBe(false);
+    expect(isRenderFrame({ ...show, tiltDegrees: -10 })).toBe(true);
     expect(
       isRenderFrame({
         ...show,

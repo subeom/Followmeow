@@ -43,6 +43,7 @@ window.followmeow.onFrame((frame) => {
     model.width,
     model.height,
     model.opacity,
+    model.tiltDegrees,
   ].join(":");
   if (visualKey === lastVisualKey) {
     return;
@@ -53,6 +54,7 @@ window.followmeow.onFrame((frame) => {
   canvas.style.width = `${model.width}px`;
   canvas.style.height = `${model.height}px`;
   canvas.style.setProperty("--followmeow-opacity", String(model.opacity));
+  canvas.style.transform = `rotate(${model.tiltDegrees}deg)`;
   cat.style.width = `${model.width}px`;
   cat.style.height = `${model.height}px`;
   const visualScale = model.width / 144;

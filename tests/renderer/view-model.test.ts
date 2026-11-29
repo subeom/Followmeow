@@ -16,6 +16,7 @@ describe("renderer view model", () => {
       bounds: { x: 2, y: 3, width: 144, height: 96 },
       catSizePercent: 100,
       opacityPercent: 100,
+      tiltDegrees: 4.5,
       motion,
       facesRight: true,
       glyph: "A",
@@ -27,6 +28,7 @@ describe("renderer view model", () => {
     expect(model.width).toBe(144);
     expect(model.height).toBe(96);
     expect(model.opacity).toBe(1);
+    expect(model.tiltDegrees).toBe(4.5);
   });
 
   it("alternates walk assets, mirrors left, and clears hidden frames", () => {
@@ -37,6 +39,7 @@ describe("renderer view model", () => {
       bounds: { x: 2, y: 3, width: 144, height: 96 },
       catSizePercent: 100,
       opacityPercent: 75,
+      tiltDegrees: 0,
       motion: "walk",
       facesRight: false,
       glyph: "hidden",
@@ -49,6 +52,7 @@ describe("renderer view model", () => {
       width: 144,
       height: 96,
       opacity: 0.75,
+      tiltDegrees: 0,
     });
     expect(
       toViewModel({
@@ -65,6 +69,7 @@ describe("renderer view model", () => {
       width: 144,
       height: 96,
       opacity: 1,
+      tiltDegrees: 0,
     });
   });
 });

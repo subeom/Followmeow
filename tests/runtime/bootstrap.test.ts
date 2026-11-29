@@ -74,6 +74,7 @@ describe("packaged browser runtime", () => {
       bounds: { x: 10, y: 20, width: 216, height: 144 },
       catSizePercent: 150,
       opacityPercent: 75,
+      tiltDegrees: 4.5,
       motion: "idle",
       facesRight: true,
       glyph: "A",
@@ -89,6 +90,7 @@ describe("packaged browser runtime", () => {
     expect(canvas?.style.width).toBe("216px");
     expect(canvas?.style.height).toBe("144px");
     expect(canvas?.style.getPropertyValue("--followmeow-opacity")).toBe("0.75");
+    expect(canvas?.style.transform).toBe("rotate(4.5deg)");
     expect(cat?.style.width).toBe("216px");
     expect(cat?.style.height).toBe("144px");
     expect(document.querySelector("#followmeow-glyph")?.textContent).toBe("A");
@@ -174,6 +176,7 @@ describe("packaged preload runtime", () => {
         bounds: { x: 0, y: 0, width: 144, height: 96 },
         catSizePercent: 100,
         opacityPercent: 100,
+        tiltDegrees: 0,
         motion: "idle",
         facesRight: true,
         glyph: "hidden",

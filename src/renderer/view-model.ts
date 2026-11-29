@@ -11,6 +11,7 @@ export type RenderViewModel = Readonly<{
   width: number;
   height: number;
   opacity: number;
+  tiltDegrees: number;
 }>;
 
 const HIDDEN_MODEL: RenderViewModel = {
@@ -21,6 +22,7 @@ const HIDDEN_MODEL: RenderViewModel = {
   width: 144,
   height: 96,
   opacity: 1,
+  tiltDegrees: 0,
 };
 
 function frameAsset(frame: Extract<RenderFrame, { kind: "show" }>): string {
@@ -51,5 +53,6 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     width: frame.bounds.width,
     height: frame.bounds.height,
     opacity: frame.opacityPercent / 100,
+    tiltDegrees: frame.tiltDegrees,
   };
 }

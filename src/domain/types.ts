@@ -71,6 +71,7 @@ export type RenderFrame =
       bounds: Rect;
       catSizePercent: 75 | 100 | 125 | 150;
       opacityPercent: 50 | 75 | 90 | 100;
+      tiltDegrees: number;
       motion: MotionState;
       facesRight: boolean;
       glyph: LanguageGlyph;

@@ -101,11 +101,14 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
     const expectedSize = overlaySizeForPercent(value.catSizePercent);
     return (
       keys.join(",") ===
-        "bounds,catSizePercent,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence" &&
+        "bounds,catSizePercent,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence,tiltDegrees" &&
       isRect(value.bounds) &&
       value.bounds.width === expectedSize.width &&
       value.bounds.height === expectedSize.height &&
       [50, 75, 90, 100].includes(value.opacityPercent as number) &&
+      isFiniteNumber(value.tiltDegrees) &&
+      value.tiltDegrees >= -10 &&
+      value.tiltDegrees <= 10 &&
       MOTION_STATES.includes(value.motion as MotionState) &&
       typeof value.facesRight === "boolean" &&
       LANGUAGE_GLYPHS.includes(value.glyph as LanguageGlyph) &&
