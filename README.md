@@ -25,19 +25,26 @@ Use the tray icon to:
 - enable or disable the cat;
 - choose automatic or manual torso labeling;
 - choose follow speed;
-- choose Cat size (75%, 100%, 125%, or 150%);
+- choose Cat size (50%, 75%, 100%, 125%, or 150%; default 75%);
 - choose opacity (50%, 75%, 90%, or 100%);
 - choose cursor distance (Close, Normal, or Far);
+- choose cursor position (Auto trail or one of four corners);
 - reduce motion;
 - control full-screen visibility on macOS only;
 - enable launch at login;
 - open the packaged notices;
+- open `Settings…` for all placement/appearance controls;
 - quit.
 
 `Show over full screen` is available on macOS and enabled by default. Cat size
 changes the complete overlay bounds, so the cat continues to stay within the
 active display and never overlaps the cursor. Opacity affects only the
 rendered cat canvas.
+
+`Auto trail` keeps the natural spring-follow behavior and subtle motion lean.
+Fixed quadrant modes place the cat above or below the cursor on the selected
+side without overlap. The settings window exposes all appearance, placement,
+reduced-motion, full-screen, and launch-at-login controls.
 
 ## Development
 

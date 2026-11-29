@@ -6,17 +6,19 @@
 
 ## Goal
 
-Add useful Followmeow appearance and positioning controls without adding a
-settings window, new permissions, network access, or native runtime
-dependencies.
+Add useful Followmeow appearance and positioning controls without new
+permissions, network access, or native runtime dependencies. The v0.3 release
+adds a dedicated secure settings window alongside tray presets.
 
 ## Chosen approach
 
 Extend the existing tray/settings path with three radio submenus:
 
-1. `Cat size`: `75%`, `100%`, `125%`, `150%`.
+1. `Cat size`: `50%`, `75%`, `100%`, `125%`, `150%`.
 2. `Opacity`: `50%`, `75%`, `90%`, `100%`.
 3. `Cursor distance`: `Close (24)`, `Normal (34)`, `Far (48)` in DIP.
+4. `Cursor position`: `Auto trail`, `Top left`, `Top right`, `Bottom left`,
+   `Bottom right`.
 
 `Show over full screen` remains a top-level macOS checkbox with a `true`
 default on macOS. It remains omitted on Windows. The existing torso label,
@@ -38,15 +40,15 @@ omitting it would preserve an avoidable limitation.
 
 Add one persistent settings window with sliders and previews.
 
-This is more flexible, but contradicts the established tray-only, click-free
-product scope and adds focus, window lifecycle, and security work unrelated to
-the requested options.
+The v0.3 release selects this option with a single reusable window, a narrow
+validated snapshot/patch preload, strict navigation/permission denial, and no
+new privilege. The tray remains the fast path.
 
 ### Tray presets
 
 Use the existing native tray with strict preset radio values.
 
-This is the selected approach because it preserves the current UI, local
+This is combined with the settings window to preserve the current UI, local
 settings model, fail-closed validation, and low-friction click flow. Presets
 are easier to validate, persist, and test than arbitrary slider values.
 
@@ -56,9 +58,10 @@ Extend `AppSettings` with:
 
 | Key | Allowed values | Default |
 |---|---|---:|
-| `catSizePercent` | `75`, `100`, `125`, `150` | `100` |
+| `catSizePercent` | `50`, `75`, `100`, `125`, `150` | `75` |
 | `opacityPercent` | `50`, `75`, `90`, `100` | `100` |
 | `cursorGapDip` | `24`, `34`, `48` | `34` |
+| `cursorPlacement` | `auto`, `topLeft`, `topRight`, `bottomLeft`, `bottomRight` | `auto` |
 
 Missing, malformed, or unsupported values fall back independently to their
 defaults. Unknown keys remain rejected with the existing warning behavior.
@@ -132,7 +135,7 @@ Add focused coverage for:
 - defaults and strict validation of all three new keys;
 - tray menu labels, radio values, and stable order;
 - serialized lifecycle updates and full-screen call preservation;
-- 75%, 100%, 125%, and 150% geometry at display edges and corners;
+- 50%, 75%, 100%, 125%, and 150% geometry at display edges and corners;
 - all cursor distances without cursor overlap;
 - dynamic controller frame dimensions and opacity;
 - runtime renderer canvas width, height, and opacity;

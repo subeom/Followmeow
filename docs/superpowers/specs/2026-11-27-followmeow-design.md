@@ -58,8 +58,8 @@ The first implementation will not:
 - mutate or intercept input in another application;
 - connect to a network, upload settings, collect telemetry, or include an
   analytics SDK;
-- show notifications, onboarding pages, crash-upload dialogs, a regular
-  settings window, or a Dock/taskbar application window;
+- show notifications, onboarding pages, crash-upload dialogs, or a Dock/taskbar
+  application window;
 - recreate GitHub, Octocat, or Deskflow UI geometry;
 - provide plugins, custom artwork import, Linux packages, mobile support, or
   native-code adapters.
@@ -356,7 +356,8 @@ state; it must not report success.
 | `enabled` | boolean | `true` | Tray `Enable Followmeow` |
 | `languageMode` | `automatic`, `hidden`, `A`, `한` | `automatic` | Tray `Torso label` submenu |
 | `followSpeedPercent` | integer 75-150 | `100` | Tray `Follow speed` submenu |
-| `catSizePercent` | `75`, `100`, `125`, `150` | `100` | Tray `Cat size` submenu |
+| `catSizePercent` | `50`, `75`, `100`, `125`, `150` | `75` | Tray/settings window `Cat size` |
+| `cursorPlacement` | `auto`, `topLeft`, `topRight`, `bottomLeft`, `bottomRight` | `auto` | Tray/settings `Cursor position` |
 | `opacityPercent` | `50`, `75`, `90`, `100` | `100` | Tray `Opacity` submenu |
 | `cursorGapDip` | `24`, `34`, `48` | `34` | Tray `Cursor distance` submenu |
 | `showOverFullScreen` | boolean | `true` on macOS; `false` on Windows | macOS tray `Show over full screen`; omitted on Windows |
@@ -382,15 +383,20 @@ The menu order and labels are stable:
 4. `Torso label` submenu: `Automatic`, `Hidden`, `A`, `한`
 5. `Follow speed` submenu: `Calm (75%)`, `Normal (100%)`, `Playful (125%)`,
    `Quick (150%)`
-6. `Cat size` submenu: `75%`, `100%`, `125%`, `150%`
+6. `Cat size` submenu: `50%`, `75%`, `100%`, `125%`, `150%`
 7. `Opacity` submenu: `50%`, `75%`, `90%`, `100%`
 8. `Cursor distance` submenu: `Close (24)`, `Normal (34)`, `Far (48)`
+9. `Cursor position` submenu: Auto trail and four fixed quadrants
 9. `Reduce motion`
 10. `Show over full screen` (macOS only; omitted on Windows)
 11. `Launch at login`
 12. separator
 13. `About Followmeow` (opens the locally packaged notices document)
 14. `Quit`
+
+The `Settings…` command opens one reusable secure settings window. It reads one
+validated snapshot and submits one validated patch at a time through a narrow
+preload bridge. It never exposes arbitrary IPC or Node APIs.
 
 Checkbox and radio state comes from the last successfully persisted settings
 snapshot. A failed setting write leaves the previous checkmark. A click never
@@ -612,6 +618,10 @@ they define regression baselines rather than guarantees:
    performs one overlay IPC call, and performs one overlay positioning/show.
    Cursor sampling remains at 16 ms, but sequence and timestamps do not force
    visual updates.
+   In the v0.3 controller benchmark, static normal motion used 0 spring steps,
+   1 follower, 1 emitted frame, and 14.50 ms for 36,000 samples; static
+   reduced motion used 0 steps, 1 follower, 1 frame, and 9.60 ms. The real
+   movement path remained active at 35,995 steps for 36,000 samples.
 2. Display topology is read when the sampler starts and only on explicit
    display add/remove/metrics invalidation. Cursor ticks reuse the cached
    snapshot.
