@@ -9,6 +9,7 @@ import {
 import {
   clampOverlayOriginClearOfCursor,
   desiredOverlayOrigin,
+  desiredOverlayOriginForPlacement,
   findContainingDisplay,
 } from "../domain/geometry";
 import {
@@ -68,7 +69,14 @@ export class FollowController {
   }
 
   setSettings(settings: AppSettings): void {
+    const geometryChanged =
+      this.settings.catSizePercent !== settings.catSizePercent ||
+      this.settings.cursorGapDip !== settings.cursorGapDip ||
+      this.settings.cursorPlacement !== settings.cursorPlacement;
     this.settings = settings;
+    if (geometryChanged) {
+      this.followerNeedsReset = true;
+    }
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -245,6 +253,27 @@ export class FollowController {
     display: DisplaySnapshot,
     overlaySize: Readonly<{ width: number; height: number }>,
   ): Point | null {
+    const placement = this.settings.cursorPlacement;
+    if (placement !== "auto") {
+      const catIsLeft =
+        placement === "topLeft" || placement === "bottomLeft";
+      this.facesRight = catIsLeft;
+      this.heading = { x: catIsLeft ? 1 : -1, y: 0 };
+      return clampOverlayOriginClearOfCursor(
+        desiredOverlayOriginForPlacement(
+          sample.cursor,
+          this.heading,
+          overlaySize,
+          this.settings.cursorGapDip,
+          placement,
+        ),
+        sample.cursor,
+        display,
+        overlaySize,
+        this.settings.cursorGapDip,
+        placement,
+      );
+    }
     if (this.lastSample !== null) {
       const deltaX = sample.cursor.x - this.lastSample.cursor.x;
       const deltaY = sample.cursor.y - this.lastSample.cursor.y;
@@ -302,6 +331,7 @@ export class FollowController {
       display,
       overlaySize,
       this.settings.cursorGapDip,
+      "auto",
     );
   }
 

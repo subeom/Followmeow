@@ -93,6 +93,56 @@ describe("follow controller", () => {
       opacityPercent: 50,
     });
     expect(frames).toHaveLength(2);
+
+    controller.setSettings({
+      ...defaultSettings("darwin"),
+      catSizePercent: 50,
+      opacityPercent: 90,
+      cursorGapDip: 24,
+    });
+    controller.tick(sample(3, 500, 1_032), 1_032);
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      bounds: {
+        width: 72,
+        height: 48,
+      },
+      catSizePercent: 50,
+      opacityPercent: 90,
+    });
+    expect(frames).toHaveLength(3);
+  });
+
+  it("uses the selected fixed cursor placement and faces the cursor", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      {
+        ...defaultSettings("darwin"),
+        catSizePercent: 75,
+        cursorGapDip: 24,
+        cursorPlacement: "topRight",
+      },
+      true,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      facesRight: false,
+      bounds: {
+        width: 108,
+        height: 72,
+      },
+    });
+    if (frames.at(-1)?.kind === "show") {
+      expect(frames.at(-1).bounds.x).toBeGreaterThanOrEqual(524);
+      expect(
+        frames.at(-1).bounds.y + frames.at(-1).bounds.height,
+      ).toBeLessThanOrEqual(376);
+      expect(excludesCursor(frames.at(-1), { x: 500, y: 400 })).toBe(true);
+    }
   });
 
   it("hides stale samples without preserving the glyph", () => {
@@ -245,7 +295,7 @@ describe("follow controller", () => {
       const recovered = frames.at(-1);
       expect(recovered).toMatchObject({ kind: "show", motion: "idle" });
       if (recovered?.kind === "show") {
-        expect(recovered.bounds.x).toBeCloseTo(822, 6);
+        expect(recovered.bounds.x).toBeCloseTo(858, 6);
       }
     },
   );
