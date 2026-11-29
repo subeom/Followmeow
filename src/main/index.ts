@@ -36,6 +36,7 @@ if (!INSTANCE_LOCK) {
 }
 
 let lifecycle: AppLifecycle | null = null;
+let allowAppQuit = false;
 
 function snapshots(): readonly DisplaySnapshot[] {
   return screen.getAllDisplays().map((display) => ({
@@ -204,6 +205,7 @@ async function bootstrap(): Promise<void> {
         .catch(() => trayPort.showError("settings-window-failed"));
     },
     quitApp() {
+      allowAppQuit = true;
       app.quit();
     },
   });
@@ -239,8 +241,11 @@ async function bootstrap(): Promise<void> {
   await overlay.whenLoaded();
 }
 
-app.on("before-quit", () => {
-  lifecycle?.quit();
+app.on("before-quit", (event) => {
+  if (lifecycle !== null && !allowAppQuit) {
+    event.preventDefault();
+    lifecycle.quit();
+  }
 });
 
 if (INSTANCE_LOCK) {

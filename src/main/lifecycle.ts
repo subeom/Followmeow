@@ -104,6 +104,10 @@ export class AppLifecycle {
     };
   }
 
+  whenIdle(): Promise<void> {
+    return this.actionQueue;
+  }
+
   patchSettings(patch: SettingsPatch): Promise<SettingsUpdateResult> {
     const transaction = async (): Promise<SettingsUpdateResult> => {
       if (this.quitting) {
@@ -194,7 +198,10 @@ export class AppLifecycle {
     this.dependencies.overlay.destroy();
     this.dependencies.settingsWindow.destroy();
     this.dependencies.tray.destroy();
-    this.dependencies.quitApp?.();
+    void this.actionQueue.then(
+      () => this.dependencies.quitApp?.(),
+      () => this.dependencies.quitApp?.(),
+    );
   }
 
   private nextSettings(

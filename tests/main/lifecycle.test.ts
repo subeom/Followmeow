@@ -39,6 +39,7 @@ function harness(initial: AppSettings = defaultSettings("darwin")) {
     reset: vi.fn(),
   };
   const login = vi.fn();
+  const quitApp = vi.fn();
   const openSettings = vi.fn();
   const settingsWindow = {
     update: vi.fn(),
@@ -57,6 +58,7 @@ function harness(initial: AppSettings = defaultSettings("darwin")) {
     now: () => 10_000,
     openAbout: vi.fn(),
     openSettings,
+    quitApp,
   });
   return {
     lifecycle,
@@ -67,6 +69,7 @@ function harness(initial: AppSettings = defaultSettings("darwin")) {
     tray,
     provider,
     login,
+    quitApp,
     openSettings,
     settingsWindow,
     calls,
@@ -382,6 +385,7 @@ describe("app lifecycle", () => {
     const pending = h.lifecycle.patchSettings({ launchAtLogin: true });
     await Promise.resolve();
     h.lifecycle.quit();
+    expect(h.quitApp).not.toHaveBeenCalled();
     release?.();
     await expect(pending).resolves.toEqual({ ok: false, error: "quitting" });
 
@@ -392,5 +396,7 @@ describe("app lifecycle", () => {
     );
     expect(h.login).toHaveBeenNthCalledWith(2, false);
     expect(h.controller.setSettings).not.toHaveBeenCalled();
+    await h.lifecycle.whenIdle();
+    expect(h.quitApp).toHaveBeenCalledOnce();
   });
 });
