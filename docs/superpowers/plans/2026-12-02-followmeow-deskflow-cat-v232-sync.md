@@ -179,8 +179,20 @@ type CatPathCommand =
 Assert:
 
 ```ts
-expect(CAT_ARTWORK.idleNeutral.near).toHaveLength(43);
-expect(CAT_ARTWORK.idleNeutral.far).toHaveLength(9);
+expect(CAT_ARTWORK.idleNeutral.near).toHaveLength(29);
+expect(CAT_ARTWORK.idleNeutral.far).toHaveLength(8);
+expect(CAT_ARTWORK.idleNeutral.silhouetteBounds).toEqual({
+  x: 2.7,
+  y: 3.8,
+  width: 19.8,
+  height: 17.4,
+});
+expect(CAT_ARTWORK.idleNeutral.languageBounds).toEqual({
+  x: 10.5,
+  y: 7,
+  width: 9,
+  height: 8,
+});
 expect(CAT_ARTWORK.walkReach.near).toHaveLength(48);
 expect(CAT_ARTWORK.runCoil.near).toHaveLength(45);
 expect(CAT_BODY_COLORS).toEqual({
