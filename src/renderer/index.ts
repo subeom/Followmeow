@@ -82,6 +82,7 @@ window.followmeow.onFrame((frame) => {
     model.haloTransform,
     model.haloAlpha,
     model.haloColor,
+    frame.kind === "show" ? frame.cat.reducedMotion : false,
     model.glyph,
     model.glyphLeftPercent,
     model.glyphTopPercent,

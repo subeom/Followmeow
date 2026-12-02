@@ -102,6 +102,19 @@ describe("packaged browser runtime", () => {
       ...firstFrame,
       sequence: 3,
       observedAtMs: 3,
+      cat: {
+        ...firstFrame.cat,
+        reducedMotion: true,
+      },
+    });
+    expect(
+      document.querySelector<HTMLElement>("#followmeow-canvas")?.dataset
+        .reducedMotion,
+    ).toBe("true");
+    onFrame?.({
+      ...firstFrame,
+      sequence: 4,
+      observedAtMs: 4,
       glyph: "한",
       cat: {
         ...firstFrame.cat,
@@ -130,8 +143,8 @@ describe("packaged browser runtime", () => {
     );
     onFrame?.({
       kind: "hide",
-      sequence: 3,
-      observedAtMs: 4,
+      sequence: 4,
+      observedAtMs: 5,
       reason: "stale-cursor",
     });
     expect(
