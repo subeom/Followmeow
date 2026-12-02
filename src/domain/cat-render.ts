@@ -24,6 +24,7 @@ import {
   applyCatStartlePoint,
   type CatStartleFrame,
 } from "./cat-startle";
+import type { CatTransitionFrame } from "./cat-transition";
 import type { LanguageGlyph, MotionState, Point } from "./types";
 
 const MOTION_FRAME_MS = 250;
@@ -157,6 +158,57 @@ export function catBodyColorBlend(
 
 export function catGlyphColor(glyph: LanguageGlyph): string {
   return glyph === "A" ? "#30425A" : "#884E62";
+}
+
+export type CatLabelPreference = Readonly<{
+  pointSize: number;
+  minimumPointSize: number;
+}>;
+
+export function catLabelPreference(
+  glyph: Exclude<LanguageGlyph, "hidden">,
+  motion: MotionState,
+): CatLabelPreference {
+  if (glyph === "한") {
+    switch (motion) {
+      case "run":
+        return { pointSize: 6.1, minimumPointSize: 5.8 };
+      case "walk":
+      case "turn":
+        return { pointSize: 6.4, minimumPointSize: 6 };
+      case "idle":
+        return { pointSize: 6.8, minimumPointSize: 6.3 };
+    }
+  }
+  return motion === "run"
+    ? { pointSize: 7.6, minimumPointSize: 7 }
+    : { pointSize: 8, minimumPointSize: 7.2 };
+}
+
+export function catTransitionLabelPreference(
+  glyph: Exclude<LanguageGlyph, "hidden">,
+  transition: Pick<
+    CatTransitionFrame,
+    "active" | "idleWeight" | "movingState" | "targetIdle"
+  >,
+): CatLabelPreference {
+  const moving = catLabelPreference(glyph, transition.movingState);
+  if (!transition.active) {
+    return catLabelPreference(
+      glyph,
+      transition.targetIdle ? "idle" : transition.movingState,
+    );
+  }
+  const idle = catLabelPreference(glyph, "idle");
+  const idleWeight = clampFinite(transition.idleWeight, 0, 1);
+  return {
+    pointSize:
+      moving.pointSize +
+      (idle.pointSize - moving.pointSize) * idleWeight,
+    minimumPointSize:
+      moving.minimumPointSize +
+      (idle.minimumPointSize - moving.minimumPointSize) * idleWeight,
+  };
 }
 
 export function catFarBodyColor(bodyColor: string): string {

@@ -94,6 +94,21 @@ describe("renderer view model", () => {
       glyphLeftPercent: 50,
       glyphTopPercent: 50,
       glyphScale: 1,
+      glyphs: {
+        previous: "",
+        current: "",
+        previousOpacity: 0,
+        currentOpacity: 0,
+        previousFontSize: 0,
+        currentFontSize: 0,
+        previousMinimumFontSize: 0,
+        currentMinimumFontSize: 0,
+        centerX: 15,
+        centerY: 14,
+        width: 8,
+        height: 7,
+        clipPath: "",
+      },
       width: 144,
       height: 96,
       opacity: 1,
@@ -200,6 +215,47 @@ describe("renderer view model", () => {
 
     expect(compressed.movingNearPath).not.toBe(full.movingNearPath);
     expect(compressed.glyphTopPercent).toBe(full.glyphTopPercent);
+  });
+
+  it("models clipped previous/current SVG glyphs without a timer", () => {
+    const model = toViewModel({
+      kind: "show",
+      sequence: 1,
+      observedAtMs: 100,
+      bounds: { x: 0, y: 0, width: 66, height: 62 },
+      catSizePercent: 100,
+      opacityPercent: 100,
+      tiltDegrees: 0,
+      motion: "walk",
+      facesRight: true,
+      glyph: "한",
+      phaseMs: 100,
+      cat: {
+        ...REST_CAT_FRAME,
+        previousGlyph: "A",
+        sourceTransitionProgress: 0.25,
+        transition: {
+          ...REST_CAT_FRAME.transition,
+          active: false,
+          targetIdle: false,
+          movingState: "walk",
+        },
+      },
+    });
+
+    expect(model.glyphs).toMatchObject({
+      previous: "A",
+      current: "한",
+      previousOpacity: 0.75,
+      currentOpacity: 0.25,
+      previousFontSize: 8,
+      currentFontSize: 6.4,
+      width: 8,
+      height: 7,
+    });
+    expect(model.glyphs.clipPath).toMatch(/^M /);
+    expect(model.glyphs.centerX).toBeGreaterThan(0);
+    expect(model.glyphs.centerY).toBeGreaterThan(0);
   });
 
   it("preserves the exact outgoing idle lookback and tail at transition start", () => {

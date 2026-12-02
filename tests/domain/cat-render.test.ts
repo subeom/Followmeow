@@ -4,6 +4,8 @@ import {
   catBodyColorBlend,
   catFarBodyColor,
   catGlyphColor,
+  catLabelPreference,
+  catTransitionLabelPreference,
   catGlyphLayout,
   catPose,
   catRenderPoint,
@@ -28,6 +30,40 @@ describe("Cat source render geometry", () => {
     expect(catBodyColorBlend("#A8BAC7", "#F2F3F5", 0.5)).toBe(
       "#CDD7DE",
     );
+  });
+
+  it("uses exact Deskflow label preferences", () => {
+    expect(catLabelPreference("A", "idle")).toEqual({
+      pointSize: 8,
+      minimumPointSize: 7.2,
+    });
+    expect(catLabelPreference("A", "run")).toEqual({
+      pointSize: 7.6,
+      minimumPointSize: 7,
+    });
+    expect(catLabelPreference("한", "idle")).toEqual({
+      pointSize: 6.8,
+      minimumPointSize: 6.3,
+    });
+    expect(catLabelPreference("한", "walk")).toEqual({
+      pointSize: 6.4,
+      minimumPointSize: 6,
+    });
+    expect(catLabelPreference("한", "run")).toEqual({
+      pointSize: 6.1,
+      minimumPointSize: 5.8,
+    });
+
+    const transition = {
+      active: true,
+      idleWeight: 0.5,
+      movingState: "walk" as const,
+      targetIdle: true,
+    };
+    expect(catTransitionLabelPreference("한", transition)).toEqual({
+      pointSize: 6.6,
+      minimumPointSize: 6.15,
+    });
   });
 
   it("keeps the language target within every pose for all sizes", () => {

@@ -11,9 +11,11 @@ import type {
 } from "../domain/cat-idle";
 import {
   catBodyPoint,
+  catLabelPreference,
   catPose,
   catRenderedPathData,
   catRenderPoint,
+  catTransitionLabelPreference,
   type CatPose,
   type CatRenderPointOptions,
 } from "../domain/cat-render";
@@ -50,6 +52,21 @@ export type RenderViewModel = Readonly<{
   glyphLeftPercent: number;
   glyphTopPercent: number;
   glyphScale: number;
+  glyphs: Readonly<{
+    previous: "" | "A" | "한";
+    current: "" | "A" | "한";
+    previousOpacity: number;
+    currentOpacity: number;
+    previousFontSize: number;
+    currentFontSize: number;
+    previousMinimumFontSize: number;
+    currentMinimumFontSize: number;
+    centerX: number;
+    centerY: number;
+    width: number;
+    height: number;
+    clipPath: string;
+  }>;
   width: number;
   height: number;
   opacity: number;
@@ -79,6 +96,21 @@ const HIDDEN_MODEL: RenderViewModel = {
   glyphLeftPercent: 50,
   glyphTopPercent: 50,
   glyphScale: 1,
+  glyphs: {
+    previous: "",
+    current: "",
+    previousOpacity: 0,
+    currentOpacity: 0,
+    previousFontSize: 0,
+    currentFontSize: 0,
+    previousMinimumFontSize: 0,
+    currentMinimumFontSize: 0,
+    centerX: 15,
+    centerY: 14,
+    width: 8,
+    height: 7,
+    clipPath: "",
+  },
   width: 144,
   height: 96,
   opacity: 1,
@@ -130,6 +162,7 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     glyphLeftPercent: geometry.glyphLeftPercent,
     glyphTopPercent: geometry.glyphTopPercent,
     glyphScale: geometry.glyphScale,
+    glyphs: renderGlyphModel(frame, geometry),
     width: frame.bounds.width,
     height: frame.bounds.height,
     opacity: frame.opacityPercent / 100,
@@ -162,6 +195,9 @@ function renderCatGeometry(
   glyphLeftPercent: number;
   glyphTopPercent: number;
   glyphScale: number;
+  glyphCenterX: number;
+  glyphCenterY: number;
+  glyphClipPath: string;
 }> {
   const normalMotion =
     frame.motion === "turn" ? "walk" : frame.motion;
@@ -204,6 +240,9 @@ function renderCatGeometry(
       bridgePath: "",
       transitionEdgePath: "",
       haloPath: fullPath,
+      glyphCenterX: catPointToSvg(glyphCenter).x,
+      glyphCenterY: catPointToSvg(glyphCenter).y,
+      glyphClipPath: nearPath,
       ...glyphPlacement(catPointToSvg(glyphCenter), 1),
     };
   }
@@ -309,7 +348,71 @@ function renderCatGeometry(
     bridgePath,
     transitionEdgePath: intermediate ? unionPath : "",
     haloPath: unionPath,
+    glyphCenterX: svgGlyphCenter.x,
+    glyphCenterY: svgGlyphCenter.y,
+    glyphClipPath:
+      idleWeight <= 1e-9
+        ? movingNear
+        : idleWeight >= 1 - 1e-9
+          ? idleNear
+          : bridgePath,
     ...glyphPlacement(svgGlyphCenter, glyphScale),
+  };
+}
+
+function renderGlyphModel(
+  frame: Extract<RenderFrame, { kind: "show" }>,
+  geometry: Readonly<{
+    glyphCenterX: number;
+    glyphCenterY: number;
+    glyphScale: number;
+    glyphClipPath: string;
+  }>,
+): RenderViewModel["glyphs"] {
+  const progress = frame.cat.reducedMotion
+    ? 1
+    : Math.min(
+        1,
+        Math.max(0, frame.cat.sourceTransitionProgress),
+      );
+  const current =
+    frame.glyph === "hidden" ? "" : frame.glyph;
+  const previous =
+    current === "" ||
+    frame.cat.previousGlyph === "hidden" ||
+    frame.cat.previousGlyph === frame.glyph
+      ? ""
+      : frame.cat.previousGlyph;
+  const previousPreference =
+    previous === ""
+      ? null
+      : catTransitionLabelPreference(
+          previous,
+          frame.cat.transition,
+        );
+  const currentPreference =
+    current === ""
+      ? null
+      : catTransitionLabelPreference(
+          current,
+          frame.cat.transition,
+        );
+  return {
+    previous,
+    current,
+    previousOpacity: previous === "" ? 0 : 1 - progress,
+    currentOpacity: current === "" ? 0 : progress,
+    previousFontSize: previousPreference?.pointSize ?? 0,
+    currentFontSize: currentPreference?.pointSize ?? 0,
+    previousMinimumFontSize:
+      previousPreference?.minimumPointSize ?? 0,
+    currentMinimumFontSize:
+      currentPreference?.minimumPointSize ?? 0,
+    centerX: geometry.glyphCenterX,
+    centerY: geometry.glyphCenterY,
+    width: 8 * geometry.glyphScale,
+    height: 7 * geometry.glyphScale,
+    clipPath: geometry.glyphClipPath,
   };
 }
 
