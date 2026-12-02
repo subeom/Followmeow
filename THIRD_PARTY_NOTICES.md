@@ -5,7 +5,7 @@
 Followmeow was extracted as a standalone application after observing behavior
 from the user's Deskflow branch
 `subeomlee-microsoft-korean-input-cursor-indicator`.
-Followmeow 0.4.0 synchronizes its Cat-only
+Followmeow 0.4 synchronizes its Cat-only
 vector data and pure motion state from Deskflow tag `v2.0.32`, commit
 `6755739860769c57861d2ac964dff03d340056d4`.
 
@@ -39,7 +39,7 @@ Upstream SPDX attribution:
 ## Original Followmeow artwork
 
 The preserved historical Cat source and visual specification are credited in
-`NOTICE`. Followmeow 0.4.0 no longer loads separate runtime Cat SVG files.
+`NOTICE`. Followmeow 0.4 no longer loads separate runtime Cat SVG files.
 
 ## Electron toolchain
 

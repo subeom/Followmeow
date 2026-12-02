@@ -9,7 +9,7 @@ preserved unchanged at artwork/source/cat-poses.svg, artwork/source/05-turn.svg,
 and artwork/visual-spec.md. Source hashes are recorded in
 artwork/source-manifest.json.
 
-Followmeow 0.4.0 runtime Cat vectors and pure state formulas are independently
+Followmeow 0.4 runtime Cat vectors and pure state formulas are independently
 reexpressed in TypeScript from Deskflow commit
 6755739860769c57861d2ac964dff03d340056d4, tag v2.0.32. Exact upstream paths,
 revision, and license notice are preserved under

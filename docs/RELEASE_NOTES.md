@@ -1,6 +1,18 @@
-# Followmeow 0.4.0
+# Followmeow 0.4.1
 
-## Cat visual synchronization
+## Continuity fixes
+
+- Preserve the exact active idle lookback and five-tail-motion frame while a
+  Cat leaves idle or reverses through a 320 ms transition.
+- Preserve the outgoing moving gait and phase through transition reversal.
+- Continue body-color crossfades from the exact currently rendered RGB, including
+  hidden glyph intervals.
+- Apply application-level Reduced Motion to the Cat, glyph timers, and CSS
+  before renderer deduplication.
+- Package and ASAR-verify the exact Deskflow v2.0.32 source notice and manifest
+  for every architecture.
+
+## 0.4.0 Cat visual synchronization
 
 - Cat runtime vectors synchronized to Deskflow tag v2.0.32, commit
   `6755739860769c57861d2ac964dff03d340056d4`.

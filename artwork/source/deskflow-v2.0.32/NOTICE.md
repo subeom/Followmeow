@@ -1,6 +1,6 @@
 # Deskflow Cat v2.0.32 provenance
 
-Followmeow v0.4.0 independently reexpresses the Cat vector data and pure
+Followmeow v0.4 independently reexpresses the Cat vector data and pure
 behavior from Deskflow commit
 `6755739860769c57861d2ac964dff03d340056d4`, tagged `v2.0.32`.
 
