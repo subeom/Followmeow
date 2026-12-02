@@ -32,8 +32,8 @@ function fakeWindow() {
 describe("overlay window", () => {
   it("locks the BrowserWindow to the transparent overlay shape", () => {
     expect(OVERLAY_BROWSER_WINDOW_OPTIONS).toMatchObject({
-      width: 144,
-      height: 96,
+      width: 66,
+      height: 62,
       transparent: true,
       frame: false,
       resizable: false,
@@ -90,10 +90,9 @@ describe("overlay window", () => {
       kind: "show",
       sequence: 1,
       observedAtMs: 1,
-      bounds: { x: -1912.4, y: 8.2, width: 144, height: 96 },
+      bounds: { x: -1912.4, y: 8.2, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
-      tiltDegrees: 0,
       motion: "idle",
       facesRight: true,
       glyph: "hidden",
@@ -112,8 +111,8 @@ describe("overlay window", () => {
     expect(window.setBounds).toHaveBeenCalledWith({
       x: -1912,
       y: 8,
-      width: 144,
-      height: 96,
+      width: 66,
+      height: 62,
     });
     expect(window.showInactive).toHaveBeenCalledOnce();
     expect(window.hide).toHaveBeenCalledOnce();
@@ -130,10 +129,9 @@ describe("overlay window", () => {
       kind: "show" as const,
       sequence: 1,
       observedAtMs: 1,
-      bounds: { x: 100.2, y: 200.4, width: 144, height: 96 },
+      bounds: { x: 100.2, y: 200.4, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
-      tiltDegrees: 0,
       motion: "idle" as const,
       facesRight: true,
       glyph: "hidden" as const,
@@ -145,7 +143,7 @@ describe("overlay window", () => {
       ...base,
       sequence: 2,
       observedAtMs: 2,
-      bounds: { x: 100.4, y: 200.49, width: 144, height: 96 },
+      bounds: { x: 100.4, y: 200.49, width: 66, height: 62 },
     });
 
     expect(window.setBounds).toHaveBeenCalledOnce();
@@ -153,7 +151,7 @@ describe("overlay window", () => {
     expect(window.webContents.send).toHaveBeenCalledOnce();
   });
 
-  it("forwards tilt-only visual changes", () => {
+  it("forwards facing-only visual changes", () => {
     const window = fakeWindow();
     const overlay = new OverlayWindow(
       () => window as never,
@@ -163,10 +161,9 @@ describe("overlay window", () => {
       kind: "show" as const,
       sequence: 1,
       observedAtMs: 1,
-      bounds: { x: 100, y: 200, width: 144, height: 96 },
+      bounds: { x: 100, y: 200, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
-      tiltDegrees: 0,
       motion: "idle" as const,
       facesRight: true,
       glyph: "hidden" as const,
@@ -178,7 +175,7 @@ describe("overlay window", () => {
       ...base,
       sequence: 2,
       observedAtMs: 2,
-      tiltDegrees: 4,
+      cat: { ...REST_CAT_FRAME, facingScaleX: 0.8 },
     });
 
     expect(window.webContents.send).toHaveBeenCalledTimes(2);
@@ -195,10 +192,9 @@ describe("overlay window", () => {
       kind: "show" as const,
       sequence: 1,
       observedAtMs: 1,
-      bounds: { x: 100, y: 200, width: 144, height: 96 },
+      bounds: { x: 100, y: 200, width: 66, height: 62 },
       catSizePercent: 100 as const,
       opacityPercent: 100 as const,
-      tiltDegrees: 0,
       motion: "idle" as const,
       facesRight: true,
       glyph: "hidden" as const,
@@ -210,7 +206,7 @@ describe("overlay window", () => {
       ...base,
       sequence: 2,
       observedAtMs: 2,
-      bounds: { x: 100, y: 200, width: 216, height: 144 },
+      bounds: { x: 100, y: 200, width: 99, height: 93 },
       catSizePercent: 150,
       opacityPercent: 75,
     });
@@ -219,8 +215,8 @@ describe("overlay window", () => {
     expect(window.setBounds).toHaveBeenLastCalledWith({
       x: 100,
       y: 200,
-      width: 216,
-      height: 144,
+      width: 99,
+      height: 93,
     });
     expect(window.webContents.send).toHaveBeenCalledTimes(2);
   });

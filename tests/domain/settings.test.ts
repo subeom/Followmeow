@@ -139,20 +139,21 @@ describe("settings", () => {
     ).toBe(75);
   });
 
-  it("migrates legacy Deskflow cursor gaps to 4/7/10", () => {
-    for (const [legacy, canonical] of [
-      [24, 4],
-      [34, 7],
-      [48, 10],
-    ] as const) {
+  it.each([
+    [24, 4],
+    [34, 7],
+    [48, 10],
+  ] as const)(
+    "migrates legacy Deskflow cursor gap %s to %s",
+    (legacy, canonical) => {
       const decoded = decodeSettings(
         { cursorGapDip: legacy },
         "darwin",
       );
       expect(decoded.settings.cursorGapDip).toBe(canonical);
       expect(decoded.warnings).toEqual([]);
-    }
-  });
+    },
+  );
 
   it("applies exactly one validated settings patch at a time", () => {
     const current = defaultSettings("darwin");

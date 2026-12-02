@@ -58,7 +58,6 @@ describe("packaged browser runtime", () => {
 
     expect(ready).toHaveBeenCalledOnce();
     const cat = document.querySelector<SVGSVGElement>("#followmeow-cat");
-    const body = document.querySelector<SVGGElement>("#cat-body");
     const near =
       document.querySelector<SVGPathElement>("#cat-idle-near");
     const pathWrites = vi.spyOn(near!, "setAttribute");
@@ -69,7 +68,6 @@ describe("packaged browser runtime", () => {
       bounds: { x: 10, y: 20, width: 99, height: 93 },
       catSizePercent: 150,
       opacityPercent: 75,
-      tiltDegrees: 4.5,
       motion: "idle",
       facesRight: true,
       glyph: "A",
@@ -86,7 +84,6 @@ describe("packaged browser runtime", () => {
     expect(canvas?.style.width).toBe("99px");
     expect(canvas?.style.height).toBe("93px");
     expect(canvas?.style.getPropertyValue("--followmeow-opacity")).toBe("0.75");
-    expect(body?.getAttribute("transform")).toBe("rotate(4.5 15 14)");
     expect(cat?.style.width).toBe("99px");
     expect(cat?.style.height).toBe("93px");
     expect(near?.getAttribute("d")).toMatch(/^M /);
@@ -247,7 +244,6 @@ describe("packaged preload runtime", () => {
         bounds: { x: 0, y: 0, width: 66, height: 62 },
         catSizePercent: 100,
         opacityPercent: 100,
-        tiltDegrees: 0,
         motion: "idle",
         facesRight: true,
         glyph: "hidden",

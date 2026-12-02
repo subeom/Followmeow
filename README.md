@@ -50,11 +50,17 @@ reduced-motion, full-screen, and launch-at-login controls.
 
 ## Cat motion
 
-The v0.4 Cat uses the rear-facing seated idle artwork from Deskflow v2.0.32,
-a 6.2-second lookback/tail cycle, a reversible 320 ms moving-to-idle transition
-with nine micro motions across 14 review samples, and a 300 ms source-change
-startle. Latin and Korean body colors remain distinct. The glyph stays upright
-and contained while the Cat body mirrors, follows the cursor, and leans.
+The v0.4 Cat uses Deskflow v2.0.32 rear-facing seated idle artwork and an exact
+bounded pursuit model: 120 pt/s Walk, 720 pt/s Run, 8 ms substeps, 180 ms Idle
+settle, 280 ms facing transition, and bounded cursor lean. Cursor distance uses
+Close 4 DIP, Normal 7 DIP, and Far 10 DIP.
+
+The Cat keeps its 6.2-second lookback/tail cycle, reversible 320 ms pose
+transition, and 300 ms source-change startle. Latin and Korean body colors
+remain distinct. `A` and `한` are clipped SVG text inside the Cat silhouette
+and 8 x 7 language target; the glyph stays upright while the body mirrors and
+leans. At 50% the complete overlay is 33 x 31 DIP with Deskflow's 1.1 source
+scale.
 
 Reduced Motion selects exact endpoints and disables lookback, tail, transition
 micro motion, startle, and halo. Settled idle rendering uses the 75 ms

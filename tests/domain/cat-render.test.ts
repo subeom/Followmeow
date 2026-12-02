@@ -32,28 +32,23 @@ describe("Cat source render geometry", () => {
     );
   });
 
-  it("uses exact Deskflow label preferences", () => {
-    expect(catLabelPreference("A", "idle")).toEqual({
-      pointSize: 8,
-      minimumPointSize: 7.2,
-    });
-    expect(catLabelPreference("A", "run")).toEqual({
-      pointSize: 7.6,
-      minimumPointSize: 7,
-    });
-    expect(catLabelPreference("한", "idle")).toEqual({
-      pointSize: 6.8,
-      minimumPointSize: 6.3,
-    });
-    expect(catLabelPreference("한", "walk")).toEqual({
-      pointSize: 6.4,
-      minimumPointSize: 6,
-    });
-    expect(catLabelPreference("한", "run")).toEqual({
-      pointSize: 6.1,
-      minimumPointSize: 5.8,
-    });
+  it.each([
+    ["A", "idle", 8, 7.2],
+    ["A", "run", 7.6, 7],
+    ["한", "idle", 6.8, 6.3],
+    ["한", "walk", 6.4, 6],
+    ["한", "run", 6.1, 5.8],
+  ] as const)(
+    "uses exact Deskflow %s %s label preference",
+    (glyph, motion, pointSize, minimumPointSize) => {
+      expect(catLabelPreference(glyph, motion)).toEqual({
+        pointSize,
+        minimumPointSize,
+      });
+    },
+  );
 
+  it("interpolates Deskflow transition label preference", () => {
     const transition = {
       active: true,
       idleWeight: 0.5,

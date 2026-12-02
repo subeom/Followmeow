@@ -41,7 +41,6 @@ describe("follow controller", () => {
 
     expect(frames.at(-1)).toMatchObject({
       kind: "show",
-      tiltDegrees: 0,
       sequence: 2,
       glyph: "한",
       motion: "run",
@@ -55,7 +54,7 @@ describe("follow controller", () => {
         ...defaultSettings("darwin"),
         catSizePercent: 150,
         opacityPercent: 75,
-        cursorGapDip: 48,
+        cursorGapDip: 10,
       },
       true,
       (frame) => frames.push(frame),
@@ -66,8 +65,8 @@ describe("follow controller", () => {
     expect(frames.at(-1)).toMatchObject({
       kind: "show",
       bounds: {
-        width: 216,
-        height: 144,
+        width: 99,
+        height: 93,
       },
       catSizePercent: 150,
       opacityPercent: 75,
@@ -80,15 +79,15 @@ describe("follow controller", () => {
       ...defaultSettings("darwin"),
       catSizePercent: 75,
       opacityPercent: 50,
-      cursorGapDip: 24,
+      cursorGapDip: 4,
     });
     controller.tick(sample(2, 500, 1_016), 1_016);
 
     expect(frames.at(-1)).toMatchObject({
       kind: "show",
       bounds: {
-        width: 108,
-        height: 72,
+        width: 50,
+        height: 47,
       },
       catSizePercent: 75,
       opacityPercent: 50,
@@ -99,14 +98,14 @@ describe("follow controller", () => {
       ...defaultSettings("darwin"),
       catSizePercent: 50,
       opacityPercent: 90,
-      cursorGapDip: 24,
+      cursorGapDip: 4,
     });
     controller.tick(sample(3, 500, 1_032), 1_032);
     expect(frames.at(-1)).toMatchObject({
       kind: "show",
       bounds: {
-        width: 72,
-        height: 48,
+        width: 33,
+        height: 31,
       },
       catSizePercent: 50,
       opacityPercent: 90,
@@ -145,13 +144,48 @@ describe("follow controller", () => {
     }
   });
 
+  it.each([
+    [75, 8.64],
+    [100, 11.52],
+    [150, 17.28],
+  ] as const)(
+    "applies %s%% follow speed to the exact two-step Run movement",
+    (followSpeedPercent, expectedDistance) => {
+      const frames: RenderFrame[] = [];
+      const controller = new FollowController(
+        {
+          ...defaultSettings("darwin"),
+          followSpeedPercent,
+        },
+        false,
+        (frame) => frames.push(frame),
+      );
+      controller.rendererReady();
+      controller.tick(sample(1, 500, 1_000), 1_000);
+      const initial = frames.at(-1);
+      controller.tick(sample(2, 600, 1_016), 1_016);
+      const moved = frames.at(-1);
+
+      expect(initial?.kind).toBe("show");
+      expect(moved?.kind).toBe("show");
+      if (initial?.kind === "show" && moved?.kind === "show") {
+        expect(
+          Math.hypot(
+            moved.bounds.x - initial.bounds.x,
+            moved.bounds.y - initial.bounds.y,
+          ),
+        ).toBeCloseTo(expectedDistance, 6);
+      }
+    },
+  );
+
   it("uses the selected fixed cursor placement and faces the cursor", () => {
     const frames: RenderFrame[] = [];
     const controller = new FollowController(
       {
         ...defaultSettings("darwin"),
         catSizePercent: 75,
-        cursorGapDip: 24,
+        cursorGapDip: 4,
         cursorPlacement: "topRight",
       },
       true,
@@ -164,15 +198,15 @@ describe("follow controller", () => {
       kind: "show",
       facesRight: true,
       bounds: {
-        width: 108,
-        height: 72,
+        width: 50,
+        height: 47,
       },
     });
     if (frames.at(-1)?.kind === "show") {
-      expect(frames.at(-1).bounds.x).toBeGreaterThanOrEqual(524);
+      expect(frames.at(-1).bounds.x).toBeGreaterThanOrEqual(504);
       expect(
         frames.at(-1).bounds.y + frames.at(-1).bounds.height,
-      ).toBeLessThanOrEqual(376);
+      ).toBeLessThanOrEqual(396);
       expect(excludesCursor(frames.at(-1), { x: 500, y: 400 })).toBe(true);
     }
   });
@@ -279,7 +313,7 @@ describe("follow controller", () => {
     expect(frames.at(-1)).toMatchObject({ kind: "show", motion: "idle" });
     if (frames.at(-1)?.kind === "show") {
       expect((frames.at(-1) as Extract<RenderFrame, { kind: "show" }>).bounds.x)
-        .toBeLessThanOrEqual(1_840);
+        .toBeLessThanOrEqual(1_880);
     }
   });
 
@@ -492,7 +526,7 @@ describe("follow controller", () => {
       const recovered = frames.at(-1);
       expect(recovered).toMatchObject({ kind: "show", motion: "idle" });
       if (recovered?.kind === "show") {
-        expect(recovered.bounds.x).toBeCloseTo(894, 6);
+        expect(recovered.bounds.x).toBeCloseTo(960, 6);
       }
     },
   );
@@ -524,8 +558,8 @@ describe("follow controller", () => {
     expect(frame?.kind).toBe("show");
     if (frame?.kind === "show") {
       expect(excludesCursor(frame, cursor)).toBe(true);
-      expect(frame.bounds.x).toBeGreaterThanOrEqual(8);
-      expect(frame.bounds.x + frame.bounds.width).toBeLessThanOrEqual(1_912);
+      expect(frame.bounds.x).toBeGreaterThanOrEqual(7);
+      expect(frame.bounds.x + frame.bounds.width).toBeLessThanOrEqual(1_913);
     }
   });
 
@@ -541,11 +575,15 @@ describe("follow controller", () => {
     controller.tick(sample(2, 480, 1_016), 1_016);
     controller.tick(sample(3, 480, 1_032), 1_032);
 
-    for (const frame of frames) {
+    const initial = frames[0];
+    expect(initial?.kind).toBe("show");
+    if (initial?.kind === "show") {
+      expect(excludesCursor(initial, { x: 500, y: 400 })).toBe(true);
+    }
+    for (const frame of frames.slice(1)) {
       expect(frame.kind).toBe("show");
       if (frame.kind === "show") {
         expect(frame.motion).toBe("idle");
-        expect(frame.tiltDegrees).toBe(0);
         expect(frame.cat.reducedMotion).toBe(true);
         expect(excludesCursor(frame, { x: 480, y: 400 })).toBe(true);
       }

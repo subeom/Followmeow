@@ -15,7 +15,6 @@ declare global {
 
 const canvas = document.querySelector<HTMLElement>("#followmeow-canvas");
 const cat = document.querySelector<SVGSVGElement>("#followmeow-cat");
-const body = document.querySelector<SVGGElement>("#cat-body");
 const movingFar =
   document.querySelector<SVGPathElement>("#cat-moving-far");
 const movingNear =
@@ -47,7 +46,6 @@ const glyphCurrent = document.querySelector<SVGTextElement>(
 if (
   canvas === null ||
   cat === null ||
-  body === null ||
   movingFar === null ||
   movingNear === null ||
   idleFar === null ||
@@ -83,7 +81,6 @@ window.followmeow.onFrame((frame) => {
     model.transitionEdgePath,
     model.bodyColor,
     model.farBodyColor,
-    model.bodyTransform,
     model.haloTransform,
     model.haloAlpha,
     model.haloColor,
@@ -99,14 +96,9 @@ window.followmeow.onFrame((frame) => {
     model.glyphs.width,
     model.glyphs.height,
     model.glyphs.clipPath,
-    model.glyph,
-    model.glyphLeftPercent,
-    model.glyphTopPercent,
-    model.glyphScale,
     model.width,
     model.height,
     model.opacity,
-    model.tiltDegrees,
   ].join(":");
   if (visualKey === lastVisualKey) {
     return;
@@ -122,7 +114,6 @@ window.followmeow.onFrame((frame) => {
   canvas.style.setProperty("--followmeow-opacity", String(model.opacity));
   cat.style.width = `${model.width}px`;
   cat.style.height = `${model.height}px`;
-  setAttribute(body, "transform", model.bodyTransform);
   setAttribute(movingFar, "d", model.movingFarPath);
   setAttribute(movingNear, "d", model.movingNearPath);
   setAttribute(idleFar, "d", model.idleFarPath);

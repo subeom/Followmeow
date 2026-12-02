@@ -129,7 +129,6 @@ export class OverlayWindow {
       Math.round(frame.bounds.height),
       frame.catSizePercent,
       frame.opacityPercent,
-      Math.round(frame.tiltDegrees * 100) / 100,
       frame.motion,
       phaseBucket,
       frame.facesRight ? 1 : 0,

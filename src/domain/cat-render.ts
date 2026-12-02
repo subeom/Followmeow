@@ -60,9 +60,7 @@ export function catPose(
 ): CatPose {
   const actualMotion = reducedMotion
     ? "idle"
-    : motion === "turn"
-      ? "walk"
-      : motion;
+    : motion;
   const artworkName = selectArtworkName(actualMotion, phaseMs);
   const artwork = CAT_ARTWORK[artworkName];
   const idle = artworkName.startsWith("idle");
@@ -174,7 +172,6 @@ export function catLabelPreference(
       case "run":
         return { pointSize: 6.1, minimumPointSize: 5.8 };
       case "walk":
-      case "turn":
         return { pointSize: 6.4, minimumPointSize: 6 };
       case "idle":
         return { pointSize: 6.8, minimumPointSize: 6.3 };

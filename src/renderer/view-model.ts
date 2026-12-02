@@ -46,13 +46,8 @@ export type RenderViewModel = Readonly<{
   bodyColor: string;
   farBodyColor: string;
   haloColor: string;
-  bodyTransform: string;
   haloTransform: string;
   haloAlpha: number;
-  glyph: "" | "A" | "한";
-  glyphLeftPercent: number;
-  glyphTopPercent: number;
-  glyphScale: number;
   glyphs: Readonly<{
     previous: "" | "A" | "한";
     current: "" | "A" | "한";
@@ -73,7 +68,6 @@ export type RenderViewModel = Readonly<{
   width: number;
   height: number;
   opacity: number;
-  tiltDegrees: number;
 }>;
 
 const HIDDEN_MODEL: RenderViewModel = {
@@ -90,15 +84,10 @@ const HIDDEN_MODEL: RenderViewModel = {
   bodyColor: CAT_BODY_COLORS.korean,
   farBodyColor: "#D3D6DA",
   haloColor: "#884E62",
-  bodyTransform: `rotate(0 ${CAT_SVG_PIVOT.x} ${CAT_SVG_PIVOT.y})`,
   haloTransform:
     `translate(${CAT_SVG_PIVOT.x} ${CAT_SVG_PIVOT.y}) scale(1) ` +
     `translate(${-CAT_SVG_PIVOT.x} ${-CAT_SVG_PIVOT.y})`,
   haloAlpha: 0,
-  glyph: "",
-  glyphLeftPercent: 50,
-  glyphTopPercent: 50,
-  glyphScale: 1,
   glyphs: {
     previous: "",
     current: "",
@@ -119,7 +108,6 @@ const HIDDEN_MODEL: RenderViewModel = {
   width: 66,
   height: 62,
   opacity: 1,
-  tiltDegrees: 0,
 };
 
 const REST_LOOK_BACK: CatIdleLookBackFrame = Object.freeze({
@@ -157,21 +145,14 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     bodyColor: frame.cat.bodyColor,
     farBodyColor: frame.cat.farBodyColor,
     haloColor: frame.cat.haloColor,
-    bodyTransform:
-      `rotate(${formatNumber(frame.tiltDegrees)} ${CAT_SVG_PIVOT.x} ${CAT_SVG_PIVOT.y})`,
     haloTransform,
     haloAlpha: frame.cat.startle.active
       ? frame.cat.startle.haloAlpha
       : 0,
-    glyph: frame.glyph === "hidden" ? "" : frame.glyph,
-    glyphLeftPercent: geometry.glyphLeftPercent,
-    glyphTopPercent: geometry.glyphTopPercent,
-    glyphScale: geometry.glyphScale,
     glyphs: renderGlyphModel(frame, geometry),
     width: frame.bounds.width,
     height: frame.bounds.height,
     opacity: frame.opacityPercent / 100,
-    tiltDegrees: frame.tiltDegrees,
   };
 }
 
@@ -197,15 +178,12 @@ function renderCatGeometry(
   bridgePath: string;
   transitionEdgePath: string;
   haloPath: string;
-  glyphLeftPercent: number;
-  glyphTopPercent: number;
   glyphScale: number;
   glyphCenterX: number;
   glyphCenterY: number;
   glyphClipPath: string;
 }> {
-  const normalMotion =
-    frame.motion === "turn" ? "walk" : frame.motion;
+  const normalMotion = frame.motion;
   const normalPose = catPose(normalMotion, frame.phaseMs, false);
   const baseOptions = {
     facingRight: frame.facesRight,
@@ -248,7 +226,7 @@ function renderCatGeometry(
       glyphCenterX: catPointToSvg(glyphCenter).x,
       glyphCenterY: catPointToSvg(glyphCenter).y,
       glyphClipPath: nearPath,
-      ...glyphPlacement(catPointToSvg(glyphCenter), 1),
+      glyphScale: 1,
     };
   }
 
@@ -361,7 +339,7 @@ function renderCatGeometry(
         : idleWeight >= 1 - 1e-9
           ? idleNear
           : bridgePath,
-    ...glyphPlacement(svgGlyphCenter, glyphScale),
+    glyphScale,
   };
 }
 
@@ -505,21 +483,6 @@ function languageCenter(pose: CatPose): Point {
     y:
       pose.innerLanguageBounds.y +
       pose.innerLanguageBounds.height / 2,
-  };
-}
-
-function glyphPlacement(
-  center: Point,
-  glyphScale: number,
-): Readonly<{
-  glyphLeftPercent: number;
-  glyphTopPercent: number;
-  glyphScale: number;
-}> {
-  return {
-    glyphLeftPercent: (center.x / 30) * 100,
-    glyphTopPercent: (center.y / 28) * 100,
-    glyphScale,
   };
 }
 

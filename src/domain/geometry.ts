@@ -148,7 +148,6 @@ export function clampOverlayOriginClearOfCursor(
   size: Size = OVERLAY_SIZE,
   gap: number = FOLLOWER_GAP_DIP,
   placement: CursorPlacement = "auto",
-  allowVerticalClearance = false,
 ): Point | null {
   if (!isFinitePoint(origin) || !isFinitePoint(cursor)) {
     return null;
@@ -160,9 +159,7 @@ export function clampOverlayOriginClearOfCursor(
   }
   const clearsRequested =
     placement === "auto"
-      ? allowVerticalClearance
-        ? clearOfCursor(request, cursor, gap, size)
-        : clearOfCursorHorizontally(request, cursor, gap, size)
+      ? clearOfCursorHorizontally(request, cursor, gap, size)
       : clearOfCursor(request, cursor, gap, size);
   if (clearsRequested) {
     return request;
@@ -187,37 +184,15 @@ export function clampOverlayOriginClearOfCursor(
           display,
           size,
         ),
-        ...(allowVerticalClearance
-          ? [
-              clampOverlayOrigin(
-                {
-                  x: cursor.x - size.width / 2,
-                  y: cursor.y - candidateGap - size.height,
-                },
-                display,
-                size,
-              ),
-              clampOverlayOrigin(
-                {
-                  x: cursor.x - size.width / 2,
-                  y: cursor.y + candidateGap,
-                },
-                display,
-                size,
-              ),
-            ]
-          : []),
       ]
         .filter((candidate): candidate is Point => candidate !== null)
         .filter((candidate) =>
-          allowVerticalClearance
-            ? clearOfCursor(candidate, cursor, candidateGap, size)
-            : clearOfCursorHorizontally(
-                candidate,
-                cursor,
-                candidateGap,
-                size,
-              ),
+          clearOfCursorHorizontally(
+            candidate,
+            cursor,
+            candidateGap,
+            size,
+          ),
         )
         .sort(
           (left, right) =>
@@ -296,71 +271,4 @@ export function clampOverlayOriginClearOfCursor(
     }
   }
   return null;
-}
-
-export function selectTurnArcCorridor(
-  cursor: Point,
-  display: DisplaySnapshot,
-  size: Size = OVERLAY_SIZE,
-  gap: number = FOLLOWER_GAP_DIP,
-): "above" | "below" | null {
-  if (!isFinitePoint(cursor)) {
-    return null;
-  }
-  const candidates = [
-    {
-      corridor: "above" as const,
-      origin: clampOverlayOrigin(
-        {
-          x: cursor.x - size.width / 2,
-          y: cursor.y - gap - size.height,
-        },
-        display,
-        size,
-      ),
-      room: Number.POSITIVE_INFINITY,
-    },
-    {
-      corridor: "below" as const,
-      origin: clampOverlayOrigin(
-        {
-          x: cursor.x - size.width / 2,
-          y: cursor.y + gap,
-        },
-        display,
-        size,
-      ),
-      room: Number.POSITIVE_INFINITY,
-    },
-  ].filter(
-    (
-      candidate,
-    ): candidate is {
-      corridor: "above" | "below";
-      origin: Point;
-      room: number;
-    } =>
-      candidate.origin !== null &&
-      clearOfCursor(candidate.origin, cursor, gap, size),
-  );
-  if (candidates.length === 0) {
-    return null;
-  }
-  const margin = DISPLAY_MARGIN_DIP;
-  const scored = candidates.map((candidate) => ({
-    ...candidate,
-    room:
-      candidate.corridor === "above"
-        ? cursor.y -
-          gap -
-          size.height -
-          (display.bounds.y + margin)
-        : display.bounds.y +
-          display.bounds.height -
-          margin -
-          size.height -
-          (cursor.y + gap),
-  }));
-  scored.sort((left, right) => right.room - left.room);
-  return scored[0]?.corridor ?? null;
 }

@@ -9,7 +9,7 @@ describe("repository baseline", () => {
       devDependencies: Record<string, string>;
     };
 
-    expect(manifest.version).toBe("0.4.2");
+    expect(manifest.version).toBe("0.4.3");
     expect(manifest.dependencies).toBeUndefined();
     expect(Object.keys(manifest.devDependencies).sort()).toEqual(
       expect.arrayContaining(["electron", "electron-builder", "typescript", "vitest"]),
@@ -20,7 +20,7 @@ describe("repository baseline", () => {
     const readme = readFileSync("README.md", "utf8");
     const releaseNotes = readFileSync("docs/RELEASE_NOTES.md", "utf8");
     expect(readme).toContain("Deskflow v2.0.32");
-    expect(releaseNotes).toContain("0.4.2");
+    expect(releaseNotes).toContain("0.4.3");
     expect(releaseNotes).toContain("320 ms");
     expect(releaseNotes).toContain("inline SVG");
   });

@@ -37,7 +37,7 @@ export type CursorSample = Readonly<{
   sequence: number;
 }>;
 
-export type MotionState = "idle" | "walk" | "run" | "turn";
+export type MotionState = "idle" | "walk" | "run";
 export type CursorPlacement =
   | "auto"
   | "topLeft"
@@ -101,7 +101,6 @@ export type RenderFrame =
       bounds: Rect;
       catSizePercent: 50 | 75 | 100 | 125 | 150;
       opacityPercent: 50 | 75 | 90 | 100;
-      tiltDegrees: number;
       motion: MotionState;
       facesRight: boolean;
       glyph: LanguageGlyph;

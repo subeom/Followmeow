@@ -337,7 +337,6 @@ export class FollowController {
       facesRight: this.facesRight,
       glyph: this.resolveGlyph(nowMs),
       phaseMs,
-      tiltDegrees: 0,
       cat,
     };
     this.lastSample = current;
@@ -604,7 +603,6 @@ export class FollowController {
       frame.bounds.height,
       frame.catSizePercent,
       frame.opacityPercent,
-      Math.round(frame.tiltDegrees * 100) / 100,
       frame.motion,
       phaseBucket,
       frame.facesRight ? 1 : 0,

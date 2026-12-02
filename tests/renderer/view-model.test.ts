@@ -6,7 +6,7 @@ import { catPose, catRenderPoint, catBodyPoint } from "../../src/domain/cat-rend
 import { catPointToSvg } from "../../src/renderer/view-model";
 
 describe("renderer view model", () => {
-  it.each(["idle", "walk", "run", "turn"] as const)(
+  it.each(["idle", "walk", "run"] as const)(
     "maps %s to inline Cat SVG paths",
     (motion) => {
     const model = toViewModel({
@@ -16,7 +16,6 @@ describe("renderer view model", () => {
       bounds: { x: 2, y: 3, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
-      tiltDegrees: 4.5,
       motion,
       facesRight: true,
       glyph: "A",
@@ -25,15 +24,13 @@ describe("renderer view model", () => {
     });
     expect(model.movingNearPath || model.idleNearPath).toMatch(/^M /);
     expect(model.movingFarPath || model.idleFarPath).toMatch(/^M /);
-    expect(model.bodyTransform).toContain("rotate(4.5");
     expect(model.bodyColor).toBe("#F2F3F5");
     expect(model.farBodyColor).toBe("#D3D6DA");
     expect(model.haloColor).toBe("#884E62");
-    expect(model.glyph).toBe("A");
+    expect(model.glyphs.current).toBe("A");
     expect(model.width).toBe(66);
     expect(model.height).toBe(62);
     expect(model.opacity).toBe(1);
-    expect(model.tiltDegrees).toBe(4.5);
   });
 
   it("mirrors source paths and clears hidden frames without mirroring glyph", () => {
@@ -44,7 +41,6 @@ describe("renderer view model", () => {
       bounds: { x: 2, y: 3, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 75,
-      tiltDegrees: 0,
       motion: "walk",
       facesRight: false,
       glyph: "hidden",
@@ -53,19 +49,17 @@ describe("renderer view model", () => {
     };
     const left = toViewModel(base);
     expect(left).toMatchObject({
-      glyph: "",
       width: 66,
       height: 62,
       opacity: 0.75,
-      tiltDegrees: 0,
     });
     const right = toViewModel({
       ...base,
       facesRight: true,
     });
     expect(left.movingNearPath).not.toBe(right.movingNearPath);
-    expect(left.glyphLeftPercent).toBeGreaterThan(0);
-    expect(right.glyphLeftPercent).toBeGreaterThan(0);
+    expect(left.glyphs.centerX).toBeGreaterThan(0);
+    expect(right.glyphs.centerX).toBeGreaterThan(0);
     expect(
       toViewModel({
         kind: "hide",
@@ -87,13 +81,8 @@ describe("renderer view model", () => {
       bodyColor: "#F2F3F5",
       farBodyColor: "#D3D6DA",
       haloColor: "#884E62",
-      bodyTransform: "rotate(0 15 14)",
       haloTransform: "translate(15 14) scale(1) translate(-15 -14)",
       haloAlpha: 0,
-      glyph: "",
-      glyphLeftPercent: 50,
-      glyphTopPercent: 50,
-      glyphScale: 1,
       glyphs: {
         previous: "",
         current: "",
@@ -114,7 +103,6 @@ describe("renderer view model", () => {
       width: 66,
       height: 62,
       opacity: 1,
-      tiltDegrees: 0,
     });
   });
 
@@ -132,7 +120,6 @@ describe("renderer view model", () => {
         bounds: { x: 0, y: 0, width: 66, height: 62 },
         catSizePercent: 100,
         opacityPercent: 100,
-        tiltDegrees: 0,
         motion: "walk",
         facesRight: true,
         glyph: "A",
@@ -164,7 +151,7 @@ describe("renderer view model", () => {
     },
   );
 
-  it("renders turn with a moving path and applies Cat body heading", () => {
+  it("renders a moving path and applies Cat body heading", () => {
     const base: RenderFrame = {
       kind: "show",
       sequence: 1,
@@ -172,8 +159,7 @@ describe("renderer view model", () => {
       bounds: { x: 0, y: 0, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
-      tiltDegrees: 3,
-      motion: "turn",
+      motion: "walk",
       facesRight: true,
       glyph: "A",
       phaseMs: 100,
@@ -202,7 +188,6 @@ describe("renderer view model", () => {
       bounds: { x: 0, y: 0, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
-      tiltDegrees: 0,
       motion: "walk",
       facesRight: true,
       glyph: "A",
@@ -216,7 +201,7 @@ describe("renderer view model", () => {
     });
 
     expect(compressed.movingNearPath).not.toBe(full.movingNearPath);
-    expect(compressed.glyphTopPercent).toBe(full.glyphTopPercent);
+    expect(compressed.glyphs.centerY).toBe(full.glyphs.centerY);
   });
 
   it("models clipped previous/current SVG glyphs without a timer", () => {
@@ -227,7 +212,6 @@ describe("renderer view model", () => {
       bounds: { x: 0, y: 0, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
-      tiltDegrees: 0,
       motion: "walk",
       facesRight: true,
       glyph: "한",
@@ -283,7 +267,6 @@ describe("renderer view model", () => {
       bounds: { x: 0, y: 0, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
-      tiltDegrees: 0,
       motion: "idle",
       facesRight: true,
       glyph: "A",
@@ -361,7 +344,6 @@ describe("renderer view model", () => {
       bounds: { x: 0, y: 0, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
-      tiltDegrees: 4,
       motion: "idle",
       facesRight: true,
       glyph: "A",
@@ -369,7 +351,6 @@ describe("renderer view model", () => {
       cat: REST_CAT_FRAME,
     });
 
-    expect(model.bodyTransform).toContain("rotate(4 15 14)");
     expect(model.haloTransform).toContain("translate(15 14)");
   });
 });

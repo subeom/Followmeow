@@ -24,7 +24,7 @@ const HIDE_REASONS: readonly HideReason[] = [
   "overlay-unavailable",
   "quitting",
 ];
-const MOTION_STATES: readonly MotionState[] = ["idle", "walk", "run", "turn"];
+const MOTION_STATES: readonly MotionState[] = ["idle", "walk", "run"];
 const LANGUAGE_GLYPHS: readonly LanguageGlyph[] = ["hidden", "A", "한"];
 const LANGUAGE_MODES: readonly LanguageMode[] = ["automatic", ...LANGUAGE_GLYPHS];
 const CAT_LOOKBACK_PHASES = [
@@ -131,14 +131,11 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
     const expectedSize = overlaySizeForPercent(value.catSizePercent);
     return (
       keys.join(",") ===
-        "bounds,cat,catSizePercent,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence,tiltDegrees" &&
+        "bounds,cat,catSizePercent,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence" &&
       isRect(value.bounds) &&
       value.bounds.width === expectedSize.width &&
       value.bounds.height === expectedSize.height &&
       [50, 75, 90, 100].includes(value.opacityPercent as number) &&
-      isFiniteNumber(value.tiltDegrees) &&
-      value.tiltDegrees >= -10 &&
-      value.tiltDegrees <= 10 &&
       MOTION_STATES.includes(value.motion as MotionState) &&
       typeof value.facesRight === "boolean" &&
       LANGUAGE_GLYPHS.includes(value.glyph as LanguageGlyph) &&

@@ -36,12 +36,17 @@ describe("Deskflow Cat facing parity", () => {
     });
   });
 
-  it("keeps facing through the 0.25 movement dead zone", () => {
-    expect(facingDirection(true, -0.25)).toBe(true);
-    expect(facingDirection(false, 0.25)).toBe(false);
-    expect(facingDirection(false, 0.250001)).toBe(true);
-    expect(facingDirection(true, -0.250001)).toBe(false);
-  });
+  it.each([
+    [true, -0.25, true],
+    [false, 0.25, false],
+    [false, 0.250001, true],
+    [true, -0.250001, false],
+  ] as const)(
+    "maps facing %s with movement %s to %s",
+    (previous, movement, expected) => {
+      expect(facingDirection(previous, movement)).toBe(expected);
+    },
+  );
 
   it("finishes immediately in Reduced Motion", () => {
     const step = advanceFacing(

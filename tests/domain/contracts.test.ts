@@ -95,10 +95,9 @@ describe("runtime contracts", () => {
       kind: "show",
       sequence: 9,
       observedAtMs: 10_016,
-      bounds: { x: 10, y: 20, width: 144, height: 96 },
+      bounds: { x: 10, y: 20, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
-      tiltDegrees: 0,
       motion: "walk",
       facesRight: true,
       glyph: "한",
@@ -120,16 +119,15 @@ describe("runtime contracts", () => {
       isRenderFrame({
         ...show,
         catSizePercent: 50,
-        bounds: { ...show.bounds, width: 72, height: 48 },
+        bounds: { ...show.bounds, width: 33, height: 31 },
       }),
     ).toBe(true);
-    expect(isRenderFrame({ ...show, tiltDegrees: 10.1 })).toBe(false);
-    expect(isRenderFrame({ ...show, tiltDegrees: -10 })).toBe(true);
+    expect(isRenderFrame({ ...show, tiltDegrees: 0 })).toBe(false);
     expect(
       isRenderFrame({
         ...show,
         catSizePercent: 150,
-        bounds: { ...show.bounds, width: 144, height: 96 },
+        bounds: { ...show.bounds, width: 66, height: 62 },
       }),
     ).toBe(false);
     expect(
@@ -142,7 +140,7 @@ describe("runtime contracts", () => {
       isRenderFrame({
         ...show,
         catSizePercent: 150,
-        bounds: { ...show.bounds, width: 216, height: 144 },
+        bounds: { ...show.bounds, width: 99, height: 93 },
       }),
     ).toBe(true);
     expect(isRenderFrame({ ...show, sequence: -1 })).toBe(false);
@@ -153,10 +151,9 @@ describe("runtime contracts", () => {
       kind: "show",
       sequence: 1,
       observedAtMs: 0,
-      bounds: { x: 10, y: 20, width: 144, height: 96 },
+      bounds: { x: 10, y: 20, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
-      tiltDegrees: 0,
       motion: "idle",
       facesRight: true,
       glyph: "한",

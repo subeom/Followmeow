@@ -1,6 +1,17 @@
-# Followmeow 0.4.2
+# Followmeow 0.4.3
 
-## Live regression fixes
+## Deskflow motion and glyph parity
+
+- Replace spring/arc/tilt state with Deskflow's exact 8 ms bounded pursuit:
+  120 pt/s Walk, 720 pt/s Run, 48/12 Run gates, 260 pt/s target-speed gate,
+  0.25 pt reach threshold, and 180 ms Idle settle.
+- Port the 280 ms facing compression and 10 rad/s Cat cursor lean.
+- Render `A` and `한` as clipped SVG text with exact Deskflow point/min sizes
+  and timer-free previous/current opacity crossfade.
+- Use 66 x 62 base overlay so 50% is exactly 33 x 31, with 1.1 source scale.
+- Migrate legacy cursor gaps 24/34/48 to canonical Close/Normal/Far 4/7/10.
+
+## 0.4.2 live regression fixes
 
 - Convert Deskflow's Y-up Cat coordinates to SVG Y-down only at final path
   serialization, including the mapped tilt and halo pivot.
