@@ -17,8 +17,13 @@ const asarPath =
       ? "release/win-unpacked/resources/app.asar"
       : "release/win-arm64-unpacked/resources/app.asar";
 
-const entries = listPackage(asarPath).map((entry) =>
-  entry.replaceAll("\\", "/"),
+const rawEntries = listPackage(asarPath);
+const entries = rawEntries.map((entry) => entry.replaceAll("\\", "/"));
+const canonicalToRaw = new Map(
+  rawEntries.map((entry) => [
+    entry.replaceAll("\\", "/"),
+    entry.replace(/^[/\\]/, ""),
+  ]),
 );
 for (const path of [
   "/artwork/source/deskflow-v2.0.32/NOTICE.md",
@@ -32,17 +37,19 @@ for (const path of [
 
 const notice = extractFile(
   asarPath,
-  "artwork/source/deskflow-v2.0.32/NOTICE.md",
+  canonicalToRaw.get("/artwork/source/deskflow-v2.0.32/NOTICE.md"),
 ).toString("utf8");
 const manifest = JSON.parse(
   extractFile(
     asarPath,
-    "artwork/source/deskflow-v2.0.32/source-manifest.json",
+    canonicalToRaw.get(
+      "/artwork/source/deskflow-v2.0.32/source-manifest.json",
+    ),
   ).toString("utf8"),
 );
 const thirdParty = extractFile(
   asarPath,
-  "dist/legal/THIRD_PARTY_NOTICES.md",
+  canonicalToRaw.get("/dist/legal/THIRD_PARTY_NOTICES.md"),
 ).toString("utf8");
 
 for (const text of [
