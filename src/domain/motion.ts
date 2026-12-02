@@ -21,6 +21,7 @@ const RUN_FOLLOWER_LAG = 24;
 const SETTLE_MS = 180;
 const TURN_DURATION_MS = 120;
 const TURN_LOCKOUT_MS = 160;
+const TURN_ARC_DURATION_MS = 320;
 export const TURN_DISPLACEMENT_DIP = 12;
 
 function finiteOrZero(value: number): number {
@@ -219,6 +220,7 @@ export class TurnTracker {
           this.clearCandidate();
         }
       }
+
       return false;
     }
     if (this.candidateFacesRight !== facesRight) {
@@ -257,4 +259,87 @@ export class TurnTracker {
     this.candidateFacesRight = null;
     this.candidateDisplacement = 0;
   }
+}
+
+export class TurnArc {
+  private startAngle = 0;
+  private deltaAngle = 0;
+  private startedAtMs = 0;
+  private running = false;
+
+  start(
+    from: Point,
+    to: Point,
+    nowMs: number,
+    corridor: "above" | "below",
+  ): void {
+    if (
+      !Number.isFinite(from.x) ||
+      !Number.isFinite(from.y) ||
+      !Number.isFinite(to.x) ||
+      !Number.isFinite(to.y) ||
+      !Number.isFinite(nowMs)
+    ) {
+      throw new RangeError("turn arc values must be finite");
+    }
+    this.startAngle = Math.atan2(from.y, from.x);
+    const clockwise = corridor === "above" ? from.x >= 0 : from.x < 0;
+    const endAngle = Math.atan2(to.y, to.x);
+    let delta = endAngle - this.startAngle;
+    while (clockwise && delta <= 0) {
+      delta += Math.PI * 2;
+    }
+    while (!clockwise && delta >= 0) {
+      delta -= Math.PI * 2;
+    }
+    this.deltaAngle = delta;
+    this.startedAtMs = nowMs;
+    this.running = Math.abs(delta) > 1e-12;
+  }
+
+  activeAt(nowMs: number): boolean {
+    if (!Number.isFinite(nowMs)) {
+      throw new RangeError("turn arc timing must be finite");
+    }
+    return (
+      this.running &&
+      nowMs >= this.startedAtMs &&
+      nowMs - this.startedAtMs < TURN_ARC_DURATION_MS
+    );
+  }
+
+  headingAt(nowMs: number): Point {
+    if (!Number.isFinite(nowMs)) {
+      throw new RangeError("turn arc timing must be finite");
+    }
+    if (!this.running) {
+      const angle = this.startAngle + this.deltaAngle;
+      return {
+        x: normalizeZero(Math.cos(angle)),
+        y: normalizeZero(Math.sin(angle)),
+      };
+    }
+    const progress = Math.min(
+      1,
+      Math.max(0, (nowMs - this.startedAtMs) / TURN_ARC_DURATION_MS),
+    );
+    const eased = progress * progress * (3 - 2 * progress);
+    const angle = this.startAngle + this.deltaAngle * eased;
+    const heading = {
+      x: normalizeZero(Math.cos(angle)),
+      y: normalizeZero(Math.sin(angle)),
+    };
+    return heading;
+  }
+
+  reset(): void {
+    this.startAngle = 0;
+    this.deltaAngle = 0;
+    this.startedAtMs = 0;
+    this.running = false;
+  }
+}
+
+function normalizeZero(value: number): number {
+  return Math.abs(value) < 1e-12 ? 0 : value;
 }

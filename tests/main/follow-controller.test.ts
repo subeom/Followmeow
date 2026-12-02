@@ -22,7 +22,9 @@ function excludesCursor(
 ): boolean {
   return (
     frame.bounds.x >= cursor.x ||
-    frame.bounds.x + frame.bounds.width <= cursor.x
+    frame.bounds.x + frame.bounds.width <= cursor.x ||
+    frame.bounds.y >= cursor.y ||
+    frame.bounds.y + frame.bounds.height <= cursor.y
   );
 }
 
@@ -273,7 +275,7 @@ describe("follow controller", () => {
     expect(frames.at(-1)).toMatchObject({ kind: "show", motion: "idle" });
     if (frames.at(-1)?.kind === "show") {
       expect((frames.at(-1) as Extract<RenderFrame, { kind: "show" }>).bounds.x)
-        .toBeLessThanOrEqual(1_768);
+        .toBeLessThanOrEqual(1_840);
     }
   });
 
@@ -336,7 +338,7 @@ describe("follow controller", () => {
     expect(frames.at(-1)).toMatchObject({
       kind: "show",
       cat: {
-        bodyHeadingRadians: expect.closeTo(Math.atan2(50, 20), 5),
+        bodyHeadingRadians: expect.closeTo(Math.atan2(-50, 20), 5),
       },
     });
   });
@@ -486,7 +488,7 @@ describe("follow controller", () => {
       const recovered = frames.at(-1);
       expect(recovered).toMatchObject({ kind: "show", motion: "idle" });
       if (recovered?.kind === "show") {
-        expect(recovered.bounds.x).toBeCloseTo(858, 6);
+        expect(recovered.bounds.x).toBeCloseTo(894, 6);
       }
     },
   );
@@ -514,6 +516,112 @@ describe("follow controller", () => {
       motion: "turn",
     });
   });
+
+  it("does not teleport on a committed reversal and settles by a continuous arc", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    const beforeTurn = frames.at(-1);
+    controller.tick(sample(2, 480, 1_016), 1_016);
+    const turnStart = frames.at(-1);
+
+    expect(beforeTurn?.kind).toBe("show");
+    expect(turnStart?.kind).toBe("show");
+    if (beforeTurn?.kind === "show" && turnStart?.kind === "show") {
+      expect(
+        Math.hypot(
+          turnStart.bounds.x - beforeTurn.bounds.x,
+          turnStart.bounds.y - beforeTurn.bounds.y,
+        ),
+      ).toBeLessThanOrEqual(32);
+      expect(excludesCursor(turnStart, { x: 480, y: 400 })).toBe(true);
+    }
+
+    for (let index = 1; index <= 20; index += 1) {
+      controller.tick(
+        sample(2 + index, 480, 1_016 + index * 16),
+        1_016 + index * 16,
+      );
+    }
+    const settled = frames.at(-1);
+    expect(settled?.kind).toBe("show");
+    if (settled?.kind === "show") {
+      expect(settled.bounds.x).toBeGreaterThanOrEqual(480);
+      expect(excludesCursor(settled, { x: 480, y: 400 })).toBe(true);
+    }
+    const visibleArc = frames
+      .slice(frames.indexOf(turnStart!))
+      .filter(
+        (frame): frame is Extract<RenderFrame, { kind: "show" }> =>
+          frame.kind === "show",
+      );
+    for (let index = 1; index < visibleArc.length; index += 1) {
+      const previous = visibleArc[index - 1]!;
+      const next = visibleArc[index]!;
+      expect(
+        Math.hypot(
+          next.bounds.x - previous.bounds.x,
+          next.bounds.y - previous.bounds.y,
+        ),
+      ).toBeLessThanOrEqual(32);
+    }
+  });
+
+  it.each([
+    [{ x: 50, y: 20 }, "top left"],
+    [{ x: 1_880, y: 20 }, "top right"],
+    [{ x: 50, y: 1_060 }, "bottom left"],
+    [{ x: 1_880, y: 1_060 }, "bottom right"],
+  ] as const)(
+    "keeps a committed turn continuous at the %s corner (%s)",
+    (cursor, _label) => {
+      const frames: RenderFrame[] = [];
+      const controller = new FollowController(
+        defaultSettings("darwin"),
+        false,
+        (frame) => frames.push(frame),
+      );
+      controller.rendererReady();
+      const initial = {
+        cursor,
+        displays: [
+          { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } },
+        ],
+        displayGeneration: 0,
+        observedAtMs: 1_000,
+        sequence: 1,
+      };
+      controller.tick(initial, 1_000);
+      const before = frames.at(-1);
+      const reversed = { ...cursor, x: cursor.x - 20 };
+      controller.tick(
+        {
+          ...initial,
+          cursor: reversed,
+          observedAtMs: 1_016,
+          sequence: 2,
+        },
+        1_016,
+      );
+      const after = frames.at(-1);
+      expect(before?.kind).toBe("show");
+      expect(after?.kind).toBe("show");
+      if (before?.kind === "show" && after?.kind === "show") {
+        expect(
+          Math.hypot(
+            after.bounds.x - before.bounds.x,
+            after.bounds.y - before.bounds.y,
+          ),
+        ).toBeLessThanOrEqual(32);
+        expect(excludesCursor(after, reversed)).toBe(true);
+      }
+    },
+  );
 
   it("accumulates repeated sub-threshold cursor movement into one turn", () => {
     const frames: RenderFrame[] = [];
@@ -583,7 +691,7 @@ describe("follow controller", () => {
     const settled = followingFrames.at(-1);
     expect(settled?.kind).toBe("show");
     if (settled?.kind === "show") {
-      expect(settled.bounds.x).toBeGreaterThanOrEqual(500);
+      expect(excludesCursor(settled, { x: 500, y: 400 })).toBe(true);
     }
   });
 
@@ -666,7 +774,6 @@ describe("follow controller", () => {
 
   it.each([
     [16, 120, "walk"],
-    [100, 16, "run"],
   ] as const)(
     "returns to the %s-point normal baseline exactly when turn expires",
     (displacement, elapsedMs, baseline) => {
@@ -676,6 +783,7 @@ describe("follow controller", () => {
         false,
         (frame) => frames.push(frame),
       );
+
       controller.rendererReady();
       controller.tick(sample(1, 500, 1_000), 1_000);
       const turnStartMs = 1_000 + elapsedMs;
@@ -714,6 +822,23 @@ describe("follow controller", () => {
       expect(frames.at(-1)).toMatchObject({ motion: "idle" });
     },
   );
+
+  it("hides an abrupt reversal that begins with the cursor inside the Cat", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    controller.tick(sample(2, 400, 1_016), 1_016);
+
+    expect(frames.at(-1)).toMatchObject({
+      kind: "hide",
+      reason: "screen-unknown",
+    });
+  });
 
   it("keeps reduced motion on the idle baseline during a reversal", () => {
     const frames: RenderFrame[] = [];

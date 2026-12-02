@@ -86,6 +86,11 @@ describe("tray menu model", () => {
     ).toEqual(["50%", "75%", "100%", "125%", "150%"]);
     expect(
       menu
+        .find((item) => item.label === "Cat size")
+        ?.items?.find((item) => item.label === "50%")?.checked,
+    ).toBe(true);
+    expect(
+      menu
         .find((item) => item.label === "Cursor position")
         ?.items?.map((item) => item.label),
     ).toEqual([

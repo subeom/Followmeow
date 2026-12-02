@@ -1,6 +1,17 @@
-# Followmeow 0.4.1
+# Followmeow 0.4.2
 
-## Continuity fixes
+## Live regression fixes
+
+- Convert Deskflow's Y-up Cat coordinates to SVG Y-down only at final path
+  serialization, including the mapped tilt and halo pivot.
+- Convert Electron cursor heading Y-down into Deskflow/AppKit heading Y-up.
+- Remove direction-reversal follower resets. A 320 ms pure turn arc follows a
+  safe vertical corridor; unsafe cursor-overlap cases hide instead of
+  teleporting.
+- Change the new-install default Cat size to 50% while preserving explicit saved
+  50/75/100/125/150% values.
+
+## 0.4.1 Continuity fixes
 
 - Preserve the exact active idle lookback and five-tail-motion frame while a
   Cat leaves idle or reverses through a 320 ms transition.
@@ -29,7 +40,7 @@
 
 - Cat art renders as local inline SVG from TypeScript data. No external SVG,
   native addon, network request, eval, or renderer `innerHTML` is used.
-- Existing 50-150% size, 75% default, five cursor placements, spring/tilt
+- Existing 50-150% size, 50% default, five cursor placements, spring/tilt
   behavior, full-screen setting, privacy, and secure Settings window remain.
 - Reduced Motion selects exact endpoints and disables idle motion, transition
   micro motion, startle, and halo.

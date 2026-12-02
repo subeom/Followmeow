@@ -5,6 +5,7 @@ import {
   desiredOverlayOrigin,
   desiredOverlayOriginForPlacement,
   findContainingDisplay,
+  selectTurnArcCorridor,
 } from "../../src/domain/geometry";
 import {
   overlaySizeForPercent,
@@ -148,6 +149,38 @@ describe("display geometry", () => {
         primary,
       ),
     ).toEqual({ x: 54, y: 352 });
+  });
+
+  it("keeps a requested vertical turn corridor when 2D clearance is allowed", () => {
+    expect(
+      clampOverlayOriginClearOfCursor(
+        { x: 950, y: 270 },
+        { x: 1_000, y: 400 },
+        primary,
+        { width: 144, height: 96 },
+        34,
+        "auto",
+        true,
+      ),
+    ).toEqual({ x: 950, y: 270 });
+  });
+
+  it("chooses the display side with more safe vertical turn room", () => {
+    const size = { width: 144, height: 96 };
+    expect(
+      selectTurnArcCorridor({ x: 1_000, y: 400 }, primary, size, 34),
+    ).toBe("below");
+    expect(
+      selectTurnArcCorridor({ x: 1_000, y: 900 }, primary, size, 34),
+    ).toBe("above");
+    expect(
+      selectTurnArcCorridor(
+        { x: 80, y: 48 },
+        { id: 4, bounds: { x: 0, y: 0, width: 160, height: 112 } },
+        size,
+        34,
+      ),
+    ).toBeNull();
   });
 
   it("hides when the display has no collision-free side", () => {

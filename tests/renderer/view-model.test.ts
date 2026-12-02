@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { toViewModel } from "../../src/renderer/view-model";
 import type { RenderFrame } from "../../src/domain/types";
 import { REST_CAT_FRAME } from "../helpers/cat-frame";
+import { catPose, catRenderPoint, catBodyPoint } from "../../src/domain/cat-render";
+import { catPointToSvg } from "../../src/renderer/view-model";
 
 describe("renderer view model", () => {
   it.each(["idle", "walk", "run", "turn"] as const)(
@@ -85,8 +87,8 @@ describe("renderer view model", () => {
       bodyColor: "#F2F3F5",
       farBodyColor: "#D3D6DA",
       haloColor: "#884E62",
-      bodyTransform: "rotate(0 15 14)",
-      haloTransform: "translate(15 14) scale(1) translate(-15 -14)",
+      bodyTransform: "rotate(0 15 10)",
+      haloTransform: "translate(15 10) scale(1) translate(-15 -10)",
       haloAlpha: 0,
       glyph: "",
       glyphLeftPercent: 50,
@@ -230,5 +232,61 @@ describe("renderer view model", () => {
     expect(transition.idleNearPath).toBe(settled.idleNearPath);
     expect(transition.idleFarPath).toBe(settled.idleFarPath);
     expect(transition.idleOpacity).toBe(1);
+  });
+
+  it("maps Deskflow Y-up idle artwork to an upright SVG head and torso glyph", () => {
+    const pose = catPose("idle", 0, false);
+    const options = {
+      part: "near" as const,
+      facingRight: true,
+      facingScaleX: 1,
+      headingRadians: 0,
+      lookBack: REST_CAT_FRAME.lookBack,
+      tail: REST_CAT_FRAME.tail,
+      startle: REST_CAT_FRAME.startle,
+    };
+    const sourceHead = catRenderPoint({ x: 15, y: 18 }, pose, options);
+    const sourceTail = catRenderPoint({ x: 5, y: 6 }, pose, options);
+    const head = catPointToSvg(sourceHead);
+    const tail = catPointToSvg(sourceTail);
+    const languageCenter = catPointToSvg(
+      catBodyPoint(
+        {
+          x:
+            pose.innerLanguageBounds.x +
+            pose.innerLanguageBounds.width / 2,
+          y:
+            pose.innerLanguageBounds.y +
+            pose.innerLanguageBounds.height / 2,
+        },
+        true,
+        1,
+        0,
+      ),
+    );
+
+    expect(head.y).toBeLessThan(tail.y);
+    expect(languageCenter.y).toBeGreaterThan(head.y);
+    expect(languageCenter.y).toBeLessThan(tail.y);
+  });
+
+  it("uses the mapped source pivot for outer tilt and halo scaling", () => {
+    const model = toViewModel({
+      kind: "show",
+      sequence: 1,
+      observedAtMs: 0,
+      bounds: { x: 0, y: 0, width: 144, height: 96 },
+      catSizePercent: 100,
+      opacityPercent: 100,
+      tiltDegrees: 4,
+      motion: "idle",
+      facesRight: true,
+      glyph: "A",
+      phaseMs: 0,
+      cat: REST_CAT_FRAME,
+    });
+
+    expect(model.bodyTransform).toContain("rotate(4 15 10)");
+    expect(model.haloTransform).toContain("translate(15 10)");
   });
 });

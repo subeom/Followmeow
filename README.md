@@ -27,7 +27,7 @@ Use the tray icon to:
 - enable or disable the cat;
 - choose automatic or manual torso labeling;
 - choose follow speed;
-- choose Cat size (50%, 75%, 100%, 125%, or 150%; default 75%);
+- choose Cat size (50%, 75%, 100%, 125%, or 150%; default 50%);
 - choose opacity (50%, 75%, 90%, or 100%);
 - choose cursor distance (Close, Normal, or Far);
 - choose cursor position (Auto trail or one of four corners);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   SpringFollower,
+  TurnArc,
   TurnTracker,
   TiltSpring,
   chooseMotionState,
@@ -46,6 +47,22 @@ describe("motion state", () => {
 });
 
 describe("spring and turn", () => {
+  it("interpolates a 320 ms turn through the selected vertical corridor", () => {
+    const above = new TurnArc();
+    above.start({ x: 1, y: 0 }, { x: -1, y: 0 }, 1_000, "above");
+    expect(above.headingAt(1_000)).toEqual({ x: 1, y: 0 });
+    expect(above.headingAt(1_160).x).toBeCloseTo(0, 6);
+    expect(above.headingAt(1_160).y).toBeCloseTo(1, 6);
+    expect(above.headingAt(1_320).x).toBeCloseTo(-1, 6);
+    expect(above.headingAt(1_320).y).toBeCloseTo(0, 6);
+    expect(above.activeAt(1_319)).toBe(true);
+    expect(above.activeAt(1_320)).toBe(false);
+
+    const below = new TurnArc();
+    below.start({ x: -1, y: 0 }, { x: 1, y: 0 }, 1_000, "below");
+    expect(below.headingAt(1_160).y).toBeCloseTo(-1, 6);
+  });
+
   it("converges in fixed steps without exceeding 1600 DIP/s", () => {
     const follower = new SpringFollower({ x: 0, y: 0 });
     let maximumSpeed = 0;

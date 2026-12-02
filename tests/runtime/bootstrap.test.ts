@@ -86,7 +86,7 @@ describe("packaged browser runtime", () => {
     expect(canvas?.style.width).toBe("216px");
     expect(canvas?.style.height).toBe("144px");
     expect(canvas?.style.getPropertyValue("--followmeow-opacity")).toBe("0.75");
-    expect(body?.getAttribute("transform")).toBe("rotate(4.5 15 14)");
+    expect(body?.getAttribute("transform")).toBe("rotate(4.5 15 10)");
     expect(cat?.style.width).toBe("216px");
     expect(cat?.style.height).toBe("144px");
     expect(near?.getAttribute("d")).toMatch(/^M /);

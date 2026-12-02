@@ -11,6 +11,7 @@ import {
   desiredOverlayOrigin,
   desiredOverlayOriginForPlacement,
   findContainingDisplay,
+  selectTurnArcCorridor,
 } from "../domain/geometry";
 import {
   advanceCatIdleLookBack,
@@ -38,6 +39,7 @@ import {
 import {
   SpringFollower,
   TiltSpring,
+  TurnArc,
   TurnTracker,
   TURN_DISPLACEMENT_DIP,
   chooseMotionState,
@@ -76,7 +78,8 @@ export class FollowController {
   private automaticLanguage: LanguageObservation | null = null;
   private readonly turns = new TurnTracker();
   private readonly tilt = new TiltSpring();
-  private committedTurnThisFrame = false;
+  private readonly turnArc = new TurnArc();
+  private turnArcRouting = false;
   private catLookBackState = initialCatIdleLookBackState();
   private catTailState = initialCatIdleTailState(0x6d2b79f5);
   private catTransitionState = initialCatTransitionState();
@@ -162,7 +165,6 @@ export class FollowController {
   }
 
   tick(sample: unknown, nowMs: number): void {
-    this.committedTurnThisFrame = false;
     const decision = evaluateVisibility({
       enabled: this.settings.enabled,
       overlayReady: this.overlayReady,
@@ -215,7 +217,6 @@ export class FollowController {
       this.follower = this.createFollower(target);
     } else if (
       !sameDisplay ||
-      this.committedTurnThisFrame ||
       this.followerNeedsReset
     ) {
       this.follower.reset(target);
@@ -225,14 +226,20 @@ export class FollowController {
         this.follower.reset(target);
       }
     } else if (!this.follower.isSettledAt(target)) {
-      this.advanceSpring(target, current.observedAtMs);
+      this.advanceSpring(
+        target,
+        current.observedAtMs,
+        this.turnArcRouting ? 150 : this.settings.followSpeedPercent,
+      );
     }
     const clampedFollower = clampOverlayOriginClearOfCursor(
       this.follower.position,
       current.cursor,
       display,
       overlaySize,
-      this.settings.cursorGapDip,
+      this.turnArcRouting ? 0 : this.settings.cursorGapDip,
+      "auto",
+      this.turnArcRouting,
     );
     if (clampedFollower === null) {
       this.resetMotion();
@@ -243,6 +250,11 @@ export class FollowController {
       clampedFollower.x !== this.follower.position.x ||
       clampedFollower.y !== this.follower.position.y
     ) {
+      if (this.turnArcRouting) {
+        this.resetMotion();
+        this.emitHide("screen-unknown", nowMs);
+        return;
+      }
       this.follower.reset(clampedFollower);
     }
 
@@ -294,6 +306,13 @@ export class FollowController {
       cat,
     };
     this.emitVisual(frame);
+    if (
+      this.turnArcRouting &&
+      !this.turnArc.activeAt(nowMs) &&
+      this.follower.isSettledAt(target)
+    ) {
+      this.turnArcRouting = false;
+    }
   }
 
   private targetOrigin(
@@ -323,6 +342,9 @@ export class FollowController {
       );
     }
     if (this.lastSample !== null) {
+      if (this.turnArcRouting) {
+        this.heading = this.turnArc.headingAt(sample.observedAtMs);
+      }
       const deltaX = sample.cursor.x - this.lastSample.cursor.x;
       const deltaY = sample.cursor.y - this.lastSample.cursor.y;
       const distance = Math.hypot(deltaX, deltaY);
@@ -345,9 +367,8 @@ export class FollowController {
         previousFacesRight !== desiredFacesRight
       ) {
         this.facesRight = desiredFacesRight;
-        this.committedTurnThisFrame = true;
         const candidateLength = Math.hypot(deltaX, deltaY);
-        this.heading =
+        const desiredHeading =
           candidateLength >= 0.5
             ? {
                 x: deltaX / candidateLength,
@@ -357,10 +378,33 @@ export class FollowController {
                 x: desiredFacesRight ? 1 : -1,
                 y: 0,
               };
+        if (this.reducedMotion) {
+          this.heading = desiredHeading;
+          this.turnArcRouting = false;
+        } else {
+          const corridor = selectTurnArcCorridor(
+            sample.cursor,
+            display,
+            overlaySize,
+            this.settings.cursorGapDip,
+          );
+          if (corridor === null) {
+            return null;
+          }
+          this.turnArc.start(
+            this.heading,
+            desiredHeading,
+            sample.observedAtMs,
+            corridor,
+          );
+          this.turnArcRouting = true;
+          this.heading = this.turnArc.headingAt(sample.observedAtMs);
+        }
       }
       if (
         distance >= 0.5 &&
         !turnWasActive &&
+        !this.turnArcRouting &&
         Math.abs(deltaX) >= TURN_DISPLACEMENT_DIP &&
         desiredFacesRight !== null &&
         desiredFacesRight === this.facesRight
@@ -380,10 +424,15 @@ export class FollowController {
       overlaySize,
       this.settings.cursorGapDip,
       "auto",
+      this.turnArcRouting,
     );
   }
 
-  private advanceSpring(target: Point, sampleTimeMs: number): void {
+  private advanceSpring(
+    target: Point,
+    sampleTimeMs: number,
+    speedPercent = this.settings.followSpeedPercent,
+  ): void {
     if (this.follower === null) {
       return;
     }
@@ -396,13 +445,16 @@ export class FollowController {
         : Math.max(0, sampleTimeMs - this.lastSample.observedAtMs);
     const stepCount = Math.min(
       MAX_FRAME_STEPS,
-      Math.max(1, Math.round(elapsedMs / (FIXED_STEP_SECONDS * 1_000))),
+      Math.max(
+        this.turnArcRouting ? 2 : 1,
+        Math.round(elapsedMs / (FIXED_STEP_SECONDS * 1_000)),
+      ),
     );
     for (let index = 0; index < stepCount; index += 1) {
       this.follower.step(
         target,
         FIXED_STEP_SECONDS,
-        this.settings.followSpeedPercent,
+        speedPercent,
       );
     }
   }
@@ -434,13 +486,16 @@ export class FollowController {
       this.lastMovementAtMs = nowMs;
     }
 
-    const lag =
+    const lag = this.turnArcRouting
+      ? 0
+      : (
       this.follower === null
         ? 0
         : Math.hypot(
             target.x - this.follower.position.x,
             target.y - this.follower.position.y,
-          );
+          )
+      );
     this.lastSample = sample;
     return {
       speed,
@@ -612,7 +667,7 @@ export class FollowController {
       previousGlyph: this.catPreviousGlyph,
       startleGlyph,
       sourceTransitionProgress,
-      bodyHeadingRadians: Math.atan2(this.heading.y, this.heading.x),
+      bodyHeadingRadians: Math.atan2(-this.heading.y, this.heading.x),
       reducedMotion: this.reducedMotion,
       lookBack: lookBackStep.frame,
       tail: tailFrame,
@@ -672,6 +727,8 @@ export class FollowController {
 
   private resetMotion(preserveFollower = false): void {
     this.turns.reset();
+    this.turnArc.reset();
+    this.turnArcRouting = false;
     this.tilt.reset();
     if (!preserveFollower) {
       this.follower = null;

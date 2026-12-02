@@ -25,6 +25,10 @@ import {
 } from "../domain/cat-transition";
 import type { Point, RenderFrame } from "../domain/types";
 
+const CAT_SVG_VERTICAL_OFFSET = 24;
+const CAT_PIVOT = Object.freeze({ x: 15, y: 14 });
+const CAT_SVG_PIVOT = catPointToSvg(CAT_PIVOT);
+
 export type RenderViewModel = Readonly<{
   visible: boolean;
   movingFarPath: string;
@@ -66,8 +70,10 @@ const HIDDEN_MODEL: RenderViewModel = {
   bodyColor: CAT_BODY_COLORS.korean,
   farBodyColor: "#D3D6DA",
   haloColor: "#884E62",
-  bodyTransform: "rotate(0 15 14)",
-  haloTransform: "translate(15 14) scale(1) translate(-15 -14)",
+  bodyTransform: `rotate(0 ${CAT_SVG_PIVOT.x} ${CAT_SVG_PIVOT.y})`,
+  haloTransform:
+    `translate(${CAT_SVG_PIVOT.x} ${CAT_SVG_PIVOT.y}) scale(1) ` +
+    `translate(${-CAT_SVG_PIVOT.x} ${-CAT_SVG_PIVOT.y})`,
   haloAlpha: 0,
   glyph: "",
   glyphLeftPercent: 50,
@@ -97,8 +103,9 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
 
   const geometry = renderCatGeometry(frame);
   const haloTransform =
-    `translate(15 14) scale(${formatNumber(frame.cat.startle.haloScale)}) ` +
-    "translate(-15 -14)";
+    `translate(${CAT_SVG_PIVOT.x} ${CAT_SVG_PIVOT.y}) ` +
+    `scale(${formatNumber(frame.cat.startle.haloScale)}) ` +
+    `translate(${-CAT_SVG_PIVOT.x} ${-CAT_SVG_PIVOT.y})`;
   return {
     visible: true,
     movingFarPath: geometry.movingFarPath,
@@ -114,7 +121,7 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     farBodyColor: frame.cat.farBodyColor,
     haloColor: frame.cat.haloColor,
     bodyTransform:
-      `rotate(${formatNumber(frame.tiltDegrees)} 15 14)`,
+      `rotate(${formatNumber(frame.tiltDegrees)} ${CAT_SVG_PIVOT.x} ${CAT_SVG_PIVOT.y})`,
     haloTransform,
     haloAlpha: frame.cat.startle.active
       ? frame.cat.startle.haloAlpha
@@ -127,6 +134,16 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     height: frame.bounds.height,
     opacity: frame.opacityPercent / 100,
     tiltDegrees: frame.tiltDegrees,
+  };
+}
+
+export function catPointToSvg(point: Point): Point {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+    return point;
+  }
+  return {
+    x: point.x,
+    y: CAT_SVG_VERTICAL_OFFSET - point.y,
   };
 }
 
@@ -187,7 +204,7 @@ function renderCatGeometry(
       bridgePath: "",
       transitionEdgePath: "",
       haloPath: fullPath,
-      ...glyphPlacement(glyphCenter, 1),
+      ...glyphPlacement(catPointToSvg(glyphCenter), 1),
     };
   }
 
@@ -261,14 +278,15 @@ function renderCatGeometry(
     x: movingCenter.x + (idleCenter.x - movingCenter.x) * idleWeight,
     y: movingCenter.y + (idleCenter.y - movingCenter.y) * idleWeight,
   };
+  const svgGlyphCenter = catPointToSvg(glyphCenter);
   const glyphScale =
     1 - 0.1 * Math.sin(Math.PI * idleWeight);
   const intermediate =
     idleWeight > 1e-9 && idleWeight < 1 - 1e-9;
   const bridgePath = intermediate
     ? roundedRectPath(
-        glyphCenter.x - 5.5,
-        glyphCenter.y - 5,
+        svgGlyphCenter.x - 5.5,
+        svgGlyphCenter.y - 5,
         11,
         10,
         3,
@@ -291,7 +309,7 @@ function renderCatGeometry(
     bridgePath,
     transitionEdgePath: intermediate ? unionPath : "",
     haloPath: unionPath,
-    ...glyphPlacement(glyphCenter, glyphScale),
+    ...glyphPlacement(svgGlyphCenter, glyphScale),
   };
 }
 
@@ -301,7 +319,7 @@ function renderedPath(
   options: CatRenderPointOptions,
 ): string {
   return catRenderedPathData(commands, (point) =>
-    catRenderPoint(point, pose, options),
+    catPointToSvg(catRenderPoint(point, pose, options)),
   );
 }
 
@@ -313,12 +331,14 @@ function renderedTransitionPath(
   idleEndpoint: boolean,
 ): string {
   return catRenderedPathData(commands, (point) =>
-    transitionEndpointPoint(
-      point,
-      pose,
-      options,
-      frame,
-      idleEndpoint,
+    catPointToSvg(
+      transitionEndpointPoint(
+        point,
+        pose,
+        options,
+        frame,
+        idleEndpoint,
+      ),
     ),
   );
 }

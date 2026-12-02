@@ -8,14 +8,14 @@ import {
 describe("settings", () => {
   it("uses platform defaults and automatic language mode", () => {
     expect(defaultSettings("darwin")).toMatchObject({
-      catSizePercent: 75,
+      catSizePercent: 50,
       cursorGapDip: 34,
       opacityPercent: 100,
       showOverFullScreen: true,
     });
     expect(defaultSettings("win32").showOverFullScreen).toBe(false);
     expect(defaultSettings("darwin").languageMode).toBe("automatic");
-    expect(defaultSettings("darwin").catSizePercent).toBe(75);
+    expect(defaultSettings("darwin").catSizePercent).toBe(50);
     expect(defaultSettings("darwin").cursorPlacement).toBe("auto");
   });
 
@@ -92,7 +92,7 @@ describe("settings", () => {
       },
       "darwin",
     );
-    expect(decoded.settings.catSizePercent).toBe(75);
+    expect(decoded.settings.catSizePercent).toBe(50);
     expect(decoded.settings.cursorPlacement).toBe("auto");
     expect(decoded.warnings).toEqual([]);
   });
@@ -122,7 +122,7 @@ describe("settings", () => {
       "darwin",
     );
     expect(invalid.settings).toMatchObject({
-      catSizePercent: 75,
+      catSizePercent: 50,
       opacityPercent: 100,
       cursorGapDip: 34,
     });
@@ -131,6 +131,12 @@ describe("settings", () => {
       "invalid-key:cursorGapDip",
       "invalid-key:opacityPercent",
     ]);
+  });
+
+  it("preserves an explicit valid 75% saved setting", () => {
+    expect(
+      decodeSettings({ catSizePercent: 75 }, "darwin").settings.catSizePercent,
+    ).toBe(75);
   });
 
   it("applies exactly one validated settings patch at a time", () => {

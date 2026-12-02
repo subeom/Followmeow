@@ -56,7 +56,7 @@ export function defaultSettings(platform: PlatformName): AppSettings {
     enabled: true,
     languageMode: "automatic",
     followSpeedPercent: 100,
-    catSizePercent: 75,
+    catSizePercent: 50,
     cursorPlacement: "auto",
     opacityPercent: 100,
     cursorGapDip: 34,
