@@ -27,6 +27,21 @@ const HIDE_REASONS: readonly HideReason[] = [
 const MOTION_STATES: readonly MotionState[] = ["idle", "walk", "run", "turn"];
 const LANGUAGE_GLYPHS: readonly LanguageGlyph[] = ["hidden", "A", "한"];
 const LANGUAGE_MODES: readonly LanguageMode[] = ["automatic", ...LANGUAGE_GLYPHS];
+const CAT_LOOKBACK_PHASES = [
+  "rearHold",
+  "headTiltLeft",
+  "headTiltRight",
+  "turning",
+  "glanceHold",
+  "returning",
+] as const;
+const CAT_TAIL_MOTIONS = [
+  "relaxedSway",
+  "tipFlick",
+  "curlUnfurl",
+  "lazySweep",
+  "questionLift",
+] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -38,6 +53,21 @@ function isFiniteNumber(value: unknown): value is number {
 
 function isNonNegativeInteger(value: unknown): value is number {
   return isFiniteNumber(value) && Number.isInteger(value) && value >= 0;
+}
+
+function hasExactKeys(
+  value: Record<string, unknown>,
+  expected: string,
+): boolean {
+  return Object.keys(value).sort().join(",") === expected;
+}
+
+function isRange(
+  value: unknown,
+  minimum: number,
+  maximum: number,
+): value is number {
+  return isFiniteNumber(value) && value >= minimum && value <= maximum;
 }
 
 export function isPoint(value: unknown): value is Point {
@@ -101,7 +131,7 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
     const expectedSize = overlaySizeForPercent(value.catSizePercent);
     return (
       keys.join(",") ===
-        "bounds,catSizePercent,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence,tiltDegrees" &&
+        "bounds,cat,catSizePercent,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence,tiltDegrees" &&
       isRect(value.bounds) &&
       value.bounds.width === expectedSize.width &&
       value.bounds.height === expectedSize.height &&
@@ -113,7 +143,114 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
       typeof value.facesRight === "boolean" &&
       LANGUAGE_GLYPHS.includes(value.glyph as LanguageGlyph) &&
       isFiniteNumber(value.phaseMs) &&
-      value.phaseMs >= 0
+      value.phaseMs >= 0 &&
+      isCatRenderFrame(value.cat)
+    );
+  }
+
+  function isCatRenderFrame(value: unknown): boolean {
+    if (!isRecord(value)) {
+      return false;
+    }
+    return (
+      hasExactKeys(
+        value,
+        "bodyColor,lookBack,previousGlyph,sourceTransitionProgress,startle,tail,transition",
+      ) &&
+      typeof value.bodyColor === "string" &&
+      /^#[0-9A-F]{6}$/i.test(value.bodyColor) &&
+      LANGUAGE_GLYPHS.includes(value.previousGlyph as LanguageGlyph) &&
+      isRange(value.sourceTransitionProgress, 0, 1) &&
+      isCatLookBackFrame(value.lookBack) &&
+      (value.tail === null || isCatTailFrame(value.tail)) &&
+      isCatTransitionFrame(value.transition) &&
+      isCatStartleFrame(value.startle)
+    );
+  }
+
+  function isCatLookBackFrame(value: unknown): boolean {
+    return (
+      isRecord(value) &&
+      hasExactKeys(
+        value,
+        "active,amount,directionRight,headTilt,phase,progress,tailActive,tailSway",
+      ) &&
+      CAT_LOOKBACK_PHASES.includes(
+        value.phase as (typeof CAT_LOOKBACK_PHASES)[number],
+      ) &&
+      isRange(value.progress, 0, 1) &&
+      isRange(value.amount, 0, 1) &&
+      isRange(value.headTilt, -1, 1) &&
+      isRange(value.tailSway, -1, 1) &&
+      typeof value.directionRight === "boolean" &&
+      typeof value.active === "boolean" &&
+      typeof value.tailActive === "boolean"
+    );
+  }
+
+  function isCatTailFrame(value: unknown): boolean {
+    return (
+      isRecord(value) &&
+      hasExactKeys(value, "active,motion,progress") &&
+      CAT_TAIL_MOTIONS.includes(
+        value.motion as (typeof CAT_TAIL_MOTIONS)[number],
+      ) &&
+      isRange(value.progress, 0, 1) &&
+      typeof value.active === "boolean"
+    );
+  }
+
+  function isCatTransitionFrame(value: unknown): boolean {
+    return (
+      isRecord(value) &&
+      hasExactKeys(
+        value,
+        "active,idleWeight,micro,movingPhase,movingState,progress,targetIdle",
+      ) &&
+      typeof value.active === "boolean" &&
+      isRange(value.progress, 0, 1) &&
+      isRange(value.idleWeight, 0, 1) &&
+      (value.movingState === "walk" || value.movingState === "run") &&
+      isRange(value.movingPhase, 0, 1) &&
+      typeof value.targetIdle === "boolean" &&
+      isCatTransitionMicroFrame(value.micro)
+    );
+  }
+
+  function isCatTransitionMicroFrame(value: unknown): boolean {
+    return (
+      isRecord(value) &&
+      hasExactKeys(
+        value,
+        "active,canonicalProgress,headAlign,localProgress,pawHaunch,quarter,subphase,upperTurn",
+      ) &&
+      isRange(value.canonicalProgress, 0, 1) &&
+      isRange(value.localProgress, 0, 1) &&
+      isRange(value.pawHaunch, -1, 1) &&
+      isRange(value.upperTurn, -1, 1) &&
+      isRange(value.headAlign, -1, 1) &&
+      isNonNegativeInteger(value.quarter) &&
+      value.quarter <= 2 &&
+      isNonNegativeInteger(value.subphase) &&
+      value.subphase <= 3 &&
+      typeof value.active === "boolean"
+    );
+  }
+
+  function isCatStartleFrame(value: unknown): boolean {
+    return (
+      isRecord(value) &&
+      hasExactKeys(
+        value,
+        "active,dorsalLift,haloAlpha,haloScale,horizontalScale,progress,recoilOffsetX",
+      ) &&
+      typeof value.active === "boolean" &&
+      isRange(value.progress, 0, 1) &&
+      isRange(value.recoilOffsetX, -0.45, 0) &&
+      isRange(value.horizontalScale, 0.92, 1) &&
+      isRange(value.dorsalLift, 0, 2.4) &&
+      isRange(value.haloScale, 1, 1.12) &&
+      isRange(value.haloAlpha, 0, 0.16)
     );
   }
 

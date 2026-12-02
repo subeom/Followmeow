@@ -1,6 +1,13 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
+import type {
+  CatIdleLookBackFrame,
+  CatIdleTailFrame,
+} from "./cat-idle";
+import type { CatStartleFrame } from "./cat-startle";
+import type { CatTransitionFrame } from "./cat-transition";
+
 export const OVERLAY_SIZE = Object.freeze({ width: 144, height: 96 });
 export const DISPLAY_MARGIN_DIP = 8;
 export const STALE_CURSOR_MS = 250;
@@ -64,6 +71,16 @@ export type AppSettings = Readonly<{
   motionPolicy: MotionPolicy;
 }>;
 
+export type CatRenderFrame = Readonly<{
+  bodyColor: string;
+  previousGlyph: LanguageGlyph;
+  sourceTransitionProgress: number;
+  lookBack: CatIdleLookBackFrame;
+  tail: CatIdleTailFrame | null;
+  transition: CatTransitionFrame;
+  startle: CatStartleFrame;
+}>;
+
 export type RenderFrame =
   | Readonly<{
       kind: "hide";
@@ -83,4 +100,5 @@ export type RenderFrame =
       facesRight: boolean;
       glyph: LanguageGlyph;
       phaseMs: number;
+      cat: CatRenderFrame;
     }>;

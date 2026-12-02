@@ -13,6 +13,23 @@ import {
   findContainingDisplay,
 } from "../domain/geometry";
 import {
+  advanceCatIdleLookBack,
+  advanceCatIdleTail,
+  initialCatIdleLookBackState,
+  initialCatIdleTailState,
+  type CatIdleTailFrame,
+} from "../domain/cat-idle";
+import { catBodyColor } from "../domain/cat-render";
+import {
+  advanceCatStartle,
+  initialCatStartleState,
+  triggerCatStartle,
+} from "../domain/cat-startle";
+import {
+  advanceCatTransition,
+  initialCatTransitionState,
+} from "../domain/cat-transition";
+import {
   SpringFollower,
   TiltSpring,
   TurnTracker,
@@ -54,6 +71,14 @@ export class FollowController {
   private readonly turns = new TurnTracker();
   private readonly tilt = new TiltSpring();
   private committedTurnThisFrame = false;
+  private catLookBackState = initialCatIdleLookBackState();
+  private catTailState = initialCatIdleTailState(0x6d2b79f5);
+  private catTransitionState = initialCatTransitionState();
+  private catStartleState = initialCatStartleState();
+  private catTailPauseStartedAtMs: number | null = null;
+  private catLastGlyph: LanguageGlyph = "hidden";
+  private catPreviousGlyph: LanguageGlyph = "hidden";
+  private catSourceTransitionStartedAtMs: number | null = null;
 
   constructor(
     private settings: AppSettings,
@@ -227,6 +252,8 @@ export class FollowController {
       this.motion = state;
       this.motionStartedAtMs = nowMs;
     }
+    const phaseMs = Math.max(0, nowMs - this.motionStartedAtMs);
+    const cat = this.advanceCatFrame(state, phaseMs, nowMs);
 
     const frame: RenderFrame = {
       kind: "show",
@@ -242,7 +269,7 @@ export class FollowController {
       motion: state,
       facesRight: this.facesRight,
       glyph: this.resolveGlyph(nowMs),
-      phaseMs: Math.max(0, nowMs - this.motionStartedAtMs),
+      phaseMs,
       tiltDegrees: this.tilt.step(
         this.follower.velocity,
         current.cursor.y -
@@ -250,6 +277,7 @@ export class FollowController {
         current.observedAtMs - previousObservedAtMs,
         this.reducedMotion,
       ),
+      cat,
     };
     this.emitVisual(frame);
   }
@@ -416,6 +444,126 @@ export class FollowController {
     );
   }
 
+  private advanceCatFrame(
+    motion: MotionState,
+    phaseMs: number,
+    nowMs: number,
+  ) {
+    const glyph = this.resolveGlyph(nowMs);
+    if (glyph !== this.catLastGlyph) {
+      this.catStartleState = triggerCatStartle(
+        this.catStartleState,
+        this.catLastGlyph,
+        glyph,
+        nowMs,
+        this.reducedMotion,
+      );
+      this.catPreviousGlyph = this.catLastGlyph;
+      this.catLastGlyph = glyph;
+      this.catSourceTransitionStartedAtMs = nowMs;
+    }
+
+    const transitionTarget =
+      motion === "idle"
+        ? ("idle" as const)
+        : motion === "run"
+          ? ("run" as const)
+          : ("walk" as const);
+    const transitionPhase =
+      transitionTarget === "idle"
+        ? 0
+        : (phaseMs % 750) / 750;
+    const transitionStep = advanceCatTransition(
+      this.catTransitionState,
+      transitionTarget,
+      transitionPhase,
+      nowMs,
+      this.reducedMotion,
+    );
+    this.catTransitionState = transitionStep.state;
+
+    const idleAnimation =
+      motion === "idle" && !transitionStep.frame.active;
+    const animationNow =
+      idleAnimation && !this.reducedMotion
+        ? Math.floor(nowMs / 75) * 75
+        : nowMs;
+    const lookBackStep = advanceCatIdleLookBack(
+      this.catLookBackState,
+      idleAnimation ? "idle" : "walk",
+      animationNow,
+      this.reducedMotion,
+    );
+    this.catLookBackState = lookBackStep.state;
+
+    const startleStep = advanceCatStartle(
+      this.catStartleState,
+      nowMs,
+      this.reducedMotion,
+    );
+    this.catStartleState = startleStep.state;
+
+    let tailFrame: CatIdleTailFrame | null = null;
+    if (startleStep.frame.active && idleAnimation) {
+      if (this.catTailPauseStartedAtMs === null) {
+        this.catTailPauseStartedAtMs = nowMs;
+      }
+    } else {
+      if (
+        this.catTailPauseStartedAtMs !== null &&
+        this.catTailState.running
+      ) {
+        const pausedMs = Math.max(
+          0,
+          nowMs - this.catTailPauseStartedAtMs,
+        );
+        this.catTailState = {
+          ...this.catTailState,
+          startedAtMs: this.catTailState.startedAtMs + pausedMs,
+        };
+      }
+      this.catTailPauseStartedAtMs = null;
+      const tailStep = advanceCatIdleTail(
+        this.catTailState,
+        idleAnimation ? "idle" : "walk",
+        animationNow,
+        this.reducedMotion,
+      );
+      this.catTailState = tailStep.state;
+      tailFrame = tailStep.frame.active ? tailStep.frame : null;
+    }
+
+    const sourceTransitionProgress =
+      this.catSourceTransitionStartedAtMs === null ||
+      this.reducedMotion
+        ? 1
+        : Math.min(
+            1,
+            Math.max(
+              0,
+              (nowMs - this.catSourceTransitionStartedAtMs) / 200,
+            ),
+          );
+    if (sourceTransitionProgress >= 1) {
+      this.catPreviousGlyph = this.catLastGlyph;
+      this.catSourceTransitionStartedAtMs = null;
+    }
+
+    return {
+      bodyColor: catBodyColor(
+        this.catLastGlyph,
+        sourceTransitionProgress,
+        this.catPreviousGlyph,
+      ),
+      previousGlyph: this.catPreviousGlyph,
+      sourceTransitionProgress,
+      lookBack: lookBackStep.frame,
+      tail: tailFrame,
+      transition: transitionStep.frame,
+      startle: startleStep.frame,
+    };
+  }
+
   private emitHide(reason: HideReason, nowMs: number): void {
     this.emitVisual({
       kind: "hide",
@@ -457,6 +605,7 @@ export class FollowController {
       phaseBucket,
       frame.facesRight ? 1 : 0,
       frame.glyph,
+      JSON.stringify(frame.cat),
     ].join(":");
   }
 
@@ -480,5 +629,11 @@ export class FollowController {
     this.normalMotionState = "idle";
     this.motionStartedAtMs = 0;
     this.lastMovementAtMs = 0;
+    this.catLookBackState = initialCatIdleLookBackState();
+    this.catTailState = initialCatIdleTailState(0x6d2b79f5);
+    this.catTransitionState = initialCatTransitionState();
+    this.catStartleState = initialCatStartleState();
+    this.catTailPauseStartedAtMs = null;
+    this.catSourceTransitionStartedAtMs = null;
   }
 }

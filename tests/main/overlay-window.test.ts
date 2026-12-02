@@ -3,6 +3,7 @@ import {
   OVERLAY_BROWSER_WINDOW_OPTIONS,
   OverlayWindow,
 } from "../../src/main/overlay-window";
+import { REST_CAT_FRAME } from "../helpers/cat-frame";
 
 function fakeWindow() {
   return {
@@ -97,6 +98,7 @@ describe("overlay window", () => {
       facesRight: true,
       glyph: "hidden",
       phaseMs: 0,
+      cat: REST_CAT_FRAME,
     });
     overlay.apply({
       kind: "hide",
@@ -136,6 +138,7 @@ describe("overlay window", () => {
       facesRight: true,
       glyph: "hidden" as const,
       phaseMs: 0,
+      cat: REST_CAT_FRAME,
     };
     overlay.apply(base);
     overlay.apply({
@@ -168,6 +171,7 @@ describe("overlay window", () => {
       facesRight: true,
       glyph: "hidden" as const,
       phaseMs: 0,
+      cat: REST_CAT_FRAME,
     };
     overlay.apply(base);
     overlay.apply({
@@ -199,6 +203,7 @@ describe("overlay window", () => {
       facesRight: true,
       glyph: "hidden" as const,
       phaseMs: 0,
+      cat: REST_CAT_FRAME,
     };
     overlay.apply(base);
     overlay.apply({

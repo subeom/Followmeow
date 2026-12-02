@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { REST_CAT_FRAME } from "../helpers/cat-frame";
 
 beforeAll(() => {
   execFileSync(process.execPath, ["scripts/bundle-runtime.mjs"], {
@@ -79,6 +80,7 @@ describe("packaged browser runtime", () => {
       facesRight: true,
       glyph: "A",
       phaseMs: 0,
+      cat: REST_CAT_FRAME,
     };
     onFrame?.(firstFrame);
     expect(
@@ -181,6 +183,7 @@ describe("packaged preload runtime", () => {
         facesRight: true,
         glyph: "hidden",
         phaseMs: 0,
+        cat: REST_CAT_FRAME,
       },
     );
     ipcHandlers.get("followmeow:frame")?.({}, { kind: "show", sequence: -1 });

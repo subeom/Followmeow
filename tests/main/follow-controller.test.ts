@@ -246,7 +246,7 @@ describe("follow controller", () => {
     const frames: RenderFrame[] = [];
     const controller = new FollowController(
       defaultSettings("darwin"),
-      false,
+      true,
       (frame) => frames.push(frame),
     );
     controller.rendererReady();
@@ -275,6 +275,43 @@ describe("follow controller", () => {
       expect((frames.at(-1) as Extract<RenderFrame, { kind: "show" }>).bounds.x)
         .toBeLessThanOrEqual(1_768);
     }
+  });
+
+  it("emits a source startle and body tint crossfade for A to 한", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      { ...defaultSettings("darwin"), languageMode: "A" },
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    controller.setSettings({
+      ...defaultSettings("darwin"),
+      languageMode: "한",
+    });
+    controller.tick(sample(2, 500, 1_016), 1_016);
+
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      glyph: "한",
+      cat: {
+        bodyColor: "#A8BAC7",
+        previousGlyph: "A",
+        sourceTransitionProgress: 0,
+        startle: { active: true, progress: 0 },
+      },
+    });
+
+    controller.tick(sample(3, 500, 1_216), 1_216);
+    expect(frames.at(-1)).toMatchObject({
+      glyph: "한",
+      cat: {
+        bodyColor: "#F2F3F5",
+        previousGlyph: "한",
+        sourceTransitionProgress: 1,
+      },
+    });
   });
 
   it("recovers after repeated invalidations with a monotonic output sequence", () => {
@@ -576,7 +613,7 @@ describe("follow controller", () => {
     const frames: RenderFrame[] = [];
     const controller = new FollowController(
       { ...defaultSettings("darwin"), languageMode: "hidden" },
-      false,
+      true,
       (frame) => frames.push(frame),
     );
     controller.rendererReady();
@@ -596,12 +633,32 @@ describe("follow controller", () => {
     });
   });
 
+  it("limits normal idle Cat animation to one frame per 75 ms bucket", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      { ...defaultSettings("darwin"), languageMode: "hidden" },
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+
+    for (let index = 0; index < 36_000; index += 1) {
+      controller.tick(
+        sample(index + 1, 500, 1_000 + index * 16),
+        1_000 + index * 16,
+      );
+    }
+
+    expect(frames).toHaveLength(7_681);
+    expect(frames.length).toBeLessThan(36_000 / 4);
+  });
+
   it("does not step an already settled follower for unchanged idle ticks", () => {
     const frames: RenderFrame[] = [];
     const step = vi.spyOn(SpringFollower.prototype, "step");
     const controller = new FollowController(
       { ...defaultSettings("darwin"), languageMode: "hidden" },
-      false,
+      true,
       (frame) => frames.push(frame),
     );
     controller.rendererReady();

@@ -36,7 +36,7 @@ describe("idle pipeline performance", () => {
     let emittedFrames = 0;
     const controller = new FollowController(
       { ...defaultSettings("darwin"), languageMode: "hidden" },
-      false,
+      true,
       (frame) => {
         emittedFrames += 1;
         overlay.apply(frame);

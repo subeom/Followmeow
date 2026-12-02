@@ -1,0 +1,45 @@
+import type { CatRenderFrame } from "../../src/domain/types";
+
+export const REST_CAT_FRAME: CatRenderFrame = {
+  bodyColor: "#F2F3F5",
+  previousGlyph: "한",
+  sourceTransitionProgress: 1,
+  lookBack: {
+    phase: "rearHold",
+    progress: 0,
+    amount: 0,
+    headTilt: 0,
+    tailSway: 0,
+    directionRight: true,
+    active: false,
+    tailActive: false,
+  },
+  tail: null,
+  transition: {
+    active: false,
+    progress: 1,
+    idleWeight: 1,
+    movingState: "walk",
+    movingPhase: 0,
+    targetIdle: true,
+    micro: {
+      canonicalProgress: 1,
+      localProgress: 0,
+      pawHaunch: 0,
+      upperTurn: 0,
+      headAlign: 0,
+      quarter: 0,
+      subphase: 0,
+      active: false,
+    },
+  },
+  startle: {
+    active: false,
+    progress: 0,
+    recoilOffsetX: 0,
+    horizontalScale: 1,
+    dorsalLift: 0,
+    haloScale: 1,
+    haloAlpha: 0,
+  },
+};

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { isCursorSample, isRenderFrame } from "../../src/domain/contracts";
-import type { CursorSample, RenderFrame } from "../../src/domain/types";
+import type {
+  CatRenderFrame,
+  CursorSample,
+  RenderFrame,
+} from "../../src/domain/types";
 
 const sample: CursorSample = {
   cursor: { x: -120.5, y: 40 },
@@ -8,6 +12,50 @@ const sample: CursorSample = {
   displayGeneration: 3,
   observedAtMs: 10_000,
   sequence: 5,
+};
+
+const cat: CatRenderFrame = {
+  bodyColor: "#F2F3F5",
+  previousGlyph: "한",
+  sourceTransitionProgress: 1,
+  lookBack: {
+    phase: "rearHold",
+    progress: 0,
+    amount: 0,
+    headTilt: 0,
+    tailSway: 0,
+    directionRight: true,
+    active: false,
+    tailActive: false,
+  },
+  tail: null,
+  transition: {
+    active: false,
+    progress: 1,
+    idleWeight: 1,
+    movingState: "walk",
+    movingPhase: 0,
+    targetIdle: true,
+    micro: {
+      canonicalProgress: 1,
+      localProgress: 0,
+      pawHaunch: 0,
+      upperTurn: 0,
+      headAlign: 0,
+      quarter: 0,
+      subphase: 0,
+      active: false,
+    },
+  },
+  startle: {
+    active: false,
+    progress: 0,
+    recoilOffsetX: 0,
+    horizontalScale: 1,
+    dorsalLift: 0,
+    haloScale: 1,
+    haloAlpha: 0,
+  },
 };
 
 describe("runtime contracts", () => {
@@ -38,6 +86,7 @@ describe("runtime contracts", () => {
       facesRight: true,
       glyph: "한",
       phaseMs: 32,
+      cat,
     };
     const hide: RenderFrame = {
       kind: "hide",
@@ -74,5 +123,60 @@ describe("runtime contracts", () => {
       }),
     ).toBe(true);
     expect(isRenderFrame({ ...show, sequence: -1 })).toBe(false);
+  });
+
+  it("strictly validates Cat animation frames", () => {
+    const show = {
+      kind: "show",
+      sequence: 1,
+      observedAtMs: 0,
+      bounds: { x: 10, y: 20, width: 144, height: 96 },
+      catSizePercent: 100,
+      opacityPercent: 100,
+      tiltDegrees: 0,
+      motion: "idle",
+      facesRight: true,
+      glyph: "한",
+      phaseMs: 0,
+      cat,
+    } as const satisfies RenderFrame;
+
+    expect(isRenderFrame(show)).toBe(true);
+    expect(
+      isRenderFrame({
+        ...show,
+        cat: { ...cat, extra: 1 },
+      }),
+    ).toBe(false);
+    expect(
+      isRenderFrame({
+        ...show,
+        cat: {
+          ...cat,
+          sourceTransitionProgress: Number.NaN,
+        },
+      }),
+    ).toBe(false);
+    expect(
+      isRenderFrame({
+        ...show,
+        cat: {
+          ...cat,
+          transition: {
+            ...cat.transition,
+            micro: { ...cat.transition.micro, quarter: 3 },
+          },
+        },
+      }),
+    ).toBe(false);
+    expect(
+      isRenderFrame({
+        ...show,
+        cat: {
+          ...cat,
+          startle: { ...cat.startle, haloAlpha: 0.17 },
+        },
+      }),
+    ).toBe(false);
   });
 });

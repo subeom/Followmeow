@@ -134,6 +134,7 @@ export class OverlayWindow {
       phaseBucket,
       frame.facesRight ? 1 : 0,
       frame.glyph,
+      JSON.stringify(frame.cat),
     ].join(":");
     if (showKey === this.lastShowKey) {
       return;
