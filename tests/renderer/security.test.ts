@@ -12,10 +12,14 @@ describe("renderer security", () => {
     expect(html).toMatch(/<svg\s+id="followmeow-cat"/);
     expect(html).toContain('id="cat-moving-near"');
     expect(html).toContain('id="cat-idle-near"');
+    expect(html).toContain('id="cat-glyph-body-clip-path"');
+    expect(html).toContain('id="cat-glyph-box-clip-rect"');
+    expect(html).toContain('id="cat-glyph-previous"');
+    expect(html).toContain('id="cat-glyph-current"');
+    expect(html).not.toContain('id="followmeow-glyph"');
     expect(html).not.toMatch(/<img\b/i);
     expect(html).not.toMatch(/assets\/cat-(?:idle|walk|run|turn)/i);
     expect(css).not.toMatch(/#cat-halo\s*\{[^}]*fill:\s*none/);
-    expect(css).toContain("color: #30425a");
-    expect(css).toContain("color: #884e62");
+    expect(css).not.toContain("data-fading");
   });
 });

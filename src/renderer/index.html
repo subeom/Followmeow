@@ -24,6 +24,12 @@
           <filter id="cat-halo-blur" x="-30%" y="-30%" width="160%" height="160%">
             <feGaussianBlur stdDeviation="2.2" />
           </filter>
+          <clipPath id="cat-glyph-body-clip" clipPathUnits="userSpaceOnUse">
+            <path id="cat-glyph-body-clip-path" />
+          </clipPath>
+          <clipPath id="cat-glyph-box-clip" clipPathUnits="userSpaceOnUse">
+            <rect id="cat-glyph-box-clip-rect" />
+          </clipPath>
         </defs>
         <g id="cat-body">
           <path id="cat-halo" filter="url(#cat-halo-blur)" />
@@ -36,8 +42,13 @@
           <path id="cat-idle-near" />
           <path id="cat-bridge" />
         </g>
+        <g id="cat-label" clip-path="url(#cat-glyph-body-clip)">
+          <g clip-path="url(#cat-glyph-box-clip)">
+            <text id="cat-glyph-previous" text-anchor="middle" dominant-baseline="central" />
+            <text id="cat-glyph-current" text-anchor="middle" dominant-baseline="central" />
+          </g>
+        </g>
       </svg>
-      <span id="followmeow-glyph"></span>
     </main>
     <script src="./index.bundle.js"></script>
   </body>

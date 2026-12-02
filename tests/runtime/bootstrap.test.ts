@@ -90,7 +90,19 @@ describe("packaged browser runtime", () => {
     expect(cat?.style.width).toBe("216px");
     expect(cat?.style.height).toBe("144px");
     expect(near?.getAttribute("d")).toMatch(/^M /);
-    expect(document.querySelector("#followmeow-glyph")?.textContent).toBe("A");
+    expect(
+      document.querySelector("#cat-glyph-current")?.textContent,
+    ).toBe("A");
+    expect(
+      document.querySelector<SVGTextElement>("#cat-glyph-current")?.getAttribute(
+        "opacity",
+      ),
+    ).toBe("1");
+    expect(
+      document.querySelector<SVGTextElement>("#cat-glyph-current")?.getAttribute(
+        "fill",
+      ),
+    ).toBe("#30425A");
     onFrame?.({
       ...firstFrame,
       sequence: 2,
@@ -118,6 +130,8 @@ describe("packaged browser runtime", () => {
       glyph: "한",
       cat: {
         ...firstFrame.cat,
+        previousGlyph: "A",
+        sourceTransitionProgress: 0.25,
         haloColor: "#30425A",
         startleGlyph: "A",
         startle: {
@@ -130,7 +144,31 @@ describe("packaged browser runtime", () => {
       },
     });
     await new Promise((resolve) => setTimeout(resolve, 130));
-    expect(document.querySelector("#followmeow-glyph")?.textContent).toBe("한");
+    expect(
+      document.querySelector("#cat-glyph-previous")?.textContent,
+    ).toBe("A");
+    expect(
+      document.querySelector("#cat-glyph-current")?.textContent,
+    ).toBe("한");
+    expect(
+      Number(
+        document.querySelector<SVGTextElement>(
+          "#cat-glyph-previous",
+        )?.getAttribute("opacity"),
+      ),
+    ).toBe(0.75);
+    expect(
+      Number(
+        document.querySelector<SVGTextElement>(
+          "#cat-glyph-current",
+        )?.getAttribute("opacity"),
+      ),
+    ).toBe(0.25);
+    expect(
+      document.querySelector<SVGPathElement>(
+        "#cat-glyph-body-clip-path",
+      )?.getAttribute("d"),
+    ).toMatch(/^M /);
     const halo =
       document.querySelector<SVGPathElement>("#cat-halo");
     expect(halo?.getAttribute("fill")).toBe("#30425A");

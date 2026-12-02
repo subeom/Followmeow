@@ -3,7 +3,6 @@
 
 import type { RenderFrame } from "../domain/types";
 import { toViewModel } from "./view-model";
-import { GlyphTransition } from "./glyph-transition";
 
 declare global {
   interface Window {
@@ -32,7 +31,18 @@ const transitionEdges = [1, 2, 3].map((index) =>
     `#cat-transition-edge-${index}`,
   ),
 );
-const glyph = document.querySelector<HTMLElement>("#followmeow-glyph");
+const glyphBodyClip = document.querySelector<SVGPathElement>(
+  "#cat-glyph-body-clip-path",
+);
+const glyphBoxClip = document.querySelector<SVGRectElement>(
+  "#cat-glyph-box-clip-rect",
+);
+const glyphPrevious = document.querySelector<SVGTextElement>(
+  "#cat-glyph-previous",
+);
+const glyphCurrent = document.querySelector<SVGTextElement>(
+  "#cat-glyph-current",
+);
 
 if (
   canvas === null ||
@@ -45,26 +55,21 @@ if (
   bridge === null ||
   halo === null ||
   transitionEdges.some((edge) => edge === null) ||
-  glyph === null
+  glyphBodyClip === null ||
+  glyphBoxClip === null ||
+  glyphPrevious === null ||
+  glyphCurrent === null
 ) {
   throw new Error("Followmeow renderer DOM is incomplete");
 }
 
 let lastSequence = -1;
 let lastVisualKey: string | null = null;
-const glyphTransition = new GlyphTransition(
-  glyph,
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-);
 window.followmeow.onFrame((frame) => {
   if (frame.sequence <= lastSequence) {
     return;
   }
   lastSequence = frame.sequence;
-
-  if (frame.kind === "show") {
-    glyphTransition.setReducedMotion(frame.cat.reducedMotion);
-  }
   const model = toViewModel(frame);
   const visualKey = [
     model.visible ? 1 : 0,
@@ -83,6 +88,17 @@ window.followmeow.onFrame((frame) => {
     model.haloAlpha,
     model.haloColor,
     frame.kind === "show" ? frame.cat.reducedMotion : false,
+    model.glyphs.previous,
+    model.glyphs.current,
+    model.glyphs.previousOpacity,
+    model.glyphs.currentOpacity,
+    model.glyphs.previousFontSize,
+    model.glyphs.currentFontSize,
+    model.glyphs.centerX,
+    model.glyphs.centerY,
+    model.glyphs.width,
+    model.glyphs.height,
+    model.glyphs.clipPath,
     model.glyph,
     model.glyphLeftPercent,
     model.glyphTopPercent,
@@ -128,16 +144,57 @@ window.followmeow.onFrame((frame) => {
   setAttribute(halo, "fill", model.haloColor);
   setAttribute(halo, "opacity", String(model.haloAlpha));
   setAttribute(halo, "transform", model.haloTransform);
-  const visualScale = model.width / 144;
-  glyph.style.left = `${model.glyphLeftPercent}%`;
-  glyph.style.top = `${model.glyphTopPercent}%`;
-  glyph.style.width = `${28 * visualScale * model.glyphScale}px`;
-  glyph.style.fontSize =
-    `${17 * visualScale * model.glyphScale}px`;
-  glyph.style.lineHeight =
-    `${24 * visualScale * model.glyphScale}px`;
-  glyphTransition.update(model.glyph);
+  setAttribute(glyphBodyClip, "d", model.glyphs.clipPath);
+  setAttribute(
+    glyphBoxClip,
+    "x",
+    String(model.glyphs.centerX - model.glyphs.width / 2),
+  );
+  setAttribute(
+    glyphBoxClip,
+    "y",
+    String(model.glyphs.centerY - model.glyphs.height / 2),
+  );
+  setAttribute(glyphBoxClip, "width", String(model.glyphs.width));
+  setAttribute(glyphBoxClip, "height", String(model.glyphs.height));
+  renderGlyph(
+    glyphPrevious,
+    model.glyphs.previous,
+    model.glyphs.previousOpacity,
+    model.glyphs.previousFontSize,
+    model.glyphs.previousColor,
+    model.glyphs.centerX,
+    model.glyphs.centerY,
+  );
+  renderGlyph(
+    glyphCurrent,
+    model.glyphs.current,
+    model.glyphs.currentOpacity,
+    model.glyphs.currentFontSize,
+    model.glyphs.currentColor,
+    model.glyphs.centerX,
+    model.glyphs.centerY,
+  );
 });
+
+function renderGlyph(
+  element: SVGTextElement,
+  glyph: "" | "A" | "한",
+  opacity: number,
+  fontSize: number,
+  fill: string,
+  x: number,
+  y: number,
+): void {
+  setAttribute(element, "x", String(x));
+  setAttribute(element, "y", String(y));
+  setAttribute(element, "font-size", String(fontSize));
+  setAttribute(element, "fill", fill);
+  setAttribute(element, "opacity", String(opacity));
+  if (element.textContent !== glyph) {
+    element.textContent = glyph;
+  }
+}
 
 function setAttribute(
   element: SVGElement,

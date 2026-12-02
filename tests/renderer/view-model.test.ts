@@ -99,6 +99,8 @@ describe("renderer view model", () => {
         current: "",
         previousOpacity: 0,
         currentOpacity: 0,
+        previousColor: "#30425A",
+        currentColor: "#884E62",
         previousFontSize: 0,
         currentFontSize: 0,
         previousMinimumFontSize: 0,

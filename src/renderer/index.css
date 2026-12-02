@@ -66,43 +66,10 @@ body {
   stroke-linecap: round;
 }
 
-#followmeow-glyph {
-  position: absolute;
-  left: 60%;
-  top: 44%;
-  width: 28px;
-  color: #30425a;
-  font-size: 17px;
+#cat-glyph-previous,
+#cat-glyph-current {
+  font-family:
+    "SF Pro Text", "Segoe UI", sans-serif;
   font-weight: 700;
-  line-height: 24px;
-  text-align: center;
-  transform: translate(-50%, -50%);
-  transition: opacity 120ms ease-out;
   user-select: none;
-}
-
-#followmeow-canvas[data-facing="left"] #followmeow-glyph {
-  left: 40%;
-}
-
-#followmeow-glyph[data-glyph="한"] {
-  color: #884e62;
-}
-
-#followmeow-glyph[data-glyph="hidden"] {
-  opacity: 0;
-}
-
-#followmeow-glyph[data-fading="true"] {
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  #followmeow-glyph {
-    transition: none;
-  }
-}
-
-#followmeow-canvas[data-reduced-motion="true"] #followmeow-glyph {
-  transition: none;
 }

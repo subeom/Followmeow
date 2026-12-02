@@ -11,6 +11,7 @@ import type {
 } from "../domain/cat-idle";
 import {
   catBodyPoint,
+  catGlyphColor,
   catLabelPreference,
   catPose,
   catRenderedPathData,
@@ -57,6 +58,8 @@ export type RenderViewModel = Readonly<{
     current: "" | "A" | "한";
     previousOpacity: number;
     currentOpacity: number;
+    previousColor: string;
+    currentColor: string;
     previousFontSize: number;
     currentFontSize: number;
     previousMinimumFontSize: number;
@@ -101,6 +104,8 @@ const HIDDEN_MODEL: RenderViewModel = {
     current: "",
     previousOpacity: 0,
     currentOpacity: 0,
+    previousColor: "#30425A",
+    currentColor: "#884E62",
     previousFontSize: 0,
     currentFontSize: 0,
     previousMinimumFontSize: 0,
@@ -402,6 +407,10 @@ function renderGlyphModel(
     current,
     previousOpacity: previous === "" ? 0 : 1 - progress,
     currentOpacity: current === "" ? 0 : progress,
+    previousColor:
+      previous === "" ? "#30425A" : catGlyphColor(previous),
+    currentColor:
+      current === "" ? "#884E62" : catGlyphColor(current),
     previousFontSize: previousPreference?.pointSize ?? 0,
     currentFontSize: currentPreference?.pointSize ?? 0,
     previousMinimumFontSize:
