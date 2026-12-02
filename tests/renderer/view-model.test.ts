@@ -13,7 +13,7 @@ describe("renderer view model", () => {
       kind: "show",
       sequence: 1,
       observedAtMs: 1,
-      bounds: { x: 2, y: 3, width: 144, height: 96 },
+      bounds: { x: 2, y: 3, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
       tiltDegrees: 4.5,
@@ -30,8 +30,8 @@ describe("renderer view model", () => {
     expect(model.farBodyColor).toBe("#D3D6DA");
     expect(model.haloColor).toBe("#884E62");
     expect(model.glyph).toBe("A");
-    expect(model.width).toBe(144);
-    expect(model.height).toBe(96);
+    expect(model.width).toBe(66);
+    expect(model.height).toBe(62);
     expect(model.opacity).toBe(1);
     expect(model.tiltDegrees).toBe(4.5);
   });
@@ -41,7 +41,7 @@ describe("renderer view model", () => {
       kind: "show",
       sequence: 2,
       observedAtMs: 2,
-      bounds: { x: 2, y: 3, width: 144, height: 96 },
+      bounds: { x: 2, y: 3, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 75,
       tiltDegrees: 0,
@@ -54,8 +54,8 @@ describe("renderer view model", () => {
     const left = toViewModel(base);
     expect(left).toMatchObject({
       glyph: "",
-      width: 144,
-      height: 96,
+      width: 66,
+      height: 62,
       opacity: 0.75,
       tiltDegrees: 0,
     });
@@ -87,8 +87,8 @@ describe("renderer view model", () => {
       bodyColor: "#F2F3F5",
       farBodyColor: "#D3D6DA",
       haloColor: "#884E62",
-      bodyTransform: "rotate(0 15 10)",
-      haloTransform: "translate(15 10) scale(1) translate(-15 -10)",
+      bodyTransform: "rotate(0 15 14)",
+      haloTransform: "translate(15 14) scale(1) translate(-15 -14)",
       haloAlpha: 0,
       glyph: "",
       glyphLeftPercent: 50,
@@ -111,8 +111,8 @@ describe("renderer view model", () => {
         height: 7,
         clipPath: "",
       },
-      width: 144,
-      height: 96,
+      width: 66,
+      height: 62,
       opacity: 1,
       tiltDegrees: 0,
     });
@@ -129,7 +129,7 @@ describe("renderer view model", () => {
         kind: "show",
         sequence: 1,
         observedAtMs: 100,
-        bounds: { x: 0, y: 0, width: 144, height: 96 },
+        bounds: { x: 0, y: 0, width: 66, height: 62 },
         catSizePercent: 100,
         opacityPercent: 100,
         tiltDegrees: 0,
@@ -169,7 +169,7 @@ describe("renderer view model", () => {
       kind: "show",
       sequence: 1,
       observedAtMs: 0,
-      bounds: { x: 0, y: 0, width: 144, height: 96 },
+      bounds: { x: 0, y: 0, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
       tiltDegrees: 3,
@@ -199,7 +199,7 @@ describe("renderer view model", () => {
       kind: "show",
       sequence: 1,
       observedAtMs: 0,
-      bounds: { x: 0, y: 0, width: 144, height: 96 },
+      bounds: { x: 0, y: 0, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
       tiltDegrees: 0,
@@ -280,7 +280,7 @@ describe("renderer view model", () => {
       kind: "show",
       sequence: 1,
       observedAtMs: 0,
-      bounds: { x: 0, y: 0, width: 144, height: 96 },
+      bounds: { x: 0, y: 0, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
       tiltDegrees: 0,
@@ -358,7 +358,7 @@ describe("renderer view model", () => {
       kind: "show",
       sequence: 1,
       observedAtMs: 0,
-      bounds: { x: 0, y: 0, width: 144, height: 96 },
+      bounds: { x: 0, y: 0, width: 66, height: 62 },
       catSizePercent: 100,
       opacityPercent: 100,
       tiltDegrees: 4,
@@ -369,7 +369,7 @@ describe("renderer view model", () => {
       cat: REST_CAT_FRAME,
     });
 
-    expect(model.bodyTransform).toContain("rotate(4 15 10)");
-    expect(model.haloTransform).toContain("translate(15 10)");
+    expect(model.bodyTransform).toContain("rotate(4 15 14)");
+    expect(model.haloTransform).toContain("translate(15 14)");
   });
 });

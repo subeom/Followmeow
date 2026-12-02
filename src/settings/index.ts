@@ -118,7 +118,7 @@ function controlPatch(input: HTMLInputElement): SettingsPatch | null {
     case "opacityPercent":
       return { opacityPercent: Number(input.value) as 50 | 75 | 90 | 100 };
     case "cursorGapDip":
-      return { cursorGapDip: Number(input.value) as 24 | 34 | 48 };
+      return { cursorGapDip: Number(input.value) as 4 | 7 | 10 };
     case "cursorPlacement":
       return {
         cursorPlacement: input.value as

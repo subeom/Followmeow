@@ -14,7 +14,7 @@ export type TrayAction =
   | { type: "set-speed"; value: 75 | 100 | 125 | 150 }
   | { type: "set-cat-size"; value: 50 | 75 | 100 | 125 | 150 }
   | { type: "set-opacity"; value: 50 | 75 | 90 | 100 }
-  | { type: "set-cursor-gap"; value: 24 | 34 | 48 }
+  | { type: "set-cursor-gap"; value: 4 | 7 | 10 }
   | { type: "set-cursor-placement"; value: CursorPlacement }
   | { type: "set-reduced-motion"; value: boolean }
   | { type: "set-full-screen"; value: boolean }
@@ -94,9 +94,9 @@ export function buildTrayMenuModel(
   }));
   const cursorDistanceItems: readonly TrayMenuEntry[] = (
     [
-      ["Close (24)", 24],
-      ["Normal (34)", 34],
-      ["Far (48)", 48],
+      ["Close (4)", 4],
+      ["Normal (7)", 7],
+      ["Far (10)", 10],
     ] as const
   ).map(([label, value]) => ({
     label,

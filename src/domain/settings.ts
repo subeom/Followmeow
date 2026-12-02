@@ -59,7 +59,7 @@ export function defaultSettings(platform: PlatformName): AppSettings {
     catSizePercent: 50,
     cursorPlacement: "auto",
     opacityPercent: 100,
-    cursorGapDip: 34,
+    cursorGapDip: 7,
     showOverFullScreen: platform === "darwin",
     launchAtLogin: false,
     motionPolicy: "system",
@@ -133,11 +133,21 @@ export function decodeSettings(
   }
 
   let cursorGapDip = defaults.cursorGapDip;
+  const legacyCursorGaps = new Map<number, AppSettings["cursorGapDip"]>([
+    [24, 4],
+    [34, 7],
+    [48, 10],
+  ]);
   if (
     typeof value.cursorGapDip === "number" &&
-    [24, 34, 48].includes(value.cursorGapDip)
+    [4, 7, 10].includes(value.cursorGapDip)
   ) {
     cursorGapDip = value.cursorGapDip as AppSettings["cursorGapDip"];
+  } else if (
+    typeof value.cursorGapDip === "number" &&
+    legacyCursorGaps.has(value.cursorGapDip)
+  ) {
+    cursorGapDip = legacyCursorGaps.get(value.cursorGapDip)!;
   } else if ("cursorGapDip" in value) {
     warnings.push("invalid-key:cursorGapDip");
   }

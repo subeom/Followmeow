@@ -19,8 +19,8 @@ body {
 
 #followmeow-canvas {
   position: relative;
-  width: 144px;
-  height: 96px;
+  width: 66px;
+  height: 62px;
   opacity: 0;
   pointer-events: none;
 }
@@ -31,8 +31,8 @@ body {
 
 #followmeow-cat {
   display: block;
-  width: 144px;
-  height: 96px;
+  width: 66px;
+  height: 62px;
   overflow: visible;
   user-select: none;
 }

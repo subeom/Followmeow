@@ -8,8 +8,8 @@ import type {
 import type { CatStartleFrame } from "./cat-startle";
 import type { CatTransitionFrame } from "./cat-transition";
 
-export const OVERLAY_SIZE = Object.freeze({ width: 144, height: 96 });
-export const DISPLAY_MARGIN_DIP = 8;
+export const OVERLAY_SIZE = Object.freeze({ width: 66, height: 62 });
+export const DISPLAY_MARGIN_DIP = 7;
 export const STALE_CURSOR_MS = 250;
 export const LANGUAGE_OBSERVATION_MAX_AGE_MS = 3_000;
 export const MAX_FRAME_STEPS = 4;
@@ -65,7 +65,7 @@ export type AppSettings = Readonly<{
   catSizePercent: 50 | 75 | 100 | 125 | 150;
   cursorPlacement: CursorPlacement;
   opacityPercent: 50 | 75 | 90 | 100;
-  cursorGapDip: 24 | 34 | 48;
+  cursorGapDip: 4 | 7 | 10;
   showOverFullScreen: boolean;
   launchAtLogin: boolean;
   motionPolicy: MotionPolicy;

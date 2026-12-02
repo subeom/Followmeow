@@ -28,7 +28,7 @@ import {
 } from "../domain/cat-transition";
 import type { Point, RenderFrame } from "../domain/types";
 
-const CAT_SVG_VERTICAL_OFFSET = 24;
+const CAT_SVG_VERTICAL_OFFSET = 28;
 const CAT_PIVOT = Object.freeze({ x: 15, y: 14 });
 const CAT_SVG_PIVOT = catPointToSvg(CAT_PIVOT);
 
@@ -116,8 +116,8 @@ const HIDDEN_MODEL: RenderViewModel = {
     height: 7,
     clipPath: "",
   },
-  width: 144,
-  height: 96,
+  width: 66,
+  height: 62,
   opacity: 1,
   tiltDegrees: 0,
 };
@@ -517,8 +517,8 @@ function glyphPlacement(
   glyphScale: number;
 }> {
   return {
-    glyphLeftPercent: ((center.x + 4) / 38) * 100,
-    glyphTopPercent: ((center.y + 1) / 24) * 100,
+    glyphLeftPercent: (center.x / 30) * 100,
+    glyphTopPercent: (center.y / 28) * 100,
     glyphScale,
   };
 }

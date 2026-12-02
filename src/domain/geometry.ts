@@ -10,7 +10,7 @@ import {
   type CursorPlacement,
 } from "./types";
 
-export const FOLLOWER_GAP_DIP = 34;
+export const FOLLOWER_GAP_DIP = 7;
 
 function isFinitePoint(point: Point): boolean {
   return Number.isFinite(point.x) && Number.isFinite(point.y);

@@ -62,7 +62,11 @@ describe("tray menu model", () => {
       menu
         .find((item) => item.label === "Cursor distance")
         ?.items?.map((item) => item.label),
-    ).toEqual(["Close (24)", "Normal (34)", "Far (48)"]);
+    ).toEqual(["Close (4)", "Normal (7)", "Far (10)"]);
+    const gapItems = menu
+      .find((item) => item.label === "Cursor distance")
+      ?.items;
+    expect(gapItems?.map((item) => item.action?.value)).toEqual([4, 7, 10]);
     expect(
       menu.find((item) => item.label === "Show over full screen"),
     ).toMatchObject({
@@ -125,7 +129,7 @@ describe("tray menu model", () => {
         ...defaultSettings("darwin"),
         catSizePercent: 150,
         opacityPercent: 90,
-        cursorGapDip: 24,
+        cursorGapDip: 4,
       },
       "darwin",
     );
@@ -143,7 +147,7 @@ describe("tray menu model", () => {
     expect(
       menu
         .find((item) => item.label === "Cursor distance")
-        ?.items?.find((item) => item.label === "Close (24)")?.checked,
+        ?.items?.find((item) => item.label === "Close (4)")?.checked,
     ).toBe(true);
   });
 });

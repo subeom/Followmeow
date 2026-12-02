@@ -8,6 +8,7 @@ import {
   selectTurnArcCorridor,
 } from "../../src/domain/geometry";
 import {
+  OVERLAY_SIZE,
   overlaySizeForPercent,
   type DisplaySnapshot,
 } from "../../src/domain/types";
@@ -28,18 +29,19 @@ describe("display geometry", () => {
     expect(findContainingDisplay([primary], { x: 2000, y: 500 })).toBeNull();
   });
 
-  it("places the leading edge 34 DIP behind a right-facing cursor", () => {
+  it("places the leading edge 7 DIP behind a right-facing cursor", () => {
     expect(desiredOverlayOrigin({ x: 1000, y: 500 }, { x: 1, y: 0 })).toEqual({
-      x: 822,
-      y: 452,
+      x: 927,
+      y: 469,
     });
   });
 
   it("derives preset overlay sizes and uses the selected cursor gap", () => {
-    expect(overlaySizeForPercent(50)).toEqual({ width: 72, height: 48 });
-    expect(overlaySizeForPercent(75)).toEqual({ width: 108, height: 72 });
-    expect(overlaySizeForPercent(100)).toEqual({ width: 144, height: 96 });
-    expect(overlaySizeForPercent(150)).toEqual({ width: 216, height: 144 });
+    expect(OVERLAY_SIZE).toEqual({ width: 66, height: 62 });
+    expect(overlaySizeForPercent(50)).toEqual({ width: 33, height: 31 });
+    expect(overlaySizeForPercent(75)).toEqual({ width: 50, height: 47 });
+    expect(overlaySizeForPercent(100)).toEqual({ width: 66, height: 62 });
+    expect(overlaySizeForPercent(150)).toEqual({ width: 99, height: 93 });
     expect(
       desiredOverlayOrigin(
         { x: 1000, y: 500 },
@@ -73,19 +75,19 @@ describe("display geometry", () => {
 
   it("mirrors the follower position for a left-facing cursor", () => {
     expect(desiredOverlayOrigin({ x: 1000, y: 500 }, { x: -1, y: 0 })).toEqual({
-      x: 1034,
-      y: 452,
+      x: 1007,
+      y: 469,
     });
   });
 
-  it("clamps every edge within the display plus 8 DIP", () => {
+  it("clamps every edge within the display plus 7 DIP", () => {
     expect(clampOverlayOrigin({ x: -2000, y: -10 }, left)).toEqual({
-      x: -1912,
-      y: 8,
+      x: -1913,
+      y: 7,
     });
-    expect(clampOverlayOrigin({ x: 1800, y: 1000 }, primary)).toEqual({
-      x: 1768,
-      y: 976,
+    expect(clampOverlayOrigin({ x: 1900, y: 1100 }, primary)).toEqual({
+      x: 1847,
+      y: 1011,
     });
   });
 
@@ -98,8 +100,8 @@ describe("display geometry", () => {
         size,
       );
       expect(clamped).toEqual({
-        x: primary.bounds.width - 8 - size.width,
-        y: primary.bounds.height - 8 - size.height,
+        x: primary.bounds.width - 7 - size.width,
+        y: primary.bounds.height - 7 - size.height,
       });
 
       const clear = clampOverlayOriginClearOfCursor(
@@ -125,7 +127,7 @@ describe("display geometry", () => {
       34,
       "bottomLeft",
     );
-    expect(placed).toEqual({ x: 8, y: 42 });
+    expect(placed).toEqual({ x: 7, y: 42 });
   });
 
   it("rejects a non-finite origin or a display smaller than the overlay", () => {
@@ -136,7 +138,7 @@ describe("display geometry", () => {
     expect(
       clampOverlayOrigin(
         { x: 0, y: 0 },
-        { id: 3, bounds: { x: 0, y: 0, width: 100, height: 100 } },
+        { id: 3, bounds: { x: 0, y: 0, width: 70, height: 70 } },
       ),
     ).toBeNull();
   });
@@ -148,7 +150,7 @@ describe("display geometry", () => {
         { x: 20, y: 400 },
         primary,
       ),
-    ).toEqual({ x: 54, y: 352 });
+    ).toEqual({ x: 27, y: 352 });
   });
 
   it("keeps a requested vertical turn corridor when 2D clearance is allowed", () => {
@@ -190,7 +192,7 @@ describe("display geometry", () => {
         { x: 80, y: 48 },
         {
           id: 4,
-          bounds: { x: 0, y: 0, width: 160, height: 112 },
+          bounds: { x: 0, y: 0, width: 90, height: 70 },
         },
       ),
     ).toBeNull();

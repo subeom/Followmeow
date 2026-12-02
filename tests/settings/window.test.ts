@@ -13,8 +13,9 @@ describe("settings window", () => {
         <input name="catSizePercent" type="radio" value="100">
         <input name="opacityPercent" type="radio" value="50">
         <input name="opacityPercent" type="radio" value="100" checked>
-        <input name="cursorGapDip" type="radio" value="24">
-        <input name="cursorGapDip" type="radio" value="34" checked>
+        <input name="cursorGapDip" type="radio" value="4">
+        <input name="cursorGapDip" type="radio" value="7" checked>
+        <input name="cursorGapDip" type="radio" value="10">
         <input name="cursorPlacement" type="radio" value="auto" checked>
         <input name="cursorPlacement" type="radio" value="topRight">
         <input name="reducedMotion" type="checkbox">

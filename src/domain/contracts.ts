@@ -286,7 +286,7 @@ export function isAppSettings(value: unknown): value is AppSettings {
     isFiniteNumber(value.opacityPercent) &&
     [50, 75, 90, 100].includes(value.opacityPercent) &&
     isFiniteNumber(value.cursorGapDip) &&
-    [24, 34, 48].includes(value.cursorGapDip) &&
+    [4, 7, 10].includes(value.cursorGapDip) &&
     typeof value.showOverFullScreen === "boolean" &&
     typeof value.launchAtLogin === "boolean" &&
     (value.motionPolicy === "system" || value.motionPolicy === "reduced")

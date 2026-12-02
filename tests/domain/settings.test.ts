@@ -9,7 +9,7 @@ describe("settings", () => {
   it("uses platform defaults and automatic language mode", () => {
     expect(defaultSettings("darwin")).toMatchObject({
       catSizePercent: 50,
-      cursorGapDip: 34,
+      cursorGapDip: 7,
       opacityPercent: 100,
       showOverFullScreen: true,
     });
@@ -30,7 +30,7 @@ describe("settings", () => {
         motionPolicy: "fancy",
         catSizePercent: 125,
         opacityPercent: 75,
-        cursorGapDip: 48,
+        cursorGapDip: 10,
         unexpected: 1,
       },
       "darwin",
@@ -43,7 +43,7 @@ describe("settings", () => {
       followSpeedPercent: 126,
       catSizePercent: 125,
       opacityPercent: 75,
-      cursorGapDip: 48,
+      cursorGapDip: 10,
       launchAtLogin: true,
     });
     expect(result.warnings).toEqual([
@@ -85,7 +85,7 @@ describe("settings", () => {
         languageMode: "automatic",
         followSpeedPercent: 100,
         opacityPercent: 75,
-        cursorGapDip: 24,
+        cursorGapDip: 4,
         showOverFullScreen: true,
         launchAtLogin: false,
         motionPolicy: "system",
@@ -110,7 +110,7 @@ describe("settings", () => {
     ).toMatchObject({
       catSizePercent: 125,
       opacityPercent: 90,
-      cursorGapDip: 24,
+      cursorGapDip: 4,
     });
 
     const invalid = decodeSettings(
@@ -124,7 +124,7 @@ describe("settings", () => {
     expect(invalid.settings).toMatchObject({
       catSizePercent: 50,
       opacityPercent: 100,
-      cursorGapDip: 34,
+      cursorGapDip: 7,
     });
     expect(invalid.warnings).toEqual([
       "invalid-key:catSizePercent",
@@ -137,6 +137,21 @@ describe("settings", () => {
     expect(
       decodeSettings({ catSizePercent: 75 }, "darwin").settings.catSizePercent,
     ).toBe(75);
+  });
+
+  it("migrates legacy Deskflow cursor gaps to 4/7/10", () => {
+    for (const [legacy, canonical] of [
+      [24, 4],
+      [34, 7],
+      [48, 10],
+    ] as const) {
+      const decoded = decodeSettings(
+        { cursorGapDip: legacy },
+        "darwin",
+      );
+      expect(decoded.settings.cursorGapDip).toBe(canonical);
+      expect(decoded.warnings).toEqual([]);
+    }
   });
 
   it("applies exactly one validated settings patch at a time", () => {

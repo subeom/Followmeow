@@ -66,7 +66,7 @@ describe("packaged browser runtime", () => {
       kind: "show",
       sequence: 1,
       observedAtMs: 1,
-      bounds: { x: 10, y: 20, width: 216, height: 144 },
+      bounds: { x: 10, y: 20, width: 99, height: 93 },
       catSizePercent: 150,
       opacityPercent: 75,
       tiltDegrees: 4.5,
@@ -83,12 +83,12 @@ describe("packaged browser runtime", () => {
     ).toBe("true");
     const canvas =
       document.querySelector<HTMLElement>("#followmeow-canvas");
-    expect(canvas?.style.width).toBe("216px");
-    expect(canvas?.style.height).toBe("144px");
+    expect(canvas?.style.width).toBe("99px");
+    expect(canvas?.style.height).toBe("93px");
     expect(canvas?.style.getPropertyValue("--followmeow-opacity")).toBe("0.75");
-    expect(body?.getAttribute("transform")).toBe("rotate(4.5 15 10)");
-    expect(cat?.style.width).toBe("216px");
-    expect(cat?.style.height).toBe("144px");
+    expect(body?.getAttribute("transform")).toBe("rotate(4.5 15 14)");
+    expect(cat?.style.width).toBe("99px");
+    expect(cat?.style.height).toBe("93px");
     expect(near?.getAttribute("d")).toMatch(/^M /);
     expect(
       document.querySelector("#cat-glyph-current")?.textContent,
@@ -244,7 +244,7 @@ describe("packaged preload runtime", () => {
         kind: "show",
         sequence: 1,
         observedAtMs: 1,
-        bounds: { x: 0, y: 0, width: 144, height: 96 },
+        bounds: { x: 0, y: 0, width: 66, height: 62 },
         catSizePercent: 100,
         opacityPercent: 100,
         tiltDegrees: 0,
