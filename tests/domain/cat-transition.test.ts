@@ -137,6 +137,61 @@ describe("Cat pose transition", () => {
     });
   });
 
+  it("preserves the outgoing moving gait pose through a reversal", () => {
+    const moving = advanceCatTransition(
+      initialCatTransitionState(),
+      "walk",
+      0.7467,
+      0,
+      false,
+    ).state;
+    const towardIdle = advanceCatTransition(
+      moving,
+      "idle",
+      0.8,
+      0,
+      false,
+    );
+    const reverse = advanceCatTransition(
+      towardIdle.state,
+      "run",
+      0.2,
+      160,
+      false,
+    );
+
+    expect(reverse.frame).toMatchObject({
+      movingState: "walk",
+      movingPhase: 0.7467,
+      active: true,
+      targetIdle: false,
+    });
+    const settled = advanceCatTransition(
+      reverse.state,
+      "run",
+      0.2,
+      480,
+      false,
+    );
+    expect(settled.frame).toMatchObject({
+      movingState: "walk",
+      movingPhase: 0.7467,
+      active: false,
+    });
+    const nextStable = advanceCatTransition(
+      settled.state,
+      "run",
+      0.2,
+      496,
+      false,
+    );
+    expect(nextStable.frame).toMatchObject({
+      movingState: "run",
+      movingPhase: 0.2,
+      active: false,
+    });
+  });
+
   it("forces exact endpoints and zero micro motion in reduced motion", () => {
     const reducedIdle = advanceCatTransition(
       initialCatTransitionState(),
@@ -211,6 +266,17 @@ describe("Cat pose transition", () => {
       movingPhase: 0,
       targetIdle: true,
       micro: emptyMicro,
+      idleLookBack: {
+        phase: "rearHold" as const,
+        progress: 0,
+        amount: 0,
+        headTilt: 0,
+        tailSway: 0,
+        directionRight: true,
+        active: false,
+        tailActive: false,
+      },
+      idleTail: null,
     };
     expect(applyCatTransitionPoint(point, endpoint, false)).toEqual(point);
     expect(applyCatTransitionPoint(point, endpoint, true)).toEqual(point);

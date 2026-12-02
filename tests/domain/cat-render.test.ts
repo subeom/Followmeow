@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   catBodyColor,
+  catBodyColorBlend,
   catFarBodyColor,
   catGlyphColor,
   catGlyphLayout,
@@ -12,6 +13,7 @@ import { initialCatIdleLookBackState } from "../../src/domain/cat-idle";
 import { advanceCatIdleLookBack } from "../../src/domain/cat-idle";
 import { initialCatStartleState } from "../../src/domain/cat-startle";
 import { advanceCatStartle, triggerCatStartle } from "../../src/domain/cat-startle";
+import type { CatIdleTailFrame } from "../../src/domain/cat-idle";
 
 describe("Cat source render geometry", () => {
   it("uses exact Deskflow source body colors and finite 200 ms blending", () => {
@@ -23,6 +25,9 @@ describe("Cat source render geometry", () => {
     expect(catGlyphColor("A")).toBe("#30425A");
     expect(catGlyphColor("한")).toBe("#884E62");
     expect(catFarBodyColor("#A8BAC7")).toBe("#96A7B4");
+    expect(catBodyColorBlend("#A8BAC7", "#F2F3F5", 0.5)).toBe(
+      "#CDD7DE",
+    );
   });
 
   it("keeps the language target within every pose for all sizes", () => {
@@ -95,5 +100,52 @@ describe("Cat source render geometry", () => {
       expect(Number.isFinite(point.x)).toBe(true);
       expect(Number.isFinite(point.y)).toBe(true);
     }
+  });
+
+  it("composes scheduled tail motion with the rear lookback tail sway", () => {
+    const pose = catPose("idle", 0, false);
+    const lookBack = {
+      phase: "rearHold" as const,
+      progress: 0,
+      amount: 0,
+      headTilt: 0,
+      tailSway: 0,
+      directionRight: true,
+      active: false,
+      tailActive: true,
+    };
+    const tail: CatIdleTailFrame = {
+      motion: "questionLift",
+      progress: 0.5,
+      active: true,
+    };
+    const options = {
+      part: "near" as const,
+      facingRight: true,
+      facingScaleX: 1,
+      headingRadians: 0,
+      lookBack,
+      startle: {
+        active: false,
+        progress: 0,
+        recoilOffsetX: 0,
+        horizontalScale: 1,
+        dorsalLift: 0,
+        haloScale: 1,
+        haloAlpha: 0,
+      },
+    };
+    const withoutScheduledTail = catRenderPoint(
+      { x: 5, y: 6 },
+      pose,
+      { ...options, tail: null },
+    );
+    const withScheduledTail = catRenderPoint(
+      { x: 5, y: 6 },
+      pose,
+      { ...options, tail },
+    );
+
+    expect(withScheduledTail).not.toEqual(withoutScheduledTail);
   });
 });

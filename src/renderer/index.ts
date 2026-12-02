@@ -62,6 +62,9 @@ window.followmeow.onFrame((frame) => {
   }
   lastSequence = frame.sequence;
 
+  if (frame.kind === "show") {
+    glyphTransition.setReducedMotion(frame.cat.reducedMotion);
+  }
   const model = toViewModel(frame);
   const visualKey = [
     model.visible ? 1 : 0,
@@ -93,6 +96,8 @@ window.followmeow.onFrame((frame) => {
   }
   lastVisualKey = visualKey;
   canvas.dataset.visible = String(model.visible);
+  canvas.dataset.reducedMotion =
+    frame.kind === "show" ? String(frame.cat.reducedMotion) : "false";
   canvas.dataset.facing =
     frame.kind === "show" && !frame.facesRight ? "left" : "right";
   canvas.style.width = `${model.width}px`;

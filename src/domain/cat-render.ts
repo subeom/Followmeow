@@ -134,6 +134,14 @@ export function catBodyColor(
 ): string {
   const from = bodyColor(previousGlyph);
   const to = bodyColor(glyph === "hidden" ? previousGlyph : glyph);
+  return catBodyColorBlend(from, to, progress);
+}
+
+export function catBodyColorBlend(
+  from: string,
+  to: string,
+  progress: number,
+): string {
   const amount = clampFinite(progress, 0, 1);
   const fromRgb = parseHex(from);
   const toRgb = parseHex(to);
@@ -183,12 +191,12 @@ export function catRenderPoint(
     : next;
   if (options.part === "near") {
     next = applyCatTorsoPoint(next, pose);
-    next =
-      isIdle && options.lookBack.tailActive
-        ? applyCatIdleRearTailPoint(next, options.lookBack)
-        : options.tail === null
-          ? next
-          : applyCatIdleTailPoint(next, options.tail);
+    if (options.tail !== null) {
+      next = applyCatIdleTailPoint(next, options.tail);
+    }
+    if (isIdle && options.lookBack.tailActive) {
+      next = applyCatIdleRearTailPoint(next, options.lookBack);
+    }
   } else if (isIdle) {
     next = applyCatIdleRearTailPoint(next, options.lookBack);
   }

@@ -30,6 +30,12 @@ GPL-2.0-only compatible and includes its full repository license. The exact
 revision/path provenance is also recorded under
 `artwork/source/deskflow-v2.0.32/`.
 
+Upstream SPDX attribution:
+
+`SPDX-FileCopyrightText: (C) 2026 Deskflow Developers`
+
+`SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception`
+
 ## Original Followmeow artwork
 
 The preserved historical Cat source and visual specification are credited in

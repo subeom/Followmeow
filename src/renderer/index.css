@@ -102,3 +102,7 @@ body {
     transition: none;
   }
 }
+
+#followmeow-canvas[data-reduced-motion="true"] #followmeow-glyph {
+  transition: none;
+}

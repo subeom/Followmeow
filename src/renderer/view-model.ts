@@ -206,8 +206,8 @@ function renderCatGeometry(
   };
   const idleOptions = {
     ...baseOptions,
-    lookBack: REST_LOOK_BACK,
-    tail: null,
+    lookBack: frame.cat.transition.idleLookBack,
+    tail: frame.cat.transition.idleTail,
     startle: transitionStartle,
   };
   const movingFar = renderedTransitionPath(

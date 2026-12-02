@@ -174,4 +174,61 @@ describe("renderer view model", () => {
     expect(turn.movingNearPath).not.toBe(idle.idleNearPath);
     expect(turn.movingNearPath).not.toBe(noHeading.movingNearPath);
   });
+
+  it("preserves the exact outgoing idle lookback and tail at transition start", () => {
+    const lookBack = {
+      phase: "glanceHold" as const,
+      progress: 0.4,
+      amount: 1,
+      headTilt: 0,
+      tailSway: 0.7,
+      directionRight: true,
+      active: true,
+      tailActive: true,
+    };
+    const tail = {
+      motion: "questionLift" as const,
+      progress: 0.5,
+      active: true,
+    };
+    const base: RenderFrame = {
+      kind: "show",
+      sequence: 1,
+      observedAtMs: 0,
+      bounds: { x: 0, y: 0, width: 144, height: 96 },
+      catSizePercent: 100,
+      opacityPercent: 100,
+      tiltDegrees: 0,
+      motion: "idle",
+      facesRight: true,
+      glyph: "A",
+      phaseMs: 0,
+      cat: {
+        ...REST_CAT_FRAME,
+        lookBack,
+        tail,
+      },
+    };
+    const settled = toViewModel(base);
+    const transition = toViewModel({
+      ...base,
+      motion: "walk",
+      cat: {
+        ...base.cat,
+        transition: {
+          ...base.cat.transition,
+          active: true,
+          progress: 0,
+          idleWeight: 1,
+          targetIdle: false,
+          idleLookBack: lookBack,
+          idleTail: tail,
+        },
+      },
+    });
+
+    expect(transition.idleNearPath).toBe(settled.idleNearPath);
+    expect(transition.idleFarPath).toBe(settled.idleFarPath);
+    expect(transition.idleOpacity).toBe(1);
+  });
 });

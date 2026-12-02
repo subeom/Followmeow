@@ -45,6 +45,7 @@ jobs:
       - run: npm run package:${{ matrix.platform }}:${{ matrix.arch }}
       - run: npm run verify:${{ matrix.platform }}:${{ matrix.arch }}
       - run: npm run verify:icons:${{ matrix.platform }}
+      - run: node scripts/verify-deskflow-provenance.mjs ${{ matrix.platform }} ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.platform }}-${{ matrix.arch }}

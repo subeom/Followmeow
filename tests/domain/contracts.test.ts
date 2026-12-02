@@ -22,6 +22,7 @@ const cat: CatRenderFrame = {
   startleGlyph: "hidden",
   sourceTransitionProgress: 1,
   bodyHeadingRadians: 0,
+  reducedMotion: false,
   lookBack: {
     phase: "rearHold",
     progress: 0,
@@ -50,6 +51,17 @@ const cat: CatRenderFrame = {
       subphase: 0,
       active: false,
     },
+    idleLookBack: {
+      phase: "rearHold",
+      progress: 0,
+      amount: 0,
+      headTilt: 0,
+      tailSway: 0,
+      directionRight: true,
+      active: false,
+      tailActive: false,
+    },
+    idleTail: null,
   },
   startle: {
     active: false,

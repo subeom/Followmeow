@@ -45,4 +45,18 @@ describe("glyph transition", () => {
     vi.advanceTimersByTime(24);
     expect(element.textContent).toBe("한");
   });
+
+  it("cancels a live transition when application reduced motion is enabled", () => {
+    const element = document.createElement("span");
+    const transition = new GlyphTransition(element, false);
+    transition.update("A");
+    transition.update("한");
+    vi.advanceTimersByTime(50);
+
+    transition.setReducedMotion(true);
+    expect(element.textContent).toBe("한");
+    expect(element.dataset.fading).toBeUndefined();
+    vi.advanceTimersByTime(240);
+    expect(element.textContent).toBe("한");
+  });
 });

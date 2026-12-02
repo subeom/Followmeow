@@ -97,6 +97,9 @@ describe("packaging", () => {
       expect(workflow).toContain(
         "npm run verify:icons:${{ matrix.platform }}",
       );
+      expect(workflow).toContain(
+        "node scripts/verify-deskflow-provenance.mjs",
+      );
     }
     expect(manifest.scripts["test:runtime"]).toBe(
       "vitest run --run tests/runtime/bootstrap.test.ts",
@@ -113,6 +116,20 @@ describe("packaging", () => {
     const releaseWorkflow = readFileSync(".github/workflows/release.yml", "utf8");
     expect(releaseWorkflow).toContain("body_path: docs/RELEASE_NOTES.md");
     expect(existsSync("docs/RELEASE_NOTES.md")).toBe(true);
+  });
+
+  it("packages exact Deskflow source provenance and verifies the ASAR", () => {
+    expect(manifest.build.files).toContain(
+      "artwork/source/deskflow-v2.0.32/**/*",
+    );
+    const notice = readFileSync("THIRD_PARTY_NOTICES.md", "utf8");
+    expect(notice).toContain("(C) 2026 Deskflow Developers");
+    expect(notice).toContain(
+      "GPL-2.0-only WITH LicenseRef-OpenSSL-Exception",
+    );
+    expect(
+      existsSync("scripts/verify-deskflow-provenance.mjs"),
+    ).toBe(true);
   });
 });
 

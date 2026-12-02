@@ -17,10 +17,12 @@ import {
   advanceCatIdleTail,
   initialCatIdleLookBackState,
   initialCatIdleTailState,
+  type CatIdleLookBackFrame,
   type CatIdleTailFrame,
 } from "../domain/cat-idle";
 import {
   catBodyColor,
+  catBodyColorBlend,
   catFarBodyColor,
   catGlyphColor,
 } from "../domain/cat-render";
@@ -79,10 +81,18 @@ export class FollowController {
   private catTailState = initialCatIdleTailState(0x6d2b79f5);
   private catTransitionState = initialCatTransitionState();
   private catStartleState = initialCatStartleState();
-  private catTailPauseStartedAtMs: number | null = null;
+  private catTailPauseAnchorAtMs: number | null = null;
+  private catTailLastAnimationAtMs: number | null = null;
+  private catLastLookBackFrame: CatIdleLookBackFrame =
+    restCatLookBackFrame();
+  private catLastTailFrame: CatIdleTailFrame | null = null;
   private catLastGlyph: LanguageGlyph = "hidden";
   private catPreviousGlyph: LanguageGlyph = "hidden";
   private catSourceTransitionStartedAtMs: number | null = null;
+  private catSourceInitialized = false;
+  private catSourceFromColor = "#F2F3F5";
+  private catSourceToColor = "#F2F3F5";
+  private catRenderedBodyColor = "#F2F3F5";
 
   constructor(
     private settings: AppSettings,
@@ -464,7 +474,23 @@ export class FollowController {
       );
       this.catPreviousGlyph = this.catLastGlyph;
       this.catLastGlyph = glyph;
-      this.catSourceTransitionStartedAtMs = nowMs;
+      if (!this.catSourceInitialized && glyph !== "hidden") {
+        const endpoint = catBodyColor(glyph, 1, glyph);
+        this.catSourceFromColor = endpoint;
+        this.catSourceToColor = endpoint;
+        this.catRenderedBodyColor = endpoint;
+        this.catSourceInitialized = true;
+        this.catSourceTransitionStartedAtMs = null;
+      } else if (glyph === "hidden") {
+        this.catSourceFromColor = this.catRenderedBodyColor;
+        this.catSourceToColor = this.catRenderedBodyColor;
+        this.catSourceTransitionStartedAtMs = null;
+      } else {
+        this.catSourceInitialized = true;
+        this.catSourceFromColor = this.catRenderedBodyColor;
+        this.catSourceToColor = catBodyColor(glyph, 1, glyph);
+        this.catSourceTransitionStartedAtMs = nowMs;
+      }
     }
 
     const transitionTarget =
@@ -483,6 +509,8 @@ export class FollowController {
       transitionPhase,
       nowMs,
       this.reducedMotion,
+      this.catLastLookBackFrame,
+      this.catLastTailFrame,
     );
     this.catTransitionState = transitionStep.state;
 
@@ -499,6 +527,7 @@ export class FollowController {
       this.reducedMotion,
     );
     this.catLookBackState = lookBackStep.state;
+    this.catLastLookBackFrame = lookBackStep.frame;
 
     const startleStep = advanceCatStartle(
       this.catStartleState,
@@ -509,24 +538,27 @@ export class FollowController {
 
     let tailFrame: CatIdleTailFrame | null = null;
     if (startleStep.frame.active && idleAnimation) {
-      if (this.catTailPauseStartedAtMs === null) {
-        this.catTailPauseStartedAtMs = nowMs;
+      if (
+        this.catTailPauseAnchorAtMs === null &&
+        this.catTailLastAnimationAtMs !== null
+      ) {
+        this.catTailPauseAnchorAtMs = this.catTailLastAnimationAtMs;
       }
     } else {
       if (
-        this.catTailPauseStartedAtMs !== null &&
+        this.catTailPauseAnchorAtMs !== null &&
         this.catTailState.running
       ) {
         const pausedMs = Math.max(
           0,
-          nowMs - this.catTailPauseStartedAtMs,
+          animationNow - this.catTailPauseAnchorAtMs,
         );
         this.catTailState = {
           ...this.catTailState,
           startedAtMs: this.catTailState.startedAtMs + pausedMs,
         };
       }
-      this.catTailPauseStartedAtMs = null;
+      this.catTailPauseAnchorAtMs = null;
       const tailStep = advanceCatIdleTail(
         this.catTailState,
         idleAnimation ? "idle" : "walk",
@@ -535,7 +567,10 @@ export class FollowController {
       );
       this.catTailState = tailStep.state;
       tailFrame = tailStep.frame.active ? tailStep.frame : null;
+      this.catTailLastAnimationAtMs =
+        tailFrame === null ? null : animationNow;
     }
+    this.catLastTailFrame = tailFrame;
 
     const sourceTransitionProgress =
       this.catSourceTransitionStartedAtMs === null ||
@@ -553,23 +588,32 @@ export class FollowController {
       this.catSourceTransitionStartedAtMs = null;
     }
 
-    const bodyColor = catBodyColor(
-      this.catLastGlyph,
-      sourceTransitionProgress,
-      this.catPreviousGlyph,
-    );
+    const bodyColor =
+      this.catSourceTransitionStartedAtMs === null
+        ? this.catRenderedBodyColor
+        : catBodyColorBlend(
+            this.catSourceFromColor,
+            this.catSourceToColor,
+            sourceTransitionProgress,
+          );
+    this.catRenderedBodyColor = bodyColor;
+    if (sourceTransitionProgress >= 1) {
+      this.catRenderedBodyColor = this.catSourceToColor;
+    }
+    const renderedBodyColor = this.catRenderedBodyColor;
     const startleGlyph =
       this.catStartleState.latestGlyph === "hidden"
         ? this.catLastGlyph
         : this.catStartleState.latestGlyph;
     return {
-      bodyColor,
-      farBodyColor: catFarBodyColor(bodyColor),
+      bodyColor: renderedBodyColor,
+      farBodyColor: catFarBodyColor(renderedBodyColor),
       haloColor: catGlyphColor(startleGlyph),
       previousGlyph: this.catPreviousGlyph,
       startleGlyph,
       sourceTransitionProgress,
       bodyHeadingRadians: Math.atan2(this.heading.y, this.heading.x),
+      reducedMotion: this.reducedMotion,
       lookBack: lookBackStep.frame,
       tail: tailFrame,
       transition: transitionStep.frame,
@@ -646,7 +690,27 @@ export class FollowController {
     this.catTailState = initialCatIdleTailState(0x6d2b79f5);
     this.catTransitionState = initialCatTransitionState();
     this.catStartleState = initialCatStartleState();
-    this.catTailPauseStartedAtMs = null;
+    this.catTailPauseAnchorAtMs = null;
+    this.catTailLastAnimationAtMs = null;
+    this.catLastLookBackFrame = restCatLookBackFrame();
+    this.catLastTailFrame = null;
+    if (this.catSourceTransitionStartedAtMs !== null) {
+      this.catRenderedBodyColor = this.catSourceToColor;
+      this.catSourceFromColor = this.catSourceToColor;
+    }
     this.catSourceTransitionStartedAtMs = null;
   }
+}
+
+function restCatLookBackFrame(): CatIdleLookBackFrame {
+  return {
+    phase: "rearHold",
+    progress: 0,
+    amount: 0,
+    headTilt: 0,
+    tailSway: 0,
+    directionRight: true,
+    active: false,
+    tailActive: false,
+  };
 }

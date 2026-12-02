@@ -79,6 +79,7 @@ export type CatRenderFrame = Readonly<{
   startleGlyph: LanguageGlyph;
   sourceTransitionProgress: number;
   bodyHeadingRadians: number;
+  reducedMotion: boolean;
   lookBack: CatIdleLookBackFrame;
   tail: CatIdleTailFrame | null;
   transition: CatTransitionFrame;

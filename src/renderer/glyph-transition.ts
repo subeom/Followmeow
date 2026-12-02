@@ -10,7 +10,7 @@ export class GlyphTransition {
 
   constructor(
     private readonly element: HTMLElement,
-    private readonly reducedMotion: boolean,
+    private reducedMotion: boolean,
     private readonly schedule: typeof window.setTimeout = window.setTimeout.bind(
       window,
     ),
@@ -43,6 +43,18 @@ export class GlyphTransition {
         delete this.element.dataset.fading;
       }, 240),
     );
+  }
+
+  setReducedMotion(reducedMotion: boolean): void {
+    if (this.reducedMotion === reducedMotion) {
+      return;
+    }
+    this.reducedMotion = reducedMotion;
+    if (reducedMotion) {
+      this.clear();
+      delete this.element.dataset.fading;
+      this.present(this.target);
+    }
   }
 
   dispose(): void {

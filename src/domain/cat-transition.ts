@@ -6,6 +6,10 @@
 // artwork/source/deskflow-v2.0.32/NOTICE.md.
 
 import type { CatRect } from "./cat-artwork";
+import type {
+  CatIdleLookBackFrame,
+  CatIdleTailFrame,
+} from "./cat-idle";
 import type { Point } from "./types";
 
 export const CAT_TRANSITION_DURATION_MS = 320;
@@ -55,6 +59,8 @@ export type CatTransitionState = Readonly<{
   movingState: CatMovingState;
   movingPhase: number;
   startedMicro: CatTransitionMicroFrame;
+  idleLookBack: CatIdleLookBackFrame;
+  idleTail: CatIdleTailFrame | null;
 }>;
 
 export type CatTransitionFrame = Readonly<{
@@ -65,6 +71,8 @@ export type CatTransitionFrame = Readonly<{
   movingPhase: number;
   targetIdle: boolean;
   micro: CatTransitionMicroFrame;
+  idleLookBack: CatIdleLookBackFrame;
+  idleTail: CatIdleTailFrame | null;
 }>;
 
 export type CatTransitionStep = Readonly<{
@@ -91,6 +99,17 @@ const EMPTY_MICRO: CatTransitionMicroFrame = Object.freeze({
   active: false,
 });
 
+const REST_LOOK_BACK: CatIdleLookBackFrame = Object.freeze({
+  phase: "rearHold",
+  progress: 0,
+  amount: 0,
+  headTilt: 0,
+  tailSway: 0,
+  directionRight: true,
+  active: false,
+  tailActive: false,
+});
+
 export function initialCatTransitionState(): CatTransitionState {
   return {
     initialized: false,
@@ -102,6 +121,8 @@ export function initialCatTransitionState(): CatTransitionState {
     movingState: "walk",
     movingPhase: 0,
     startedMicro: EMPTY_MICRO,
+    idleLookBack: REST_LOOK_BACK,
+    idleTail: null,
   };
 }
 
@@ -111,6 +132,8 @@ export function advanceCatTransition(
   targetMotionPhase: number,
   nowMilliseconds: number,
   reducedMotion: boolean,
+  outgoingIdleLookBack: CatIdleLookBackFrame = REST_LOOK_BACK,
+  outgoingIdleTail: CatIdleTailFrame | null = null,
 ): CatTransitionStep {
   const now = finiteNonNegative(nowMilliseconds);
   const targetIdle = targetState === "idle";
@@ -118,7 +141,7 @@ export function advanceCatTransition(
     ? clamp(targetMotionPhase, 0, 1)
     : 0;
   let next = state;
-  if (!targetIdle) {
+  if (!targetIdle && !next.active) {
     next = {
       ...next,
       movingState: targetState,
@@ -135,6 +158,8 @@ export function advanceCatTransition(
       startedIdleWeight: idleWeight,
       startedAtMs: now,
       active: false,
+      idleLookBack: outgoingIdleLookBack,
+      idleTail: outgoingIdleTail,
     };
   }
 
@@ -187,6 +212,9 @@ export function advanceCatTransition(
       startedAtMs: now,
       targetIdle,
       active: Math.abs(targetWeight - currentWeight) > 1e-9,
+      idleLookBack:
+        targetIdle ? next.idleLookBack : outgoingIdleLookBack,
+      idleTail: targetIdle ? next.idleTail : outgoingIdleTail,
     };
   } else {
     next = { ...next, idleWeight: currentWeight };
@@ -235,6 +263,8 @@ export function advanceCatTransition(
       movingPhase: next.movingPhase,
       targetIdle: next.targetIdle,
       micro,
+      idleLookBack: next.idleLookBack,
+      idleTail: next.idleTail,
     }),
   };
 }

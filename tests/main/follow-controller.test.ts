@@ -341,6 +341,107 @@ describe("follow controller", () => {
     });
   });
 
+  it("starts source color reversals and hidden reveals from the current RGB", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      { ...defaultSettings("darwin"), languageMode: "A" },
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+
+    controller.setSettings({
+      ...defaultSettings("darwin"),
+      languageMode: "한",
+    });
+    controller.tick(sample(2, 500, 1_016), 1_016);
+    controller.tick(sample(3, 500, 1_116), 1_116);
+    const midpoint = frames.at(-1);
+    expect(midpoint).toMatchObject({
+      kind: "show",
+      cat: { bodyColor: "#CDD7DE", sourceTransitionProgress: 0.5 },
+    });
+
+    controller.setSettings({
+      ...defaultSettings("darwin"),
+      languageMode: "A",
+    });
+    controller.tick(sample(4, 500, 1_117), 1_117);
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      cat: {
+        bodyColor: "#CDD7DE",
+        sourceTransitionProgress: 0,
+      },
+    });
+
+    controller.setSettings({
+      ...defaultSettings("darwin"),
+      languageMode: "hidden",
+    });
+    controller.tick(sample(5, 500, 1_120), 1_120);
+    expect(frames.at(-1)).toMatchObject({
+      glyph: "hidden",
+      cat: { bodyColor: "#CDD7DE" },
+    });
+
+    controller.setSettings({
+      ...defaultSettings("darwin"),
+      languageMode: "한",
+    });
+    controller.tick(sample(6, 500, 1_124), 1_124);
+    expect(frames.at(-1)).toMatchObject({
+      glyph: "한",
+      cat: {
+        bodyColor: "#CDD7DE",
+        sourceTransitionProgress: 0,
+      },
+    });
+  });
+
+  it("resumes the exact scheduled idle tail after a startle pause", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      { ...defaultSettings("darwin"), languageMode: "A" },
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    controller.tick(sample(2, 500, 1_199), 1_199);
+    const before = frames.at(-1);
+    expect(before?.kind).toBe("show");
+    if (before?.kind !== "show" || before.cat.tail === null) {
+      throw new Error("expected active tail frame");
+    }
+
+    controller.setSettings({
+      ...defaultSettings("darwin"),
+      languageMode: "한",
+    });
+    controller.tick(sample(3, 500, 1_200), 1_200);
+    controller.tick(sample(4, 500, 1_499), 1_499);
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      cat: { startle: { active: true }, tail: null },
+    });
+
+    controller.tick(sample(5, 500, 1_500), 1_500);
+    const resumed = frames.at(-1);
+    expect(resumed).toMatchObject({
+      kind: "show",
+      cat: { startle: { active: false } },
+    });
+    if (resumed?.kind !== "show" || resumed.cat.tail === null) {
+      throw new Error("expected resumed tail frame");
+    }
+    expect(resumed.cat.tail.motion).toBe(before.cat.tail.motion);
+    expect(
+      resumed.cat.tail.progress - before.cat.tail.progress,
+    ).toBeCloseTo(0, 2);
+  });
+
   it("recovers after repeated invalidations with a monotonic output sequence", () => {
     const frames: RenderFrame[] = [];
     const controller = new FollowController(
@@ -631,6 +732,7 @@ describe("follow controller", () => {
       if (frame.kind === "show") {
         expect(frame.motion).toBe("idle");
         expect(frame.tiltDegrees).toBe(0);
+        expect(frame.cat.reducedMotion).toBe(true);
         expect(excludesCursor(frame, { x: 480, y: 400 })).toBe(true);
       }
     }

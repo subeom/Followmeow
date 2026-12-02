@@ -51,7 +51,8 @@
       "LICENSE",
       "NOTICE",
       "THIRD_PARTY_NOTICES.md",
-      "PRIVACY.md"
+      "PRIVACY.md",
+      "artwork/source/deskflow-v2.0.32/**/*"
     ],
     "extraResources": [
       {

@@ -155,7 +155,7 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
     return (
       hasExactKeys(
         value,
-        "bodyColor,bodyHeadingRadians,farBodyColor,haloColor,lookBack,previousGlyph,sourceTransitionProgress,startle,startleGlyph,tail,transition",
+        "bodyColor,bodyHeadingRadians,farBodyColor,haloColor,lookBack,previousGlyph,reducedMotion,sourceTransitionProgress,startle,startleGlyph,tail,transition",
       ) &&
       typeof value.bodyColor === "string" &&
       /^#[0-9A-F]{6}$/i.test(value.bodyColor) &&
@@ -167,6 +167,7 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
       LANGUAGE_GLYPHS.includes(value.startleGlyph as LanguageGlyph) &&
       isRange(value.sourceTransitionProgress, 0, 1) &&
       isRange(value.bodyHeadingRadians, -Math.PI, Math.PI) &&
+      typeof value.reducedMotion === "boolean" &&
       isCatLookBackFrame(value.lookBack) &&
       (value.tail === null || isCatTailFrame(value.tail)) &&
       isCatTransitionFrame(value.transition) &&
@@ -211,7 +212,7 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
       isRecord(value) &&
       hasExactKeys(
         value,
-        "active,idleWeight,micro,movingPhase,movingState,progress,targetIdle",
+        "active,idleLookBack,idleTail,idleWeight,micro,movingPhase,movingState,progress,targetIdle",
       ) &&
       typeof value.active === "boolean" &&
       isRange(value.progress, 0, 1) &&
@@ -219,7 +220,9 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
       (value.movingState === "walk" || value.movingState === "run") &&
       isRange(value.movingPhase, 0, 1) &&
       typeof value.targetIdle === "boolean" &&
-      isCatTransitionMicroFrame(value.micro)
+      isCatTransitionMicroFrame(value.micro) &&
+      isCatLookBackFrame(value.idleLookBack) &&
+      (value.idleTail === null || isCatTailFrame(value.idleTail))
     );
   }
 
