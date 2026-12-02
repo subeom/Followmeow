@@ -19,7 +19,11 @@ import {
   initialCatIdleTailState,
   type CatIdleTailFrame,
 } from "../domain/cat-idle";
-import { catBodyColor } from "../domain/cat-render";
+import {
+  catBodyColor,
+  catFarBodyColor,
+  catGlyphColor,
+} from "../domain/cat-render";
 import {
   advanceCatStartle,
   initialCatStartleState,
@@ -549,14 +553,23 @@ export class FollowController {
       this.catSourceTransitionStartedAtMs = null;
     }
 
-    return {
-      bodyColor: catBodyColor(
-        this.catLastGlyph,
-        sourceTransitionProgress,
-        this.catPreviousGlyph,
-      ),
-      previousGlyph: this.catPreviousGlyph,
+    const bodyColor = catBodyColor(
+      this.catLastGlyph,
       sourceTransitionProgress,
+      this.catPreviousGlyph,
+    );
+    const startleGlyph =
+      this.catStartleState.latestGlyph === "hidden"
+        ? this.catLastGlyph
+        : this.catStartleState.latestGlyph;
+    return {
+      bodyColor,
+      farBodyColor: catFarBodyColor(bodyColor),
+      haloColor: catGlyphColor(startleGlyph),
+      previousGlyph: this.catPreviousGlyph,
+      startleGlyph,
+      sourceTransitionProgress,
+      bodyHeadingRadians: Math.atan2(this.heading.y, this.heading.x),
       lookBack: lookBackStep.frame,
       tail: tailFrame,
       transition: transitionStep.frame,

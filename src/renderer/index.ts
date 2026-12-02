@@ -17,20 +17,34 @@ declare global {
 const canvas = document.querySelector<HTMLElement>("#followmeow-canvas");
 const cat = document.querySelector<SVGSVGElement>("#followmeow-cat");
 const body = document.querySelector<SVGGElement>("#cat-body");
-const far = document.querySelector<SVGPathElement>("#cat-far");
-const near = document.querySelector<SVGPathElement>("#cat-near");
+const movingFar =
+  document.querySelector<SVGPathElement>("#cat-moving-far");
+const movingNear =
+  document.querySelector<SVGPathElement>("#cat-moving-near");
+const idleFar =
+  document.querySelector<SVGPathElement>("#cat-idle-far");
+const idleNear =
+  document.querySelector<SVGPathElement>("#cat-idle-near");
 const bridge = document.querySelector<SVGPathElement>("#cat-bridge");
 const halo = document.querySelector<SVGPathElement>("#cat-halo");
+const transitionEdges = [1, 2, 3].map((index) =>
+  document.querySelector<SVGPathElement>(
+    `#cat-transition-edge-${index}`,
+  ),
+);
 const glyph = document.querySelector<HTMLElement>("#followmeow-glyph");
 
 if (
   canvas === null ||
   cat === null ||
   body === null ||
-  far === null ||
-  near === null ||
+  movingFar === null ||
+  movingNear === null ||
+  idleFar === null ||
+  idleNear === null ||
   bridge === null ||
   halo === null ||
+  transitionEdges.some((edge) => edge === null) ||
   glyph === null
 ) {
   throw new Error("Followmeow renderer DOM is incomplete");
@@ -51,13 +65,20 @@ window.followmeow.onFrame((frame) => {
   const model = toViewModel(frame);
   const visualKey = [
     model.visible ? 1 : 0,
-    model.farPath,
-    model.nearPath,
+    model.movingFarPath,
+    model.movingNearPath,
+    model.idleFarPath,
+    model.idleNearPath,
+    model.movingOpacity,
+    model.idleOpacity,
     model.bridgePath,
+    model.transitionEdgePath,
     model.bodyColor,
+    model.farBodyColor,
     model.bodyTransform,
     model.haloTransform,
     model.haloAlpha,
+    model.haloColor,
     model.glyph,
     model.glyphLeftPercent,
     model.glyphTopPercent,
@@ -80,14 +101,25 @@ window.followmeow.onFrame((frame) => {
   cat.style.width = `${model.width}px`;
   cat.style.height = `${model.height}px`;
   setAttribute(body, "transform", model.bodyTransform);
-  setAttribute(far, "d", model.farPath);
-  setAttribute(near, "d", model.nearPath);
+  setAttribute(movingFar, "d", model.movingFarPath);
+  setAttribute(movingNear, "d", model.movingNearPath);
+  setAttribute(idleFar, "d", model.idleFarPath);
+  setAttribute(idleNear, "d", model.idleNearPath);
   setAttribute(bridge, "d", model.bridgePath);
+  setAttribute(movingFar, "opacity", String(model.movingOpacity));
+  setAttribute(movingNear, "opacity", String(model.movingOpacity));
+  setAttribute(idleFar, "opacity", String(model.idleOpacity));
+  setAttribute(idleNear, "opacity", String(model.idleOpacity));
+  for (const edge of transitionEdges) {
+    setAttribute(edge!, "d", model.transitionEdgePath);
+  }
   setAttribute(halo, "d", model.haloPath);
-  for (const path of [far, near, bridge]) {
+  for (const path of [movingNear, idleNear, bridge]) {
     setAttribute(path, "fill", model.bodyColor);
   }
-  setAttribute(halo, "fill", model.bodyColor);
+  setAttribute(movingFar, "fill", model.farBodyColor);
+  setAttribute(idleFar, "fill", model.farBodyColor);
+  setAttribute(halo, "fill", model.haloColor);
   setAttribute(halo, "opacity", String(model.haloAlpha));
   setAttribute(halo, "transform", model.haloTransform);
   const visualScale = model.width / 144;

@@ -16,8 +16,12 @@ const sample: CursorSample = {
 
 const cat: CatRenderFrame = {
   bodyColor: "#F2F3F5",
+  farBodyColor: "#D3D6DA",
+  haloColor: "#884E62",
   previousGlyph: "한",
+  startleGlyph: "hidden",
   sourceTransitionProgress: 1,
+  bodyHeadingRadians: 0,
   lookBack: {
     phase: "rearHold",
     progress: 0,
@@ -113,6 +117,12 @@ describe("runtime contracts", () => {
         ...show,
         catSizePercent: 150,
         bounds: { ...show.bounds, width: 144, height: 96 },
+      }),
+    ).toBe(false);
+    expect(
+      isRenderFrame({
+        ...show,
+        cat: { ...cat, bodyHeadingRadians: Math.PI + 0.1 },
       }),
     ).toBe(false);
     expect(

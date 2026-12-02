@@ -27,11 +27,18 @@ import type { Point, RenderFrame } from "../domain/types";
 
 export type RenderViewModel = Readonly<{
   visible: boolean;
-  farPath: string;
-  nearPath: string;
+  movingFarPath: string;
+  movingNearPath: string;
+  idleFarPath: string;
+  idleNearPath: string;
+  movingOpacity: number;
+  idleOpacity: number;
   bridgePath: string;
+  transitionEdgePath: string;
   haloPath: string;
   bodyColor: string;
+  farBodyColor: string;
+  haloColor: string;
   bodyTransform: string;
   haloTransform: string;
   haloAlpha: number;
@@ -47,11 +54,18 @@ export type RenderViewModel = Readonly<{
 
 const HIDDEN_MODEL: RenderViewModel = {
   visible: false,
-  farPath: "",
-  nearPath: "",
+  movingFarPath: "",
+  movingNearPath: "",
+  idleFarPath: "",
+  idleNearPath: "",
+  movingOpacity: 0,
+  idleOpacity: 0,
   bridgePath: "",
+  transitionEdgePath: "",
   haloPath: "",
   bodyColor: CAT_BODY_COLORS.korean,
+  farBodyColor: "#D3D6DA",
+  haloColor: "#884E62",
   bodyTransform: "rotate(0 15 14)",
   haloTransform: "translate(15 14) scale(1) translate(-15 -14)",
   haloAlpha: 0,
@@ -87,13 +101,18 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     "translate(-15 -14)";
   return {
     visible: true,
-    farPath: geometry.farPath,
-    nearPath: geometry.nearPath,
+    movingFarPath: geometry.movingFarPath,
+    movingNearPath: geometry.movingNearPath,
+    idleFarPath: geometry.idleFarPath,
+    idleNearPath: geometry.idleNearPath,
+    movingOpacity: geometry.movingOpacity,
+    idleOpacity: geometry.idleOpacity,
     bridgePath: geometry.bridgePath,
-    haloPath: `${geometry.nearPath}${geometry.bridgePath
-      ? ` ${geometry.bridgePath}`
-      : ""}`,
+    transitionEdgePath: geometry.transitionEdgePath,
+    haloPath: geometry.haloPath,
     bodyColor: frame.cat.bodyColor,
+    farBodyColor: frame.cat.farBodyColor,
+    haloColor: frame.cat.haloColor,
     bodyTransform:
       `rotate(${formatNumber(frame.tiltDegrees)} 15 14)`,
     haloTransform,
@@ -114,22 +133,26 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
 function renderCatGeometry(
   frame: Extract<RenderFrame, { kind: "show" }>,
 ): Readonly<{
-  farPath: string;
-  nearPath: string;
+  movingFarPath: string;
+  movingNearPath: string;
+  idleFarPath: string;
+  idleNearPath: string;
+  movingOpacity: number;
+  idleOpacity: number;
   bridgePath: string;
+  transitionEdgePath: string;
+  haloPath: string;
   glyphLeftPercent: number;
   glyphTopPercent: number;
   glyphScale: number;
 }> {
-  const movingState =
-    frame.motion === "run" ? "run" : "walk";
   const normalMotion =
     frame.motion === "turn" ? "walk" : frame.motion;
   const normalPose = catPose(normalMotion, frame.phaseMs, false);
   const baseOptions = {
     facingRight: frame.facesRight,
     facingScaleX: 1,
-    headingRadians: 0,
+    headingRadians: frame.cat.bodyHeadingRadians,
     lookBack: frame.cat.lookBack,
     tail: frame.cat.tail,
     startle: frame.cat.startle,
@@ -150,12 +173,20 @@ function renderCatGeometry(
       languageCenter(normalPose),
       frame.facesRight,
       1,
-      0,
+      frame.cat.bodyHeadingRadians,
     );
+    const isIdle = frame.motion === "idle";
+    const fullPath = `${farPath} ${nearPath}`.trim();
     return {
-      farPath,
-      nearPath,
+      movingFarPath: isIdle ? "" : farPath,
+      movingNearPath: isIdle ? "" : nearPath,
+      idleFarPath: isIdle ? farPath : "",
+      idleNearPath: isIdle ? nearPath : "",
+      movingOpacity: isIdle ? 0 : 1,
+      idleOpacity: isIdle ? 1 : 0,
       bridgePath: "",
+      transitionEdgePath: "",
+      haloPath: fullPath,
       ...glyphPlacement(glyphCenter, 1),
     };
   }
@@ -234,28 +265,32 @@ function renderCatGeometry(
     1 - 0.1 * Math.sin(Math.PI * idleWeight);
   const intermediate =
     idleWeight > 1e-9 && idleWeight < 1 - 1e-9;
+  const bridgePath = intermediate
+    ? roundedRectPath(
+        glyphCenter.x - 5.5,
+        glyphCenter.y - 5,
+        11,
+        10,
+        3,
+      )
+    : "";
+  const unionPath = [
+    movingFar,
+    movingNear,
+    idleFar,
+    idleNear,
+    bridgePath,
+  ].filter(Boolean).join(" ");
   return {
-    farPath:
-      idleWeight <= 1e-9
-        ? movingFar
-        : idleWeight >= 1 - 1e-9
-          ? idleFar
-          : `${movingFar} ${idleFar}`,
-    nearPath:
-      idleWeight <= 1e-9
-        ? movingNear
-        : idleWeight >= 1 - 1e-9
-          ? idleNear
-          : `${movingNear} ${idleNear}`,
-    bridgePath: intermediate
-      ? roundedRectPath(
-          glyphCenter.x - 5.5,
-          glyphCenter.y - 5,
-          11,
-          10,
-          3,
-        )
-      : "",
+    movingFarPath: movingFar,
+    movingNearPath: movingNear,
+    idleFarPath: idleFar,
+    idleNearPath: idleNear,
+    movingOpacity: 1 - idleWeight,
+    idleOpacity: idleWeight,
+    bridgePath,
+    transitionEdgePath: intermediate ? unionPath : "",
+    haloPath: unionPath,
     ...glyphPlacement(glyphCenter, glyphScale),
   };
 }

@@ -73,8 +73,12 @@ export type AppSettings = Readonly<{
 
 export type CatRenderFrame = Readonly<{
   bodyColor: string;
+  farBodyColor: string;
+  haloColor: string;
   previousGlyph: LanguageGlyph;
+  startleGlyph: LanguageGlyph;
   sourceTransitionProgress: number;
+  bodyHeadingRadians: number;
   lookBack: CatIdleLookBackFrame;
   tail: CatIdleTailFrame | null;
   transition: CatTransitionFrame;

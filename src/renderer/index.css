@@ -42,16 +42,23 @@ body {
 }
 
 #cat-halo {
-  fill: none;
   stroke: none;
 }
 
-#cat-far {
-  opacity: 0.84;
+#cat-transition-edge-1,
+#cat-transition-edge-2,
+#cat-transition-edge-3 {
+  fill: none;
+  stroke: #44505f;
+  stroke-width: 0.55;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
-#cat-far,
-#cat-near,
+#cat-moving-far,
+#cat-moving-near,
+#cat-idle-far,
+#cat-idle-near,
 #cat-bridge {
   stroke: #44505f;
   stroke-width: 0.55;
@@ -64,7 +71,7 @@ body {
   left: 60%;
   top: 44%;
   width: 28px;
-  color: #4f6f85;
+  color: #30425a;
   font-size: 17px;
   font-weight: 700;
   line-height: 24px;
@@ -79,7 +86,7 @@ body {
 }
 
 #followmeow-glyph[data-glyph="한"] {
-  color: #865d6f;
+  color: #884e62;
 }
 
 #followmeow-glyph[data-glyph="hidden"] {

@@ -20,10 +20,20 @@
         preserveAspectRatio="xMidYMid meet"
         aria-hidden="true"
       >
+        <defs>
+          <filter id="cat-halo-blur" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="2.2" />
+          </filter>
+        </defs>
         <g id="cat-body">
-          <path id="cat-halo" />
-          <path id="cat-far" />
-          <path id="cat-near" />
+          <path id="cat-halo" filter="url(#cat-halo-blur)" />
+          <path id="cat-transition-edge-1" />
+          <path id="cat-transition-edge-2" />
+          <path id="cat-transition-edge-3" />
+          <path id="cat-moving-far" />
+          <path id="cat-moving-near" />
+          <path id="cat-idle-far" />
+          <path id="cat-idle-near" />
           <path id="cat-bridge" />
         </g>
       </svg>

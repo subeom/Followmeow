@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   catBodyColor,
+  catFarBodyColor,
+  catGlyphColor,
   catGlyphLayout,
   catPose,
   catRenderPoint,
@@ -18,6 +20,9 @@ describe("Cat source render geometry", () => {
     expect(catBodyColor("A", 1, "한")).toBe("#A8BAC7");
     expect(catBodyColor("hidden", 0.5, "한")).toBe("#F2F3F5");
     expect(catBodyColor("A", 0.5, "한")).toMatch(/^#[0-9A-F]{6}$/);
+    expect(catGlyphColor("A")).toBe("#30425A");
+    expect(catGlyphColor("한")).toBe("#884E62");
+    expect(catFarBodyColor("#A8BAC7")).toBe("#96A7B4");
   });
 
   it("keeps the language target within every pose for all sizes", () => {

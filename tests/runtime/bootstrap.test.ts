@@ -59,7 +59,8 @@ describe("packaged browser runtime", () => {
     expect(ready).toHaveBeenCalledOnce();
     const cat = document.querySelector<SVGSVGElement>("#followmeow-cat");
     const body = document.querySelector<SVGGElement>("#cat-body");
-    const near = document.querySelector<SVGPathElement>("#cat-near");
+    const near =
+      document.querySelector<SVGPathElement>("#cat-idle-near");
     const pathWrites = vi.spyOn(near!, "setAttribute");
     const firstFrame = {
       kind: "show",
@@ -102,9 +103,26 @@ describe("packaged browser runtime", () => {
       sequence: 3,
       observedAtMs: 3,
       glyph: "한",
+      cat: {
+        ...firstFrame.cat,
+        haloColor: "#30425A",
+        startleGlyph: "A",
+        startle: {
+          ...firstFrame.cat.startle,
+          active: true,
+          progress: 0.5,
+          haloScale: 1.12,
+          haloAlpha: 0.16,
+        },
+      },
     });
     await new Promise((resolve) => setTimeout(resolve, 130));
     expect(document.querySelector("#followmeow-glyph")?.textContent).toBe("한");
+    const halo =
+      document.querySelector<SVGPathElement>("#cat-halo");
+    expect(halo?.getAttribute("fill")).toBe("#30425A");
+    expect(Number(halo?.getAttribute("opacity"))).toBeGreaterThan(0);
+    expect(halo?.getAttribute("filter")).toBe("url(#cat-halo-blur)");
     expect(
       pathWrites.mock.calls.filter(([name]) => name === "d"),
     ).toHaveLength(

@@ -19,7 +19,8 @@ describe("approved cat artwork", () => {
 
   it("uses inline Deskflow-derived Cat vectors without runtime image assets", () => {
     const html = readFileSync("src/renderer/index.html", "utf8");
-    expect(html).toContain('id="cat-near"');
+    expect(html).toContain('id="cat-moving-near"');
+    expect(html).toContain('id="cat-idle-near"');
     expect(html).not.toMatch(/<img\b/i);
     expect(existsSync("src/renderer/assets")).toBe(false);
   });

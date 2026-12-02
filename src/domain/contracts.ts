@@ -155,12 +155,18 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
     return (
       hasExactKeys(
         value,
-        "bodyColor,lookBack,previousGlyph,sourceTransitionProgress,startle,tail,transition",
+        "bodyColor,bodyHeadingRadians,farBodyColor,haloColor,lookBack,previousGlyph,sourceTransitionProgress,startle,startleGlyph,tail,transition",
       ) &&
       typeof value.bodyColor === "string" &&
       /^#[0-9A-F]{6}$/i.test(value.bodyColor) &&
+      typeof value.farBodyColor === "string" &&
+      /^#[0-9A-F]{6}$/i.test(value.farBodyColor) &&
+      typeof value.haloColor === "string" &&
+      /^#[0-9A-F]{6}$/i.test(value.haloColor) &&
       LANGUAGE_GLYPHS.includes(value.previousGlyph as LanguageGlyph) &&
+      LANGUAGE_GLYPHS.includes(value.startleGlyph as LanguageGlyph) &&
       isRange(value.sourceTransitionProgress, 0, 1) &&
+      isRange(value.bodyHeadingRadians, -Math.PI, Math.PI) &&
       isCatLookBackFrame(value.lookBack) &&
       (value.tail === null || isCatTailFrame(value.tail)) &&
       isCatTransitionFrame(value.transition) &&

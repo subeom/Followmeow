@@ -57,7 +57,11 @@ export function catPose(
   phaseMs: number,
   reducedMotion: boolean,
 ): CatPose {
-  const actualMotion = reducedMotion ? "idle" : motion;
+  const actualMotion = reducedMotion
+    ? "idle"
+    : motion === "turn"
+      ? "walk"
+      : motion;
   const artworkName = selectArtworkName(actualMotion, phaseMs);
   const artwork = CAT_ARTWORK[artworkName];
   const idle = artworkName.startsWith("idle");
@@ -141,6 +145,14 @@ export function catBodyColor(
     )
     .join("")
     .toUpperCase()}`;
+}
+
+export function catGlyphColor(glyph: LanguageGlyph): string {
+  return glyph === "A" ? "#30425A" : "#884E62";
+}
+
+export function catFarBodyColor(bodyColor: string): string {
+  return mixHex(bodyColor, CAT_BODY_COLORS.edge, 0.18);
 }
 
 export function catGlyphLayout(
@@ -259,7 +271,7 @@ function selectArtworkName(
   motion: MotionState,
   phaseMs: number,
 ): CatArtworkName {
-  if (motion === "idle" || motion === "turn") {
+  if (motion === "idle") {
     return "idleNeutral";
   }
   const finitePhase = Number.isFinite(phaseMs) ? Math.max(0, phaseMs) : 0;
@@ -388,6 +400,20 @@ function parseHex(color: string): [number, number, number] {
     Number.parseInt(color.slice(3, 5), 16),
     Number.parseInt(color.slice(5, 7), 16),
   ];
+}
+
+function mixHex(from: string, to: string, amount: number): string {
+  const fromRgb = parseHex(from);
+  const toRgb = parseHex(to);
+  const progress = clampFinite(amount, 0, 1);
+  return `#${fromRgb
+    .map((channel, index) =>
+      Math.round(channel + (toRgb[index]! - channel) * progress)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")
+    .toUpperCase()}`;
 }
 
 function smoothRange(edge0: number, edge1: number, value: number): number {

@@ -297,7 +297,9 @@ describe("follow controller", () => {
       glyph: "한",
       cat: {
         bodyColor: "#A8BAC7",
+        haloColor: "#884E62",
         previousGlyph: "A",
+        startleGlyph: "한",
         sourceTransitionProgress: 0,
         startle: { active: true, progress: 0 },
       },
@@ -310,6 +312,31 @@ describe("follow controller", () => {
         bodyColor: "#F2F3F5",
         previousGlyph: "한",
         sourceTransitionProgress: 1,
+      },
+    });
+  });
+
+  it("emits the follower body heading without rotating the glyph contract", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      { ...defaultSettings("darwin"), languageMode: "hidden" },
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    controller.tick(
+      {
+        ...sample(2, 520, 1_016),
+        cursor: { x: 520, y: 450 },
+      },
+      1_016,
+    );
+
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      cat: {
+        bodyHeadingRadians: expect.closeTo(Math.atan2(50, 20), 5),
       },
     });
   });

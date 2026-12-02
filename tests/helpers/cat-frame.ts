@@ -2,8 +2,12 @@ import type { CatRenderFrame } from "../../src/domain/types";
 
 export const REST_CAT_FRAME: CatRenderFrame = {
   bodyColor: "#F2F3F5",
+  farBodyColor: "#D3D6DA",
+  haloColor: "#884E62",
   previousGlyph: "한",
+  startleGlyph: "hidden",
   sourceTransitionProgress: 1,
+  bodyHeadingRadians: 0,
   lookBack: {
     phase: "rearHold",
     progress: 0,

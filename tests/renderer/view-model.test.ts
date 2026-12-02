@@ -21,10 +21,12 @@ describe("renderer view model", () => {
       phaseMs: 0,
       cat: REST_CAT_FRAME,
     });
-    expect(model.nearPath).toMatch(/^M /);
-    expect(model.farPath).toMatch(/^M /);
+    expect(model.movingNearPath || model.idleNearPath).toMatch(/^M /);
+    expect(model.movingFarPath || model.idleFarPath).toMatch(/^M /);
     expect(model.bodyTransform).toContain("rotate(4.5");
     expect(model.bodyColor).toBe("#F2F3F5");
+    expect(model.farBodyColor).toBe("#D3D6DA");
+    expect(model.haloColor).toBe("#884E62");
     expect(model.glyph).toBe("A");
     expect(model.width).toBe(144);
     expect(model.height).toBe(96);
@@ -59,7 +61,7 @@ describe("renderer view model", () => {
       ...base,
       facesRight: true,
     });
-    expect(left.nearPath).not.toBe(right.nearPath);
+    expect(left.movingNearPath).not.toBe(right.movingNearPath);
     expect(left.glyphLeftPercent).toBeGreaterThan(0);
     expect(right.glyphLeftPercent).toBeGreaterThan(0);
     expect(
@@ -71,11 +73,18 @@ describe("renderer view model", () => {
       }),
     ).toEqual({
       visible: false,
-      farPath: "",
-      nearPath: "",
+      movingFarPath: "",
+      movingNearPath: "",
+      idleFarPath: "",
+      idleNearPath: "",
+      movingOpacity: 0,
+      idleOpacity: 0,
       bridgePath: "",
+      transitionEdgePath: "",
       haloPath: "",
       bodyColor: "#F2F3F5",
+      farBodyColor: "#D3D6DA",
+      haloColor: "#884E62",
       bodyTransform: "rotate(0 15 14)",
       haloTransform: "translate(15 14) scale(1) translate(-15 -14)",
       haloAlpha: 0,
@@ -88,5 +97,81 @@ describe("renderer view model", () => {
       opacity: 1,
       tiltDegrees: 0,
     });
+  });
+
+  it.each([
+    [0, 1, 0],
+    [0.5, 0.5, 0.5],
+    [1, 0, 1],
+  ] as const)(
+    "crossfades four transition endpoint layers at idle weight %s",
+    (idleWeight, movingOpacity, idleOpacity) => {
+      const model = toViewModel({
+        kind: "show",
+        sequence: 1,
+        observedAtMs: 100,
+        bounds: { x: 0, y: 0, width: 144, height: 96 },
+        catSizePercent: 100,
+        opacityPercent: 100,
+        tiltDegrees: 0,
+        motion: "walk",
+        facesRight: true,
+        glyph: "A",
+        phaseMs: 100,
+        cat: {
+          ...REST_CAT_FRAME,
+          transition: {
+            ...REST_CAT_FRAME.transition,
+            active: true,
+            progress: idleWeight,
+            idleWeight,
+            targetIdle: true,
+            movingState: "walk",
+          },
+        },
+      });
+
+      expect(model.movingOpacity).toBe(movingOpacity);
+      expect(model.idleOpacity).toBe(idleOpacity);
+      expect(model.movingNearPath).toMatch(/^M /);
+      expect(model.movingFarPath).toMatch(/^M /);
+      expect(model.idleNearPath).toMatch(/^M /);
+      expect(model.idleFarPath).toMatch(/^M /);
+      if (idleWeight === 0 || idleWeight === 1) {
+        expect(model.bridgePath).toBe("");
+      } else {
+        expect(model.bridgePath).toMatch(/^M /);
+      }
+    },
+  );
+
+  it("renders turn with a moving path and applies Cat body heading", () => {
+    const base: RenderFrame = {
+      kind: "show",
+      sequence: 1,
+      observedAtMs: 0,
+      bounds: { x: 0, y: 0, width: 144, height: 96 },
+      catSizePercent: 100,
+      opacityPercent: 100,
+      tiltDegrees: 3,
+      motion: "turn",
+      facesRight: true,
+      glyph: "A",
+      phaseMs: 100,
+      cat: {
+        ...REST_CAT_FRAME,
+        bodyHeadingRadians: 0.4,
+      },
+    };
+    const turn = toViewModel(base);
+    const idle = toViewModel({ ...base, motion: "idle" });
+    const noHeading = toViewModel({
+      ...base,
+      cat: { ...base.cat, bodyHeadingRadians: 0 },
+    });
+
+    expect(turn.movingNearPath).toMatch(/^M /);
+    expect(turn.movingNearPath).not.toBe(idle.idleNearPath);
+    expect(turn.movingNearPath).not.toBe(noHeading.movingNearPath);
   });
 });
