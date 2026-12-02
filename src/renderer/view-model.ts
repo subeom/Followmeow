@@ -1,13 +1,44 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
-import type { RenderFrame } from "../domain/types";
+import {
+  CAT_BODY_COLORS,
+  type CatPathCommand,
+} from "../domain/cat-artwork";
+import type {
+  CatIdleLookBackFrame,
+  CatIdleTailFrame,
+} from "../domain/cat-idle";
+import {
+  catBodyPoint,
+  catPose,
+  catRenderedPathData,
+  catRenderPoint,
+  type CatPose,
+  type CatRenderPointOptions,
+} from "../domain/cat-render";
+import type { CatStartleFrame } from "../domain/cat-startle";
+import {
+  applyCatTransitionMicroOffset,
+  applyCatTransitionPoint,
+  type CatTransitionFrame,
+} from "../domain/cat-transition";
+import type { Point, RenderFrame } from "../domain/types";
 
 export type RenderViewModel = Readonly<{
   visible: boolean;
-  asset: string;
+  farPath: string;
+  nearPath: string;
+  bridgePath: string;
+  haloPath: string;
+  bodyColor: string;
+  bodyTransform: string;
+  haloTransform: string;
+  haloAlpha: number;
   glyph: "" | "A" | "한";
-  scaleX: -1 | 1;
+  glyphLeftPercent: number;
+  glyphTopPercent: number;
+  glyphScale: number;
   width: number;
   height: number;
   opacity: number;
@@ -16,43 +47,342 @@ export type RenderViewModel = Readonly<{
 
 const HIDDEN_MODEL: RenderViewModel = {
   visible: false,
-  asset: "./assets/cat-idle.svg",
+  farPath: "",
+  nearPath: "",
+  bridgePath: "",
+  haloPath: "",
+  bodyColor: CAT_BODY_COLORS.korean,
+  bodyTransform: "rotate(0 15 14)",
+  haloTransform: "translate(15 14) scale(1) translate(-15 -14)",
+  haloAlpha: 0,
   glyph: "",
-  scaleX: 1,
+  glyphLeftPercent: 50,
+  glyphTopPercent: 50,
+  glyphScale: 1,
   width: 144,
   height: 96,
   opacity: 1,
   tiltDegrees: 0,
 };
 
-function frameAsset(frame: Extract<RenderFrame, { kind: "show" }>): string {
-  if (frame.motion === "idle") {
-    return "./assets/cat-idle.svg";
-  }
-  if (frame.motion === "turn") {
-    return "./assets/cat-turn.svg";
-  }
-  const alternate = Math.floor(frame.phaseMs / 250) % 2 === 1;
-  if (frame.motion === "walk") {
-    return alternate
-      ? "./assets/cat-walk-2.svg"
-      : "./assets/cat-walk-1.svg";
-  }
-  return alternate ? "./assets/cat-run-2.svg" : "./assets/cat-run-1.svg";
-}
+const REST_LOOK_BACK: CatIdleLookBackFrame = Object.freeze({
+  phase: "rearHold",
+  progress: 0,
+  amount: 0,
+  headTilt: 0,
+  tailSway: 0,
+  directionRight: true,
+  active: false,
+  tailActive: false,
+});
 
 export function toViewModel(frame: RenderFrame): RenderViewModel {
   if (frame.kind === "hide") {
     return HIDDEN_MODEL;
   }
+
+  const geometry = renderCatGeometry(frame);
+  const haloTransform =
+    `translate(15 14) scale(${formatNumber(frame.cat.startle.haloScale)}) ` +
+    "translate(-15 -14)";
   return {
     visible: true,
-    asset: frameAsset(frame),
+    farPath: geometry.farPath,
+    nearPath: geometry.nearPath,
+    bridgePath: geometry.bridgePath,
+    haloPath: `${geometry.nearPath}${geometry.bridgePath
+      ? ` ${geometry.bridgePath}`
+      : ""}`,
+    bodyColor: frame.cat.bodyColor,
+    bodyTransform:
+      `rotate(${formatNumber(frame.tiltDegrees)} 15 14)`,
+    haloTransform,
+    haloAlpha: frame.cat.startle.active
+      ? frame.cat.startle.haloAlpha
+      : 0,
     glyph: frame.glyph === "hidden" ? "" : frame.glyph,
-    scaleX: frame.facesRight ? 1 : -1,
+    glyphLeftPercent: geometry.glyphLeftPercent,
+    glyphTopPercent: geometry.glyphTopPercent,
+    glyphScale: geometry.glyphScale,
     width: frame.bounds.width,
     height: frame.bounds.height,
     opacity: frame.opacityPercent / 100,
     tiltDegrees: frame.tiltDegrees,
   };
+}
+
+function renderCatGeometry(
+  frame: Extract<RenderFrame, { kind: "show" }>,
+): Readonly<{
+  farPath: string;
+  nearPath: string;
+  bridgePath: string;
+  glyphLeftPercent: number;
+  glyphTopPercent: number;
+  glyphScale: number;
+}> {
+  const movingState =
+    frame.motion === "run" ? "run" : "walk";
+  const normalMotion =
+    frame.motion === "turn" ? "walk" : frame.motion;
+  const normalPose = catPose(normalMotion, frame.phaseMs, false);
+  const baseOptions = {
+    facingRight: frame.facesRight,
+    facingScaleX: 1,
+    headingRadians: 0,
+    lookBack: frame.cat.lookBack,
+    tail: frame.cat.tail,
+    startle: frame.cat.startle,
+  } satisfies Omit<CatRenderPointOptions, "part">;
+
+  if (!frame.cat.transition.active) {
+    const farPath = renderedPath(
+      normalPose.artwork.far,
+      normalPose,
+      { ...baseOptions, part: "far" },
+    );
+    const nearPath = renderedPath(
+      normalPose.artwork.near,
+      normalPose,
+      { ...baseOptions, part: "near" },
+    );
+    const glyphCenter = catBodyPoint(
+      languageCenter(normalPose),
+      frame.facesRight,
+      1,
+      0,
+    );
+    return {
+      farPath,
+      nearPath,
+      bridgePath: "",
+      ...glyphPlacement(glyphCenter, 1),
+    };
+  }
+
+  const movingPose = catPose(
+    frame.cat.transition.movingState,
+    frame.cat.transition.movingPhase * 750,
+    false,
+  );
+  const idlePose = catPose("idle", 0, false);
+  const transitionStartle = frame.cat.startle;
+  const movingOptions = {
+    ...baseOptions,
+    lookBack: REST_LOOK_BACK,
+    tail: null,
+    startle: transitionStartle,
+  };
+  const idleOptions = {
+    ...baseOptions,
+    lookBack: REST_LOOK_BACK,
+    tail: null,
+    startle: transitionStartle,
+  };
+  const movingFar = renderedTransitionPath(
+    movingPose.artwork.far,
+    movingPose,
+    { ...movingOptions, part: "far" },
+    frame.cat.transition,
+    false,
+  );
+  const movingNear = renderedTransitionPath(
+    movingPose.artwork.near,
+    movingPose,
+    { ...movingOptions, part: "near" },
+    frame.cat.transition,
+    false,
+  );
+  const idleFar = renderedTransitionPath(
+    idlePose.artwork.far,
+    idlePose,
+    { ...idleOptions, part: "far" },
+    frame.cat.transition,
+    true,
+  );
+  const idleNear = renderedTransitionPath(
+    idlePose.artwork.near,
+    idlePose,
+    { ...idleOptions, part: "near" },
+    frame.cat.transition,
+    true,
+  );
+  const movingCenter = transitionEndpointPoint(
+    languageCenter(movingPose),
+    movingPose,
+    { ...movingOptions, part: "near" },
+    frame.cat.transition,
+    false,
+  );
+  const idleCenter = transitionEndpointPoint(
+    languageCenter(idlePose),
+    idlePose,
+    { ...idleOptions, part: "near" },
+    frame.cat.transition,
+    true,
+  );
+  const idleWeight = clamp(
+    frame.cat.transition.idleWeight,
+    0,
+    1,
+  );
+  const glyphCenter = {
+    x: movingCenter.x + (idleCenter.x - movingCenter.x) * idleWeight,
+    y: movingCenter.y + (idleCenter.y - movingCenter.y) * idleWeight,
+  };
+  const glyphScale =
+    1 - 0.1 * Math.sin(Math.PI * idleWeight);
+  const intermediate =
+    idleWeight > 1e-9 && idleWeight < 1 - 1e-9;
+  return {
+    farPath:
+      idleWeight <= 1e-9
+        ? movingFar
+        : idleWeight >= 1 - 1e-9
+          ? idleFar
+          : `${movingFar} ${idleFar}`,
+    nearPath:
+      idleWeight <= 1e-9
+        ? movingNear
+        : idleWeight >= 1 - 1e-9
+          ? idleNear
+          : `${movingNear} ${idleNear}`,
+    bridgePath: intermediate
+      ? roundedRectPath(
+          glyphCenter.x - 5.5,
+          glyphCenter.y - 5,
+          11,
+          10,
+          3,
+        )
+      : "",
+    ...glyphPlacement(glyphCenter, glyphScale),
+  };
+}
+
+function renderedPath(
+  commands: readonly CatPathCommand[],
+  pose: CatPose,
+  options: CatRenderPointOptions,
+): string {
+  return catRenderedPathData(commands, (point) =>
+    catRenderPoint(point, pose, options),
+  );
+}
+
+function renderedTransitionPath(
+  commands: readonly CatPathCommand[],
+  pose: CatPose,
+  options: CatRenderPointOptions,
+  frame: CatTransitionFrame,
+  idleEndpoint: boolean,
+): string {
+  return catRenderedPathData(commands, (point) =>
+    transitionEndpointPoint(
+      point,
+      pose,
+      options,
+      frame,
+      idleEndpoint,
+    ),
+  );
+}
+
+function transitionEndpointPoint(
+  sourcePoint: Point,
+  pose: CatPose,
+  options: CatRenderPointOptions,
+  frame: CatTransitionFrame,
+  idleEndpoint: boolean,
+): Point {
+  const endpoint = applyCatTransitionPoint(
+    catRenderPoint(sourcePoint, pose, options),
+    frame,
+    idleEndpoint,
+  );
+  const micro = applyCatTransitionMicroOffset(
+    sourcePoint,
+    pose,
+    frame.micro,
+    idleEndpoint,
+  );
+  if (Math.abs(micro.x) <= 1e-9 && Math.abs(micro.y) <= 1e-9) {
+    return endpoint;
+  }
+  const transformedSource = catBodyPoint(
+    sourcePoint,
+    options.facingRight,
+    options.facingScaleX,
+    options.headingRadians,
+  );
+  const transformedOffset = catBodyPoint(
+    {
+      x: sourcePoint.x + micro.x,
+      y: sourcePoint.y + micro.y,
+    },
+    options.facingRight,
+    options.facingScaleX,
+    options.headingRadians,
+  );
+  return {
+    x: endpoint.x + transformedOffset.x - transformedSource.x,
+    y: endpoint.y + transformedOffset.y - transformedSource.y,
+  };
+}
+
+function languageCenter(pose: CatPose): Point {
+  return {
+    x:
+      pose.innerLanguageBounds.x +
+      pose.innerLanguageBounds.width / 2,
+    y:
+      pose.innerLanguageBounds.y +
+      pose.innerLanguageBounds.height / 2,
+  };
+}
+
+function glyphPlacement(
+  center: Point,
+  glyphScale: number,
+): Readonly<{
+  glyphLeftPercent: number;
+  glyphTopPercent: number;
+  glyphScale: number;
+}> {
+  return {
+    glyphLeftPercent: ((center.x + 4) / 38) * 100,
+    glyphTopPercent: ((center.y + 1) / 24) * 100,
+    glyphScale,
+  };
+}
+
+function roundedRectPath(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): string {
+  const right = x + width;
+  const bottom = y + height;
+  return [
+    `M ${formatNumber(x + radius)} ${formatNumber(y)}`,
+    `H ${formatNumber(right - radius)}`,
+    `Q ${formatNumber(right)} ${formatNumber(y)} ${formatNumber(right)} ${formatNumber(y + radius)}`,
+    `V ${formatNumber(bottom - radius)}`,
+    `Q ${formatNumber(right)} ${formatNumber(bottom)} ${formatNumber(right - radius)} ${formatNumber(bottom)}`,
+    `H ${formatNumber(x + radius)}`,
+    `Q ${formatNumber(x)} ${formatNumber(bottom)} ${formatNumber(x)} ${formatNumber(bottom - radius)}`,
+    `V ${formatNumber(y + radius)}`,
+    `Q ${formatNumber(x)} ${formatNumber(y)} ${formatNumber(x + radius)} ${formatNumber(y)}`,
+    "Z",
+  ].join(" ");
+}
+
+function formatNumber(value: number): string {
+  return Number(value.toFixed(5)).toString();
+}
+
+function clamp(value: number, minimum: number, maximum: number): number {
+  return Math.min(maximum, Math.max(minimum, value));
 }

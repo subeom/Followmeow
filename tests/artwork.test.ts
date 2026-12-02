@@ -1,15 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-
-const assets = [
-  "cat-idle.svg",
-  "cat-walk-1.svg",
-  "cat-walk-2.svg",
-  "cat-run-1.svg",
-  "cat-run-2.svg",
-  "cat-turn.svg",
-];
 
 describe("approved cat artwork", () => {
   it("preserves the approved source hashes", () => {
@@ -26,16 +17,10 @@ describe("approved cat artwork", () => {
     expect(digest("artwork/visual-spec.md")).toBe(manifest.visualSpecSha256);
   });
 
-  it("ships six self-contained, transparent pose assets", () => {
-    for (const name of assets) {
-      const svg = readFileSync(`src/renderer/assets/${name}`, "utf8");
-      expect(svg).toMatch(/<svg[^>]+viewBox=/);
-      expect(svg).not.toMatch(
-        /(?:href|src)=["'](?:https?:|data:|file:|\/\/)/i,
-      );
-      expect(svg).not.toMatch(/Octocat|GitHub/i);
-      expect(svg).not.toMatch(/<rect[^>]+width="(?:1440|2100)"/i);
-      expect(svg).toContain("<path");
-    }
+  it("uses inline Deskflow-derived Cat vectors without runtime image assets", () => {
+    const html = readFileSync("src/renderer/index.html", "utf8");
+    expect(html).toContain('id="cat-near"');
+    expect(html).not.toMatch(/<img\b/i);
+    expect(existsSync("src/renderer/assets")).toBe(false);
   });
 });

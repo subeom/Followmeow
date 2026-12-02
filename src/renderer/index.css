@@ -23,7 +23,6 @@ body {
   height: 96px;
   opacity: 0;
   pointer-events: none;
-  transform-origin: 50% 75%;
 }
 
 #followmeow-canvas[data-visible="true"] {
@@ -34,9 +33,30 @@ body {
   display: block;
   width: 144px;
   height: 96px;
-  object-fit: contain;
-  transform-origin: 50% 50%;
+  overflow: visible;
   user-select: none;
+}
+
+#cat-body {
+  transform-box: view-box;
+}
+
+#cat-halo {
+  fill: none;
+  stroke: none;
+}
+
+#cat-far {
+  opacity: 0.84;
+}
+
+#cat-far,
+#cat-near,
+#cat-bridge {
+  stroke: #44505f;
+  stroke-width: 0.55;
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
 
 #followmeow-glyph {

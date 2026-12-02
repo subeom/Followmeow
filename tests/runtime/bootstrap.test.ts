@@ -57,17 +57,10 @@ describe("packaged browser runtime", () => {
     }).not.toThrow();
 
     expect(ready).toHaveBeenCalledOnce();
-    const cat = document.querySelector<HTMLImageElement>("#followmeow-cat");
-    let imageWrites = 0;
-    let currentSource = cat?.src ?? "";
-    Object.defineProperty(cat, "src", {
-      configurable: true,
-      get: () => currentSource,
-      set: (value: string) => {
-        imageWrites += 1;
-        currentSource = value;
-      },
-    });
+    const cat = document.querySelector<SVGSVGElement>("#followmeow-cat");
+    const body = document.querySelector<SVGGElement>("#cat-body");
+    const near = document.querySelector<SVGPathElement>("#cat-near");
+    const pathWrites = vi.spyOn(near!, "setAttribute");
     const firstFrame = {
       kind: "show",
       sequence: 1,
@@ -92,16 +85,18 @@ describe("packaged browser runtime", () => {
     expect(canvas?.style.width).toBe("216px");
     expect(canvas?.style.height).toBe("144px");
     expect(canvas?.style.getPropertyValue("--followmeow-opacity")).toBe("0.75");
-    expect(canvas?.style.transform).toBe("rotate(4.5deg)");
+    expect(body?.getAttribute("transform")).toBe("rotate(4.5 15 14)");
     expect(cat?.style.width).toBe("216px");
     expect(cat?.style.height).toBe("144px");
+    expect(near?.getAttribute("d")).toMatch(/^M /);
     expect(document.querySelector("#followmeow-glyph")?.textContent).toBe("A");
     onFrame?.({
       ...firstFrame,
       sequence: 2,
       observedAtMs: 2,
     });
-    expect(imageWrites).toBe(1);
+    const writesAfterFirst =
+      pathWrites.mock.calls.filter(([name]) => name === "d").length;
     onFrame?.({
       ...firstFrame,
       sequence: 3,
@@ -110,6 +105,11 @@ describe("packaged browser runtime", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 130));
     expect(document.querySelector("#followmeow-glyph")?.textContent).toBe("한");
+    expect(
+      pathWrites.mock.calls.filter(([name]) => name === "d"),
+    ).toHaveLength(
+      writesAfterFirst,
+    );
     onFrame?.({
       kind: "hide",
       sequence: 3,

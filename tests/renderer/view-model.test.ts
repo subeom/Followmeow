@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { toViewModel } from "../../src/renderer/view-model";
 import type { RenderFrame } from "../../src/domain/types";
+import { REST_CAT_FRAME } from "../helpers/cat-frame";
 
 describe("renderer view model", () => {
-  it.each([
-    ["idle", "./assets/cat-idle.svg"],
-    ["walk", "./assets/cat-walk-1.svg"],
-    ["run", "./assets/cat-run-1.svg"],
-    ["turn", "./assets/cat-turn.svg"],
-  ] as const)("maps %s to %s", (motion, asset) => {
+  it.each(["idle", "walk", "run", "turn"] as const)(
+    "maps %s to inline Cat SVG paths",
+    (motion) => {
     const model = toViewModel({
       kind: "show",
       sequence: 1,
@@ -21,17 +19,20 @@ describe("renderer view model", () => {
       facesRight: true,
       glyph: "A",
       phaseMs: 0,
+      cat: REST_CAT_FRAME,
     });
-    expect(model.asset).toBe(asset);
+    expect(model.nearPath).toMatch(/^M /);
+    expect(model.farPath).toMatch(/^M /);
+    expect(model.bodyTransform).toContain("rotate(4.5");
+    expect(model.bodyColor).toBe("#F2F3F5");
     expect(model.glyph).toBe("A");
-    expect(model.scaleX).toBe(1);
     expect(model.width).toBe(144);
     expect(model.height).toBe(96);
     expect(model.opacity).toBe(1);
     expect(model.tiltDegrees).toBe(4.5);
   });
 
-  it("alternates walk assets, mirrors left, and clears hidden frames", () => {
+  it("mirrors source paths and clears hidden frames without mirroring glyph", () => {
     const base: RenderFrame = {
       kind: "show",
       sequence: 2,
@@ -44,16 +45,23 @@ describe("renderer view model", () => {
       facesRight: false,
       glyph: "hidden",
       phaseMs: 400,
+      cat: REST_CAT_FRAME,
     };
-    expect(toViewModel(base)).toMatchObject({
-      asset: "./assets/cat-walk-2.svg",
+    const left = toViewModel(base);
+    expect(left).toMatchObject({
       glyph: "",
-      scaleX: -1,
       width: 144,
       height: 96,
       opacity: 0.75,
       tiltDegrees: 0,
     });
+    const right = toViewModel({
+      ...base,
+      facesRight: true,
+    });
+    expect(left.nearPath).not.toBe(right.nearPath);
+    expect(left.glyphLeftPercent).toBeGreaterThan(0);
+    expect(right.glyphLeftPercent).toBeGreaterThan(0);
     expect(
       toViewModel({
         kind: "hide",
@@ -63,9 +71,18 @@ describe("renderer view model", () => {
       }),
     ).toEqual({
       visible: false,
-      asset: "./assets/cat-idle.svg",
+      farPath: "",
+      nearPath: "",
+      bridgePath: "",
+      haloPath: "",
+      bodyColor: "#F2F3F5",
+      bodyTransform: "rotate(0 15 14)",
+      haloTransform: "translate(15 14) scale(1) translate(-15 -14)",
+      haloAlpha: 0,
       glyph: "",
-      scaleX: 1,
+      glyphLeftPercent: 50,
+      glyphTopPercent: 50,
+      glyphScale: 1,
       width: 144,
       height: 96,
       opacity: 1,
