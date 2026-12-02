@@ -213,6 +213,8 @@ export class FollowController {
       return;
     }
 
+    const followerPositionBeforeStep =
+      this.follower === null ? null : { ...this.follower.position };
     if (this.follower === null) {
       this.follower = this.createFollower(target);
     } else if (
@@ -231,6 +233,9 @@ export class FollowController {
         current.observedAtMs,
         this.turnArcRouting ? 150 : this.settings.followSpeedPercent,
       );
+    }
+    if (this.turnArcRouting && followerPositionBeforeStep !== null) {
+      this.capTurnFrameMovement(followerPositionBeforeStep);
     }
     const clampedFollower = clampOverlayOriginClearOfCursor(
       this.follower.position,
@@ -436,6 +441,7 @@ export class FollowController {
     if (this.follower === null) {
       return;
     }
+
     if (this.follower.isSettledAt(target)) {
       return;
     }
@@ -457,6 +463,28 @@ export class FollowController {
         speedPercent,
       );
     }
+  }
+
+  private capTurnFrameMovement(previous: Point): void {
+    if (this.follower === null) {
+      return;
+    }
+    const dx = this.follower.position.x - previous.x;
+    const dy = this.follower.position.y - previous.y;
+    const distance = Math.hypot(dx, dy);
+    const maximumDistance = 32;
+    if (distance <= maximumDistance) {
+      return;
+    }
+    const scale = maximumDistance / distance;
+    this.follower.position = {
+      x: previous.x + dx * scale,
+      y: previous.y + dy * scale,
+    };
+    this.follower.velocity = {
+      x: this.follower.velocity.x * scale,
+      y: this.follower.velocity.y * scale,
+    };
   }
 
   private updateMotionMetrics(

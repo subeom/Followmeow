@@ -572,6 +572,40 @@ describe("follow controller", () => {
     }
   });
 
+  it("caps a reversal after sustained follower velocity to 32 DIP per frame", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      { ...defaultSettings("darwin"), catSizePercent: 75 },
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    let cursorX = 500;
+    for (let index = 1; index <= 30; index += 1) {
+      cursorX += 20;
+      controller.tick(
+        sample(index + 1, cursorX, 1_000 + index * 16),
+        1_000 + index * 16,
+      );
+    }
+    const beforeTurn = frames.at(-1);
+    cursorX -= 20;
+    controller.tick(sample(32, cursorX, 1_496), 1_496);
+    const turn = frames.at(-1);
+    expect(beforeTurn?.kind).toBe("show");
+    expect(turn?.kind).toBe("show");
+    if (beforeTurn?.kind === "show" && turn?.kind === "show") {
+      expect(
+        Math.hypot(
+          turn.bounds.x - beforeTurn.bounds.x,
+          turn.bounds.y - beforeTurn.bounds.y,
+        ),
+      ).toBeLessThanOrEqual(32);
+      expect(excludesCursor(turn, { x: cursorX, y: 400 })).toBe(true);
+    }
+  });
+
   it.each([
     [{ x: 50, y: 20 }, "top left"],
     [{ x: 1_880, y: 20 }, "top right"],
