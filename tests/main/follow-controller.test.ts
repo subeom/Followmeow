@@ -614,45 +614,61 @@ describe("follow controller", () => {
   ] as const)(
     "keeps a committed turn continuous at the %s corner (%s)",
     (cursor, _label) => {
-      const frames: RenderFrame[] = [];
-      const controller = new FollowController(
-        defaultSettings("darwin"),
-        false,
-        (frame) => frames.push(frame),
-      );
-      controller.rendererReady();
-      const initial = {
-        cursor,
-        displays: [
-          { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } },
-        ],
-        displayGeneration: 0,
-        observedAtMs: 1_000,
-        sequence: 1,
-      };
-      controller.tick(initial, 1_000);
-      const before = frames.at(-1);
-      const reversed = { ...cursor, x: cursor.x - 20 };
-      controller.tick(
-        {
-          ...initial,
-          cursor: reversed,
-          observedAtMs: 1_016,
-          sequence: 2,
-        },
-        1_016,
-      );
-      const after = frames.at(-1);
-      expect(before?.kind).toBe("show");
-      expect(after?.kind).toBe("show");
-      if (before?.kind === "show" && after?.kind === "show") {
-        expect(
-          Math.hypot(
-            after.bounds.x - before.bounds.x,
-            after.bounds.y - before.bounds.y,
-          ),
-        ).toBeLessThanOrEqual(32);
-        expect(excludesCursor(after, reversed)).toBe(true);
+      for (const catSizePercent of [50, 75, 100] as const) {
+        const frames: RenderFrame[] = [];
+        const controller = new FollowController(
+          { ...defaultSettings("darwin"), catSizePercent },
+          false,
+          (frame) => frames.push(frame),
+        );
+        controller.rendererReady();
+        const initial = {
+          cursor,
+          displays: [
+            { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } },
+          ],
+          displayGeneration: 0,
+          observedAtMs: 1_000,
+          sequence: 1,
+        };
+        controller.tick(initial, 1_000);
+        const reversed = { ...cursor, x: cursor.x - 20 };
+        controller.tick(
+          {
+            ...initial,
+            cursor: reversed,
+            observedAtMs: 1_016,
+            sequence: 2,
+          },
+          1_016,
+        );
+        for (let index = 1; index <= 40; index += 1) {
+          controller.tick(
+            {
+              ...initial,
+              cursor: reversed,
+              observedAtMs: 1_016 + index * 16,
+              sequence: index + 2,
+            },
+            1_016 + index * 16,
+          );
+        }
+        const visible = frames.filter(
+          (frame): frame is Extract<RenderFrame, { kind: "show" }> =>
+            frame.kind === "show",
+        );
+        expect(visible.length).toBeGreaterThan(20);
+        for (let index = 1; index < visible.length; index += 1) {
+          const previous = visible[index - 1]!;
+          const next = visible[index]!;
+          expect(
+            Math.hypot(
+              next.bounds.x - previous.bounds.x,
+              next.bounds.y - previous.bounds.y,
+            ),
+          ).toBeLessThanOrEqual(32);
+          expect(excludesCursor(next, reversed)).toBe(true);
+        }
       }
     },
   );

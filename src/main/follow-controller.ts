@@ -429,7 +429,7 @@ export class FollowController {
       overlaySize,
       this.settings.cursorGapDip,
       "auto",
-      this.turnArcRouting,
+      this.turnArc.activeAt(sample.observedAtMs),
     );
   }
 
