@@ -2,9 +2,11 @@
 
 Followmeow is a tray-only cursor companion for macOS 13+ and Windows 11. It
 supports x64 and arm64, follows the cursor across displays, stays transparent
-and click-through, and presents an original face-free side-profile cat. The
-Release app icon uses an original 1024 x 1024 metaphysical cat/orbit composition;
-the source and license provenance are preserved under `artwork/icon/`.
+and click-through, and renders the Cat synchronized from Deskflow v2.0.32.
+The Cat is implemented as local TypeScript state plus an inline SVG; no
+Deskflow native runtime or external artwork is loaded. The Release app icon
+uses an original 1024 x 1024 metaphysical cat/orbit composition; source and
+license provenance are preserved under `artwork/icon/`.
 
 ## Torso language label
 
@@ -46,6 +48,18 @@ Fixed quadrant modes place the cat above or below the cursor on the selected
 side without overlap. The settings window exposes all appearance, placement,
 reduced-motion, full-screen, and launch-at-login controls.
 
+## Cat motion
+
+The v0.4.0 Cat uses the rear-facing seated idle artwork from Deskflow v2.0.32,
+a 6.2-second lookback/tail cycle, a reversible 320 ms moving-to-idle transition
+with nine micro motions across 14 review samples, and a 300 ms source-change
+startle. Latin and Korean body colors remain distinct. The glyph stays upright
+and contained while the Cat body mirrors, follows the cursor, and leans.
+
+Reduced Motion selects exact endpoints and disables lookback, tail, transition
+micro motion, startle, and halo. Settled idle rendering uses the 75 ms
+low-duty cadence; static Reduced Motion still deduplicates repeated ticks.
+
 ## Development
 
 ```bash
@@ -79,6 +93,7 @@ payload.
 ## Attribution and license
 
 Followmeow is GPL-2.0-only. It is not part of Deskflow and does not copy the
-Deskflow application. See `NOTICE`, `THIRD_PARTY_NOTICES.md`, and `PRIVACY.md`
-for original artwork provenance, Deskflow behavior attribution, and privacy
-details.
+Deskflow application. The Cat data is synchronized from Deskflow commit
+`6755739860769c57861d2ac964dff03d340056d4` (tag v2.0.32). See `NOTICE`,
+`THIRD_PARTY_NOTICES.md`, `artwork/source/deskflow-v2.0.32/`, and `PRIVACY.md`
+for source, license, and privacy details.

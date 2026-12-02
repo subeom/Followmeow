@@ -3,12 +3,18 @@ Copyright (c) 2026 subeomlee
 
 Followmeow is licensed under GPL-2.0-only. See LICENSE.
 
-The original face-free side-profile cat artwork and visual direction were
-created for this project by subeomlee. The approved source plates are preserved
-unchanged at artwork/source/cat-poses.svg, artwork/source/05-turn.svg, and
-artwork/visual-spec.md. Source hashes are recorded in artwork/source-manifest.json.
-Normalized runtime assets preserve the approved proportions and palette. They
-do not use or recreate GitHub/Octocat geometry.
+The original face-free side-profile Cat artwork and visual direction were
+created for this project by subeomlee. The approved historical source plates are
+preserved unchanged at artwork/source/cat-poses.svg, artwork/source/05-turn.svg,
+and artwork/visual-spec.md. Source hashes are recorded in
+artwork/source-manifest.json.
+
+Followmeow 0.4.0 runtime Cat vectors and pure state formulas are independently
+reexpressed in TypeScript from Deskflow commit
+6755739860769c57861d2ac964dff03d340056d4, tag v2.0.32. Exact upstream paths,
+revision, and license notice are preserved under
+artwork/source/deskflow-v2.0.32/. No Deskflow native runtime is copied, linked,
+or packaged.
 
 The original Followmeow application icon is preserved at
 artwork/icon/followmeow-metaphysical-icon.png and copied byte-for-byte to

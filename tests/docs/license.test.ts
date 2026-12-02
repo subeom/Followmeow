@@ -52,6 +52,9 @@ describe("project notices", () => {
       ]),
     );
     expect(manifest.copiedRuntimeCode).toBe(false);
+    expect(readFileSync("THIRD_PARTY_NOTICES.md", "utf8")).toContain(
+      "6755739860769c57861d2ac964dff03d340056d4",
+    );
   });
 
   it("documents an honest four-platform release gate", () => {
