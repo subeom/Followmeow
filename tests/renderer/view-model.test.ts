@@ -177,6 +177,31 @@ describe("renderer view model", () => {
     expect(turn.movingNearPath).not.toBe(noHeading.movingNearPath);
   });
 
+  it("applies Deskflow facingScaleX only to the body path", () => {
+    const base: RenderFrame = {
+      kind: "show",
+      sequence: 1,
+      observedAtMs: 0,
+      bounds: { x: 0, y: 0, width: 144, height: 96 },
+      catSizePercent: 100,
+      opacityPercent: 100,
+      tiltDegrees: 0,
+      motion: "walk",
+      facesRight: true,
+      glyph: "A",
+      phaseMs: 100,
+      cat: REST_CAT_FRAME,
+    };
+    const full = toViewModel(base);
+    const compressed = toViewModel({
+      ...base,
+      cat: { ...base.cat, facingScaleX: 0.8 },
+    });
+
+    expect(compressed.movingNearPath).not.toBe(full.movingNearPath);
+    expect(compressed.glyphTopPercent).toBe(full.glyphTopPercent);
+  });
+
   it("preserves the exact outgoing idle lookback and tail at transition start", () => {
     const lookBack = {
       phase: "glanceHold" as const,

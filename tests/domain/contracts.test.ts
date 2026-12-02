@@ -22,6 +22,7 @@ const cat: CatRenderFrame = {
   startleGlyph: "hidden",
   sourceTransitionProgress: 1,
   bodyHeadingRadians: 0,
+  facingScaleX: 1,
   reducedMotion: false,
   lookBack: {
     phase: "rearHold",

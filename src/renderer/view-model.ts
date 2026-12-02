@@ -168,7 +168,7 @@ function renderCatGeometry(
   const normalPose = catPose(normalMotion, frame.phaseMs, false);
   const baseOptions = {
     facingRight: frame.facesRight,
-    facingScaleX: 1,
+    facingScaleX: frame.cat.facingScaleX,
     headingRadians: frame.cat.bodyHeadingRadians,
     lookBack: frame.cat.lookBack,
     tail: frame.cat.tail,
@@ -189,7 +189,7 @@ function renderCatGeometry(
     const glyphCenter = catBodyPoint(
       languageCenter(normalPose),
       frame.facesRight,
-      1,
+      frame.cat.facingScaleX,
       frame.cat.bodyHeadingRadians,
     );
     const isIdle = frame.motion === "idle";

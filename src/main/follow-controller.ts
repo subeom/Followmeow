@@ -11,8 +11,14 @@ import {
   desiredOverlayOrigin,
   desiredOverlayOriginForPlacement,
   findContainingDisplay,
-  selectTurnArcCorridor,
 } from "../domain/geometry";
+import {
+  advanceFacing,
+  advanceCatLean,
+  facingDirection,
+  initialFacingState,
+  type FacingState,
+} from "../domain/facing";
 import {
   advanceCatIdleLookBack,
   advanceCatIdleTail,
@@ -37,13 +43,11 @@ import {
   initialCatTransitionState,
 } from "../domain/cat-transition";
 import {
-  SpringFollower,
-  TiltSpring,
-  TurnArc,
-  TurnTracker,
-  TURN_DISPLACEMENT_DIP,
-  chooseMotionState,
-} from "../domain/motion";
+  advancePursuit,
+  initialPursuitState,
+  PURSUIT_FRAME_CAP_MS,
+  type PursuitState,
+} from "../domain/pursuit";
 import { evaluateVisibility } from "../domain/policy";
 import {
   MAX_FRAME_STEPS,
@@ -58,8 +62,6 @@ import {
   type RenderFrame,
 } from "../domain/types";
 
-const FIXED_STEP_SECONDS = 1 / 60;
-
 export class FollowController {
   private overlayReady = false;
   private quitting = false;
@@ -67,19 +69,19 @@ export class FollowController {
   private lastVisualKey: string | null = null;
   private previousDisplayGeneration: number | null = null;
   private lastSample: CursorSample | null = null;
-  private follower: SpringFollower | null = null;
-  private followerNeedsReset = false;
-  private heading: Point = { x: 1, y: 0 };
+  private pursuitState: PursuitState | null = null;
+  private previousTarget: Point | null = null;
+  private previousTargetAtMs: number | null = null;
+  private pursuitNeedsReset = true;
+  private targetHeading: Point = { x: 1, y: 0 };
   private facesRight = true;
+  private facingState: FacingState = initialFacingState(true);
+  private facingStartedAtMs: number | null = null;
+  private facingScaleX = 1;
+  private catLeanHeadingRadians = 0;
   private motion: MotionState = "idle";
-  private normalMotionState: Exclude<MotionState, "turn"> = "idle";
   private motionStartedAtMs = 0;
-  private lastMovementAtMs = 0;
   private automaticLanguage: LanguageObservation | null = null;
-  private readonly turns = new TurnTracker();
-  private readonly tilt = new TiltSpring();
-  private readonly turnArc = new TurnArc();
-  private turnArcRouting = false;
   private catLookBackState = initialCatIdleLookBackState();
   private catTailState = initialCatIdleTailState(0x6d2b79f5);
   private catTransitionState = initialCatTransitionState();
@@ -101,9 +103,6 @@ export class FollowController {
     private settings: AppSettings,
     private reducedMotion: boolean,
     private readonly emit: (frame: RenderFrame) => void,
-    private readonly createFollower: (initial: Point) => SpringFollower = (
-      initial,
-    ) => new SpringFollower(initial),
   ) {}
 
   rendererReady(): void {
@@ -123,7 +122,7 @@ export class FollowController {
       return;
     }
     if (geometryChanged) {
-      this.followerNeedsReset = true;
+      this.pursuitNeedsReset = true;
     }
   }
 
@@ -213,111 +212,136 @@ export class FollowController {
       return;
     }
 
-    const followerPositionBeforeStep =
-      this.follower === null ? null : { ...this.follower.position };
-    if (this.follower === null) {
-      this.follower = this.createFollower(target);
-    } else if (
-      !sameDisplay ||
-      this.followerNeedsReset
-    ) {
-      this.follower.reset(target);
-      this.followerNeedsReset = false;
-    } else if (this.reducedMotion) {
-      if (!this.follower.isSettledAt(target)) {
-        this.follower.reset(target);
-      }
-    } else if (!this.follower.isSettledAt(target)) {
-      this.advanceSpring(
-        target,
-        current.observedAtMs,
-        this.turnArcRouting ? 150 : this.settings.followSpeedPercent,
-      );
-    }
-    if (this.turnArcRouting && followerPositionBeforeStep !== null) {
-      this.capTurnFrameMovement(followerPositionBeforeStep);
-    }
-    const clampedFollower = clampOverlayOriginClearOfCursor(
-      this.follower.position,
-      current.cursor,
-      display,
-      overlaySize,
-      this.turnArcRouting ? 0 : this.settings.cursorGapDip,
-      "auto",
-      this.turnArcRouting,
+    const targetElapsedMs =
+      this.previousTargetAtMs === null
+        ? 0
+        : Math.max(0, current.observedAtMs - this.previousTargetAtMs);
+    const targetSpeed =
+      this.previousTarget === null || targetElapsedMs <= 0
+        ? 0
+        : (
+            Math.hypot(
+              target.x - this.previousTarget.x,
+              target.y - this.previousTarget.y,
+            ) *
+            1_000
+          ) / targetElapsedMs;
+    const sampleElapsedMs =
+      this.lastSample === null
+        ? 0
+        : Math.max(0, current.observedAtMs - this.lastSample.observedAtMs);
+    const substepCount = Math.max(
+      1,
+      Math.min(
+        MAX_FRAME_STEPS,
+        sampleElapsedMs <= 0
+          ? 1
+          : Math.round(sampleElapsedMs / PURSUIT_FRAME_CAP_MS),
+      ),
     );
-    if (clampedFollower === null) {
-      this.resetMotion();
-      this.emitHide("screen-unknown", nowMs);
-      return;
-    }
-    if (
-      clampedFollower.x !== this.follower.position.x ||
-      clampedFollower.y !== this.follower.position.y
-    ) {
-      if (this.turnArcRouting) {
+    const substepMs =
+      sampleElapsedMs <= 0
+        ? 0
+        : Math.min(PURSUIT_FRAME_CAP_MS, sampleElapsedMs / substepCount);
+    const initialize =
+      this.pursuitState === null ||
+      this.pursuitNeedsReset ||
+      !sameDisplay;
+    let pursuitState =
+      this.pursuitState ?? initialPursuitState(target);
+    let movementX = 0;
+    for (let index = 0; index < substepCount; index += 1) {
+      const step = advancePursuit(pursuitState, {
+        target,
+        targetSpeed,
+        elapsedMs: substepMs,
+        initialize: initialize && index === 0,
+        reducedMotion: this.reducedMotion,
+        speedMultiplier: this.settings.followSpeedPercent / 100,
+      });
+      if (step === null) {
         this.resetMotion();
         this.emitHide("screen-unknown", nowMs);
         return;
       }
-      this.follower.reset(clampedFollower);
+      pursuitState = step.state;
+      movementX += step.movement.x;
     }
+    this.pursuitState = pursuitState;
+    this.pursuitNeedsReset = false;
+    this.previousTarget = { ...target };
+    this.previousTargetAtMs = current.observedAtMs;
 
-    const previousObservedAtMs =
-      this.lastSample === null
-        ? current.observedAtMs
-        : this.lastSample.observedAtMs;
-    const metrics = this.updateMotionMetrics(current, nowMs, target);
-    const nextNormalState = chooseMotionState(
-      this.normalMotionState,
-      metrics,
+    const requestedFacesRight = facingDirection(
+      this.facingState.facesRight,
+      movementX,
+    );
+    if (
+      !this.facingState.turning &&
+      requestedFacesRight !== this.facingState.facesRight
+    ) {
+      this.facingStartedAtMs = nowMs;
+    }
+    const facingElapsedMs =
+      this.facingStartedAtMs === null
+        ? 0
+        : Math.max(0, nowMs - this.facingStartedAtMs);
+    const facing = advanceFacing(
+      this.facingState,
+      requestedFacesRight,
+      facingElapsedMs,
       this.reducedMotion,
     );
-    if (nextNormalState === "turn") {
-      throw new Error("normal motion state cannot be turn");
+    this.facingState = facing.state;
+    this.facesRight = facing.frame.facesRight;
+    this.facingScaleX = facing.frame.horizontalScale;
+    if (!facing.frame.turning) {
+      this.facingStartedAtMs = null;
     }
-    this.normalMotionState = nextNormalState;
-    const turnActive = this.turns.activeAt(nowMs) && !this.reducedMotion;
-    const state = turnActive ? "turn" : nextNormalState;
-    if (state !== this.motion) {
-      this.motion = state;
+
+    for (let index = 0; index < substepCount; index += 1) {
+      this.catLeanHeadingRadians = advanceCatLean(
+        this.catLeanHeadingRadians,
+        {
+          x: pursuitState.position.x + overlaySize.width / 2,
+          y: -(pursuitState.position.y + overlaySize.height / 2),
+        },
+        { x: current.cursor.x, y: -current.cursor.y },
+        substepMs,
+        pursuitState.motionState !== "idle",
+        this.reducedMotion,
+        facing.frame.facesRight,
+      );
+    }
+
+    const motionState = pursuitState.motionState;
+    if (motionState !== this.motion) {
+      this.motion = motionState;
       this.motionStartedAtMs = nowMs;
     }
     const phaseMs = Math.max(0, nowMs - this.motionStartedAtMs);
-    const cat = this.advanceCatFrame(state, phaseMs, nowMs);
+    const cat = this.advanceCatFrame(motionState, phaseMs, nowMs);
 
     const frame: RenderFrame = {
       kind: "show",
       sequence: 0,
       observedAtMs: nowMs,
       bounds: {
-        x: this.follower.position.x,
-        y: this.follower.position.y,
+        x: pursuitState.position.x,
+        y: pursuitState.position.y,
         ...overlaySize,
       },
       catSizePercent: this.settings.catSizePercent,
       opacityPercent: this.settings.opacityPercent,
-      motion: state,
+      motion: motionState,
       facesRight: this.facesRight,
       glyph: this.resolveGlyph(nowMs),
       phaseMs,
-      tiltDegrees: this.tilt.step(
-        this.follower.velocity,
-        current.cursor.y -
-          (this.follower.position.y + overlaySize.height / 2),
-        current.observedAtMs - previousObservedAtMs,
-        this.reducedMotion,
-      ),
+      tiltDegrees: 0,
       cat,
     };
+    this.lastSample = current;
     this.emitVisual(frame);
-    if (
-      this.turnArcRouting &&
-      !this.turnArc.activeAt(nowMs) &&
-      this.follower.isSettledAt(target)
-    ) {
-      this.turnArcRouting = false;
-    }
   }
 
   private targetOrigin(
@@ -330,11 +354,11 @@ export class FollowController {
       const catIsLeft =
         placement === "topLeft" || placement === "bottomLeft";
       this.facesRight = catIsLeft;
-      this.heading = { x: catIsLeft ? 1 : -1, y: 0 };
+      this.targetHeading = { x: catIsLeft ? 1 : -1, y: 0 };
       return clampOverlayOriginClearOfCursor(
         desiredOverlayOriginForPlacement(
           sample.cursor,
-          this.heading,
+          this.targetHeading,
           overlaySize,
           this.settings.cursorGapDip,
           placement,
@@ -347,80 +371,20 @@ export class FollowController {
       );
     }
     if (this.lastSample !== null) {
-      if (this.turnArcRouting) {
-        this.heading = this.turnArc.headingAt(sample.observedAtMs);
-      }
       const deltaX = sample.cursor.x - this.lastSample.cursor.x;
       const deltaY = sample.cursor.y - this.lastSample.cursor.y;
       const distance = Math.hypot(deltaX, deltaY);
-      const previousFacesRight = this.facesRight;
-      const desiredFacesRight =
-        deltaX > 0 ? true : deltaX < 0 ? false : null;
-      const turnWasActive = this.turns.activeAt(sample.observedAtMs);
-      const turnActive =
-        turnWasActive ||
-        this.turns.update(
-          deltaX,
-          previousFacesRight,
-          desiredFacesRight,
-          sample.observedAtMs,
-        );
-      if (
-        !turnWasActive &&
-        turnActive &&
-        desiredFacesRight !== null &&
-        previousFacesRight !== desiredFacesRight
-      ) {
-        this.facesRight = desiredFacesRight;
-        const candidateLength = Math.hypot(deltaX, deltaY);
-        const desiredHeading =
-          candidateLength >= 0.5
-            ? {
-                x: deltaX / candidateLength,
-                y: deltaY / candidateLength,
-              }
-            : {
-                x: desiredFacesRight ? 1 : -1,
-                y: 0,
-              };
-        if (this.reducedMotion) {
-          this.heading = desiredHeading;
-          this.turnArcRouting = false;
-        } else {
-          const corridor = selectTurnArcCorridor(
-            sample.cursor,
-            display,
-            overlaySize,
-            this.settings.cursorGapDip,
-          );
-          if (corridor === null) {
-            return null;
-          }
-          this.turnArc.start(
-            this.heading,
-            desiredHeading,
-            sample.observedAtMs,
-            corridor,
-          );
-          this.turnArcRouting = true;
-          this.heading = this.turnArc.headingAt(sample.observedAtMs);
-        }
-      }
-      if (
-        distance >= 0.5 &&
-        !turnWasActive &&
-        !this.turnArcRouting &&
-        Math.abs(deltaX) >= TURN_DISPLACEMENT_DIP &&
-        desiredFacesRight !== null &&
-        desiredFacesRight === this.facesRight
-      ) {
-        this.heading = { x: deltaX / distance, y: deltaY / distance };
+      if (distance >= 0.5) {
+        this.targetHeading = {
+          x: deltaX / distance,
+          y: deltaY / distance,
+        };
       }
     }
     return clampOverlayOriginClearOfCursor(
       desiredOverlayOrigin(
         sample.cursor,
-        this.heading,
+        this.targetHeading,
         overlaySize,
         this.settings.cursorGapDip,
       ),
@@ -429,108 +393,7 @@ export class FollowController {
       overlaySize,
       this.settings.cursorGapDip,
       "auto",
-      this.turnArc.activeAt(sample.observedAtMs),
     );
-  }
-
-  private advanceSpring(
-    target: Point,
-    sampleTimeMs: number,
-    speedPercent = this.settings.followSpeedPercent,
-  ): void {
-    if (this.follower === null) {
-      return;
-    }
-
-    if (this.follower.isSettledAt(target)) {
-      return;
-    }
-    const elapsedMs =
-      this.lastSample === null
-        ? 0
-        : Math.max(0, sampleTimeMs - this.lastSample.observedAtMs);
-    const stepCount = Math.min(
-      MAX_FRAME_STEPS,
-      Math.max(
-        this.turnArcRouting ? 2 : 1,
-        Math.round(elapsedMs / (FIXED_STEP_SECONDS * 1_000)),
-      ),
-    );
-    for (let index = 0; index < stepCount; index += 1) {
-      this.follower.step(
-        target,
-        FIXED_STEP_SECONDS,
-        speedPercent,
-      );
-    }
-  }
-
-  private capTurnFrameMovement(previous: Point): void {
-    if (this.follower === null) {
-      return;
-    }
-    const dx = this.follower.position.x - previous.x;
-    const dy = this.follower.position.y - previous.y;
-    const distance = Math.hypot(dx, dy);
-    const maximumDistance = 32;
-    if (distance <= maximumDistance) {
-      return;
-    }
-    const scale = maximumDistance / distance;
-    this.follower.position = {
-      x: previous.x + dx * scale,
-      y: previous.y + dy * scale,
-    };
-    this.follower.velocity = {
-      x: this.follower.velocity.x * scale,
-      y: this.follower.velocity.y * scale,
-    };
-  }
-
-  private updateMotionMetrics(
-    sample: CursorSample,
-    nowMs: number,
-    target: Point,
-  ): {
-    speed: number;
-    displacement: number;
-    lag: number;
-    stoppedMs: number;
-  } {
-    const previous = this.lastSample;
-    const displacement =
-      previous === null
-        ? 0
-        : Math.hypot(
-            sample.cursor.x - previous.cursor.x,
-            sample.cursor.y - previous.cursor.y,
-          );
-    const elapsedMs =
-      previous === null
-        ? 0
-        : Math.max(0, sample.observedAtMs - previous.observedAtMs);
-    const speed = elapsedMs > 0 ? (displacement * 1_000) / elapsedMs : 0;
-    if (previous === null || speed >= 0.5) {
-      this.lastMovementAtMs = nowMs;
-    }
-
-    const lag = this.turnArcRouting
-      ? 0
-      : (
-      this.follower === null
-        ? 0
-        : Math.hypot(
-            target.x - this.follower.position.x,
-            target.y - this.follower.position.y,
-          )
-      );
-    this.lastSample = sample;
-    return {
-      speed,
-      displacement,
-      lag,
-      stoppedMs: Math.max(0, nowMs - this.lastMovementAtMs),
-    };
   }
 
   private resolveGlyph(nowMs: number): LanguageGlyph {
@@ -695,7 +558,8 @@ export class FollowController {
       previousGlyph: this.catPreviousGlyph,
       startleGlyph,
       sourceTransitionProgress,
-      bodyHeadingRadians: Math.atan2(-this.heading.y, this.heading.x),
+      bodyHeadingRadians: this.catLeanHeadingRadians,
+      facingScaleX: this.facingScaleX,
       reducedMotion: this.reducedMotion,
       lookBack: lookBackStep.frame,
       tail: tailFrame,
@@ -753,24 +617,22 @@ export class FollowController {
     return this.lastEmittedSequence + 1;
   }
 
-  private resetMotion(preserveFollower = false): void {
-    this.turns.reset();
-    this.turnArc.reset();
-    this.turnArcRouting = false;
-    this.tilt.reset();
-    if (!preserveFollower) {
-      this.follower = null;
-      this.followerNeedsReset = false;
-    } else if (this.follower !== null) {
-      this.followerNeedsReset = true;
-    }
+  private resetMotion(_preservePursuit = false): void {
+    this.pursuitState = null;
+    this.pursuitNeedsReset = true;
+    this.previousTarget = null;
+    this.previousTargetAtMs = null;
+    this.facingState = initialFacingState(this.facesRight);
+    this.facingStartedAtMs = null;
+    this.facingScaleX = 1;
+    this.catLeanHeadingRadians = this.facesRight ? 0 : Math.PI;
     this.lastSample = null;
-    this.heading = { x: 1, y: 0 };
+    this.targetHeading = { x: 1, y: 0 };
     this.facesRight = true;
+    this.facingState = initialFacingState(true);
+    this.catLeanHeadingRadians = 0;
     this.motion = "idle";
-    this.normalMotionState = "idle";
     this.motionStartedAtMs = 0;
-    this.lastMovementAtMs = 0;
     this.catLookBackState = initialCatIdleLookBackState();
     this.catTailState = initialCatIdleTailState(0x6d2b79f5);
     this.catTransitionState = initialCatTransitionState();
