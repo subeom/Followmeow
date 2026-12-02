@@ -250,6 +250,23 @@ export class FollowController {
     let pursuitState =
       this.pursuitState ?? initialPursuitState(target);
     let movementX = 0;
+    const fixedPlacementFacesRight =
+      this.settings.cursorPlacement === "auto"
+        ? null
+        : this.settings.cursorPlacement === "topLeft" ||
+          this.settings.cursorPlacement === "bottomLeft";
+    if (initialize && fixedPlacementFacesRight !== null) {
+      this.facingState = initialFacingState(fixedPlacementFacesRight);
+      this.facingStartedAtMs = null;
+      this.catLeanHeadingRadians =
+        fixedPlacementFacesRight ? 0 : Math.PI;
+    }
+    const leanFacesRight =
+      fixedPlacementFacesRight ??
+      facingDirection(
+        this.facingState.facesRight,
+        target.x - pursuitState.position.x,
+      );
     for (let index = 0; index < substepCount; index += 1) {
       const step = advancePursuit(pursuitState, {
         target,
@@ -265,6 +282,18 @@ export class FollowController {
         return;
       }
       pursuitState = step.state;
+      this.catLeanHeadingRadians = advanceCatLean(
+        this.catLeanHeadingRadians,
+        {
+          x: pursuitState.position.x + overlaySize.width / 2,
+          y: -(pursuitState.position.y + overlaySize.height / 2),
+        },
+        { x: current.cursor.x, y: -current.cursor.y },
+        substepMs,
+        pursuitState.motionState !== "idle",
+        this.reducedMotion,
+        leanFacesRight,
+      );
       movementX += step.movement.x;
     }
     this.pursuitState = pursuitState;
@@ -272,10 +301,9 @@ export class FollowController {
     this.previousTarget = { ...target };
     this.previousTargetAtMs = current.observedAtMs;
 
-    const requestedFacesRight = facingDirection(
-      this.facingState.facesRight,
-      movementX,
-    );
+    const requestedFacesRight =
+      fixedPlacementFacesRight ??
+      facingDirection(this.facingState.facesRight, movementX);
     if (
       !this.facingState.turning &&
       requestedFacesRight !== this.facingState.facesRight
@@ -297,21 +325,6 @@ export class FollowController {
     this.facingScaleX = facing.frame.horizontalScale;
     if (!facing.frame.turning) {
       this.facingStartedAtMs = null;
-    }
-
-    for (let index = 0; index < substepCount; index += 1) {
-      this.catLeanHeadingRadians = advanceCatLean(
-        this.catLeanHeadingRadians,
-        {
-          x: pursuitState.position.x + overlaySize.width / 2,
-          y: -(pursuitState.position.y + overlaySize.height / 2),
-        },
-        { x: current.cursor.x, y: -current.cursor.y },
-        substepMs,
-        pursuitState.motionState !== "idle",
-        this.reducedMotion,
-        facing.frame.facesRight,
-      );
     }
 
     const motionState = pursuitState.motionState;

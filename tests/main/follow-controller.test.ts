@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { defaultSettings } from "../../src/domain/settings";
-import type { CursorSample, RenderFrame } from "../../src/domain/types";
+import { desiredOverlayOriginForPlacement } from "../../src/domain/geometry";
+import { advanceCatLean } from "../../src/domain/facing";
+import {
+  advancePursuit,
+  initialPursuitState,
+} from "../../src/domain/pursuit";
+import {
+  overlaySizeForPercent,
+  type CursorSample,
+  type RenderFrame,
+} from "../../src/domain/types";
 import { FollowController } from "../../src/main/follow-controller";
 
 const sample = (
@@ -145,6 +155,94 @@ describe("follow controller", () => {
   });
 
   it.each([
+    { x: 600, y: 450 },
+    { x: 600, y: 350 },
+    { x: 400, y: 450 },
+    { x: 400, y: 350 },
+    { x: 500, y: 600 },
+    { x: 500, y: 200 },
+    { x: 450, y: 425.25 },
+  ])(
+    "interleaves Cat lean after each intermediate pursuit step to $x,$y",
+    (nextCursor) => {
+      const frames: RenderFrame[] = [];
+      const settings = {
+        ...defaultSettings("darwin"),
+        cursorPlacement: "bottomRight" as const,
+      };
+      const controller = new FollowController(
+        settings,
+        false,
+        (frame) => frames.push(frame),
+      );
+      controller.rendererReady();
+      controller.tick(sample(1, 500, 1_000), 1_000);
+      controller.tick(
+        {
+          ...sample(2, nextCursor.x, 1_016),
+          cursor: nextCursor,
+        },
+        1_016,
+      );
+
+      const size = overlaySizeForPercent(settings.catSizePercent);
+      const initialTarget = desiredOverlayOriginForPlacement(
+        { x: 500, y: 400 },
+        { x: 1, y: 0 },
+        size,
+        settings.cursorGapDip,
+        "bottomRight",
+      );
+      const target = desiredOverlayOriginForPlacement(
+        nextCursor,
+        { x: 1, y: 0 },
+        size,
+        settings.cursorGapDip,
+        "bottomRight",
+      );
+      const targetSpeed =
+        Math.hypot(
+          target.x - initialTarget.x,
+          target.y - initialTarget.y,
+        ) *
+        1_000 /
+        16;
+      let pursuit = initialPursuitState(initialTarget);
+      let expectedLean = Math.PI;
+      for (let index = 0; index < 2; index += 1) {
+        const step = advancePursuit(pursuit, {
+          target,
+          targetSpeed,
+          elapsedMs: 8,
+          initialize: false,
+          reducedMotion: false,
+          speedMultiplier: settings.followSpeedPercent / 100,
+        })!;
+        pursuit = step.state;
+        expectedLean = advanceCatLean(
+          expectedLean,
+          {
+            x: pursuit.position.x + size.width / 2,
+            y: -(pursuit.position.y + size.height / 2),
+          },
+          { x: nextCursor.x, y: -nextCursor.y },
+          8,
+          pursuit.motionState !== "idle",
+          false,
+          false,
+        );
+      }
+
+      expect(frames.at(-1)).toMatchObject({
+        kind: "show",
+        cat: {
+          bodyHeadingRadians: expectedLean,
+        },
+      });
+    },
+  );
+
+  it.each([
     [75, 8.64],
     [100, 11.52],
     [150, 17.28],
@@ -196,10 +294,13 @@ describe("follow controller", () => {
 
     expect(frames.at(-1)).toMatchObject({
       kind: "show",
-      facesRight: true,
+      facesRight: false,
       bounds: {
         width: 50,
         height: 47,
+      },
+      cat: {
+        bodyHeadingRadians: -Math.PI,
       },
     });
     if (frames.at(-1)?.kind === "show") {
