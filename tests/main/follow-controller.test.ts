@@ -37,6 +37,19 @@ function excludesCursor(
   );
 }
 
+function excludesExpandedCursor(
+  frame: Extract<RenderFrame, { kind: "show" }>,
+  cursor: Readonly<{ x: number; y: number }>,
+  gap: number,
+): boolean {
+  return (
+    frame.bounds.x >= cursor.x + gap ||
+    frame.bounds.x + frame.bounds.width <= cursor.x - gap ||
+    frame.bounds.y >= cursor.y + gap ||
+    frame.bounds.y + frame.bounds.height <= cursor.y - gap
+  );
+}
+
 describe("follow controller", () => {
   it("emits ordered show frames and a manual torso glyph", () => {
     const frames: RenderFrame[] = [];
@@ -309,6 +322,192 @@ describe("follow controller", () => {
         frames.at(-1).bounds.y + frames.at(-1).bounds.height,
       ).toBeLessThanOrEqual(396);
       expect(excludesCursor(frames.at(-1), { x: 500, y: 400 })).toBe(true);
+    }
+  });
+
+  it("faces the cursor after fixed top-right placement falls back at an edge", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      {
+        ...defaultSettings("darwin"),
+        catSizePercent: 75,
+        cursorGapDip: 4,
+        cursorPlacement: "topRight",
+      },
+      true,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(
+      {
+        ...sample(1, 1_919, 1_000),
+        cursor: { x: 1_919, y: 7 },
+      },
+      1_000,
+    );
+
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      facesRight: true,
+      cat: {
+        bodyHeadingRadians: 0,
+      },
+    });
+    if (frames.at(-1)?.kind === "show") {
+      expect(excludesCursor(frames.at(-1), { x: 1_919, y: 7 })).toBe(true);
+    }
+  });
+
+  it("routes a reversal around the cursor at the exact pursuit rate", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    const initial = frames.at(-1);
+    expect(initial?.kind).toBe("show");
+
+    for (let index = 1; index <= 24; index += 1) {
+      controller.tick(
+        sample(index + 1, 480, 1_000 + index * 16),
+        1_000 + index * 16,
+      );
+    }
+
+    const shown = frames.filter(
+      (frame): frame is Extract<RenderFrame, { kind: "show" }> =>
+        frame.kind === "show" &&
+        frame.sequence > 1,
+    );
+    expect(shown.length).toBeGreaterThan(2);
+    for (const frame of shown) {
+      expect(
+        excludesExpandedCursor(
+          frame,
+          { x: 480, y: 400 },
+          7,
+        ),
+      ).toBe(true);
+    }
+    for (let index = 1; index < shown.length; index += 1) {
+      if (shown[index].sequence === shown[index - 1].sequence + 1) {
+        expect(
+          Math.hypot(
+            shown[index].bounds.x - shown[index - 1].bounds.x,
+            shown[index].bounds.y - shown[index - 1].bounds.y,
+          ),
+        ).toBeLessThanOrEqual(11.52 + 1e-9);
+      }
+    }
+    if (initial?.kind !== "show") {
+      throw new Error("expected initial show frame");
+    }
+    const initialY = initial.bounds.y;
+    const deepestY = Math.max(...shown.map((frame) => frame.bounds.y));
+    const deepestIndex = shown.findIndex(
+      (frame) => frame.bounds.y === deepestY,
+    );
+    expect(deepestY).toBeGreaterThan(initialY);
+    expect(deepestIndex).toBe(0);
+    expect(
+      shown
+        .slice(deepestIndex)
+        .every(
+          (frame, index, framesAfterWaypoint) =>
+            index === 0 ||
+            frame.bounds.y <= framesAfterWaypoint[index - 1].bounds.y,
+        ),
+    ).toBe(true);
+  });
+
+  it("keeps a routed edge reversal inside the display and continuous", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 1_900, 1_000), 1_000);
+
+    for (let index = 1; index <= 24; index += 1) {
+      controller.tick(
+        sample(index + 1, 1_880, 1_000 + index * 16),
+        1_000 + index * 16,
+      );
+    }
+
+    const shown = frames.filter(
+      (frame): frame is Extract<RenderFrame, { kind: "show" }> =>
+        frame.kind === "show",
+    );
+    expect(shown.length).toBeGreaterThan(3);
+    for (const frame of shown) {
+      expect(
+        frame.bounds.x,
+      ).toBeGreaterThanOrEqual(7);
+      expect(
+        frame.bounds.x + frame.bounds.width,
+      ).toBeLessThanOrEqual(1_913);
+      expect(
+        excludesExpandedCursor(
+          frame,
+          { x: frame.observedAtMs === 1_000 ? 1_900 : 1_880, y: 400 },
+          7,
+        ),
+      ).toBe(true);
+    }
+    expect(frames.some((frame) => frame.kind === "hide")).toBe(true);
+  });
+
+  it("hides rather than pursuing through a display without a corridor", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    const tiny: CursorSample = {
+      ...sample(1, 25, 1_000),
+      cursor: { x: 25, y: 25 },
+      displays: [
+        { id: 1, bounds: { x: 0, y: 0, width: 50, height: 50 } },
+      ],
+    };
+    controller.tick(tiny, 1_000);
+
+    expect(frames.at(-1)).toEqual({
+      kind: "hide",
+      sequence: 1,
+      observedAtMs: 1_000,
+      reason: "screen-unknown",
+    });
+  });
+
+  it("snaps once to a collision-safe auto target in reduced motion", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      true,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    controller.tick(sample(2, 480, 1_016), 1_016);
+
+    const final = frames.at(-1);
+    expect(final).toMatchObject({
+      kind: "show",
+      motion: "idle",
+      sequence: 2,
+    });
+    if (final?.kind === "show") {
+      expect(excludesCursor(final, { x: 480, y: 400 })).toBe(true);
+      expect(final.bounds.x).toBe(487);
     }
   });
 

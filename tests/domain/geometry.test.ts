@@ -5,6 +5,7 @@ import {
   desiredOverlayOrigin,
   desiredOverlayOriginForPlacement,
   findContainingDisplay,
+  planCursorAvoidanceRoute,
 } from "../../src/domain/geometry";
 import {
   OVERLAY_SIZE,
@@ -150,6 +151,135 @@ describe("display geometry", () => {
         primary,
       ),
     ).toEqual({ x: 27, y: 352 });
+  });
+
+  it("routes a side reversal through a collision-free lower waypoint", () => {
+    const cursor = { x: 480, y: 400 };
+    const size = { width: 33, height: 31 };
+    const start = { x: 460, y: 384.5 };
+    const target = { x: 487, y: 384.5 };
+    const route = planCursorAvoidanceRoute(
+      start,
+      target,
+      cursor,
+      primary,
+      size,
+      7,
+    );
+
+    expect(route.kind).toBe("waypoint");
+    if (route.kind !== "waypoint") {
+      throw new Error("expected waypoint route");
+    }
+    expect(route.side).toBe("below");
+    expect(route.waypoint.y).toBeGreaterThanOrEqual(cursor.y + 7);
+    for (let segment = 0; segment < 2; segment += 1) {
+      let clearedStart = segment === 1;
+      for (let index = 0; index <= 100; index += 1) {
+        const progress = index / 100;
+        const point =
+          segment === 0
+            ? {
+                x:
+                  start.x +
+                  (route.waypoint.x - start.x) * progress,
+                y:
+                  start.y +
+                  (route.waypoint.y - start.y) * progress,
+              }
+            : {
+                x:
+                  route.waypoint.x +
+                  (target.x - route.waypoint.x) * progress,
+                y:
+                  route.waypoint.y +
+                  (target.y - route.waypoint.y) * progress,
+              };
+        const clears =
+          point.x >= cursor.x + 7 ||
+          point.x + size.width <= cursor.x - 7 ||
+          point.y >= cursor.y + 7 ||
+          point.y + size.height <= cursor.y - 7;
+        clearedStart ||= clears;
+        if (clearedStart) {
+          expect(clears).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("rejects a crossing route when no cursor corridor fits", () => {
+    const tiny = {
+      id: 5,
+      bounds: { x: 0, y: 0, width: 50, height: 50 },
+    };
+    expect(
+      planCursorAvoidanceRoute(
+        { x: 7, y: 7 },
+        { x: 10, y: 7 },
+        { x: 25, y: 25 },
+        tiny,
+        { width: 33, height: 31 },
+        7,
+      ),
+    ).toEqual({ kind: "unavailable" });
+  });
+
+  it("keeps both waypoint segments clear for an initially safe follower", () => {
+    const cursor = { x: 500, y: 500 };
+    const size = { width: 33, height: 31 };
+    const start = { x: 450, y: 500 };
+    const target = { x: 507, y: 508 };
+    const route = planCursorAvoidanceRoute(
+      start,
+      target,
+      cursor,
+      primary,
+      size,
+      7,
+    );
+
+    expect(route.kind).not.toBe("unavailable");
+    if (route.kind === "unavailable") {
+      throw new Error("expected safe route");
+    }
+    for (let index = 0; index <= 100; index += 1) {
+      const progress = index / 100;
+      const points =
+        route.kind === "direct"
+          ? [
+              {
+                x: start.x + (target.x - start.x) * progress,
+                y: start.y + (target.y - start.y) * progress,
+              },
+            ]
+          : [
+              {
+                x:
+                  start.x +
+                  (route.waypoint.x - start.x) * progress,
+                y:
+                  start.y +
+                  (route.waypoint.y - start.y) * progress,
+              },
+              {
+                x:
+                  route.waypoint.x +
+                  (target.x - route.waypoint.x) * progress,
+                y:
+                  route.waypoint.y +
+                  (target.y - route.waypoint.y) * progress,
+              },
+            ];
+      for (const point of points) {
+        expect(
+          point.x >= cursor.x + 7 ||
+            point.x + size.width <= cursor.x - 7 ||
+            point.y >= cursor.y + 7 ||
+            point.y + size.height <= cursor.y - 7,
+        ).toBe(true);
+      }
+    }
   });
 
   it("hides when the display has no collision-free side", () => {

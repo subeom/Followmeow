@@ -10,7 +10,10 @@ import {
   clampOverlayOriginClearOfCursor,
   desiredOverlayOrigin,
   desiredOverlayOriginForPlacement,
+  facesRightTowardCursor,
   findContainingDisplay,
+  overlayOriginClearsCursor,
+  planCursorAvoidanceRoute,
 } from "../domain/geometry";
 import {
   advanceFacing,
@@ -62,6 +65,16 @@ import {
   type RenderFrame,
 } from "../domain/types";
 
+type CachedPursuitRoute = {
+  cursor: Point;
+  target: Point;
+  displayId: number;
+  displayGeneration: number;
+  size: Readonly<{ width: number; height: number }>;
+  gap: number;
+  waypoint: Point | null;
+};
+
 export class FollowController {
   private overlayReady = false;
   private quitting = false;
@@ -72,6 +85,7 @@ export class FollowController {
   private pursuitState: PursuitState | null = null;
   private previousTarget: Point | null = null;
   private previousTargetAtMs: number | null = null;
+  private pursuitRoute: CachedPursuitRoute | null = null;
   private pursuitNeedsReset = true;
   private targetHeading: Point = { x: 1, y: 0 };
   private facesRight = true;
@@ -253,23 +267,45 @@ export class FollowController {
     const fixedPlacementFacesRight =
       this.settings.cursorPlacement === "auto"
         ? null
-        : this.settings.cursorPlacement === "topLeft" ||
-          this.settings.cursorPlacement === "bottomLeft";
+        : facesRightTowardCursor(
+            target,
+            current.cursor,
+            overlaySize,
+            this.settings.cursorPlacement === "topLeft" ||
+              this.settings.cursorPlacement === "bottomLeft",
+          );
     if (initialize && fixedPlacementFacesRight !== null) {
       this.facingState = initialFacingState(fixedPlacementFacesRight);
       this.facingStartedAtMs = null;
       this.catLeanHeadingRadians =
         fixedPlacementFacesRight ? 0 : Math.PI;
     }
+    const firstPursuitTarget = this.preparePursuitTarget(
+      pursuitState.position,
+      target,
+      current,
+      display,
+      overlaySize,
+      initialize,
+    );
+    if (firstPursuitTarget === null) {
+      this.lastSample = current;
+      this.previousTarget = { ...target };
+      this.previousTargetAtMs = current.observedAtMs;
+      this.emitHide("overlay-unavailable", nowMs);
+      return;
+    }
     const leanFacesRight =
       fixedPlacementFacesRight ??
       facingDirection(
         this.facingState.facesRight,
-        target.x - pursuitState.position.x,
+        firstPursuitTarget.x - pursuitState.position.x,
       );
     for (let index = 0; index < substepCount; index += 1) {
+      const pursuitTarget =
+        this.activePursuitTarget(pursuitState.position, target);
       const step = advancePursuit(pursuitState, {
-        target,
+        target: pursuitTarget,
         targetSpeed,
         elapsedMs: substepMs,
         initialize: initialize && index === 0,
@@ -282,6 +318,14 @@ export class FollowController {
         return;
       }
       pursuitState = step.state;
+      if (
+        step.reached &&
+        this.pursuitRoute !== null &&
+        this.pursuitRoute.waypoint !== null &&
+        pointsEqual(pursuitTarget, this.pursuitRoute.waypoint)
+      ) {
+        this.pursuitRoute = { ...this.pursuitRoute, waypoint: null };
+      }
       this.catLeanHeadingRadians = advanceCatLean(
         this.catLeanHeadingRadians,
         {
@@ -327,6 +371,19 @@ export class FollowController {
       this.facingStartedAtMs = null;
     }
 
+    if (
+      !overlayOriginClearsCursor(
+        pursuitState.position,
+        current.cursor,
+        overlaySize,
+        this.settings.cursorGapDip,
+      )
+    ) {
+      this.lastSample = current;
+      this.emitHide("overlay-unavailable", nowMs);
+      return;
+    }
+
     const motionState = pursuitState.motionState;
     if (motionState !== this.motion) {
       this.motion = motionState;
@@ -356,6 +413,76 @@ export class FollowController {
     this.emitVisual(frame);
   }
 
+  private preparePursuitTarget(
+    position: Point,
+    target: Point,
+    sample: CursorSample,
+    display: DisplaySnapshot,
+    size: Readonly<{ width: number; height: number }>,
+    initialize: boolean,
+  ): Point | null {
+    if (
+      initialize ||
+      this.reducedMotion ||
+      this.settings.cursorPlacement !== "auto"
+    ) {
+      this.pursuitRoute = null;
+      return target;
+    }
+    if (
+      this.pursuitRoute !== null &&
+      this.pursuitRoute.displayId === display.id &&
+      this.pursuitRoute.displayGeneration === sample.displayGeneration &&
+      this.pursuitRoute.size.width === size.width &&
+      this.pursuitRoute.size.height === size.height &&
+      this.pursuitRoute.gap === this.settings.cursorGapDip &&
+      pointsMateriallyEqual(this.pursuitRoute.cursor, sample.cursor) &&
+      pointsMateriallyEqual(this.pursuitRoute.target, target)
+    ) {
+      return this.activePursuitTarget(position, target);
+    }
+
+    const plan = planCursorAvoidanceRoute(
+      position,
+      target,
+      sample.cursor,
+      display,
+      size,
+      this.settings.cursorGapDip,
+    );
+    if (plan.kind === "unavailable") {
+      return null;
+    }
+    this.pursuitRoute = {
+      cursor: { ...sample.cursor },
+      target: { ...target },
+      displayId: display.id,
+      displayGeneration: sample.displayGeneration,
+      size: { ...size },
+      gap: this.settings.cursorGapDip,
+      waypoint: plan.kind === "waypoint" ? { ...plan.waypoint } : null,
+    };
+    return this.activePursuitTarget(position, target);
+  }
+
+  private activePursuitTarget(position: Point, target: Point): Point {
+    if (this.pursuitRoute === null) {
+      return target;
+    }
+    const waypoint = this.pursuitRoute.waypoint;
+    if (
+      waypoint !== null &&
+      Math.hypot(
+        waypoint.x - position.x,
+        waypoint.y - position.y,
+      ) <= 0.25
+    ) {
+      this.pursuitRoute = { ...this.pursuitRoute, waypoint: null };
+      return target;
+    }
+    return waypoint ?? target;
+  }
+
   private targetOrigin(
     sample: CursorSample,
     display: DisplaySnapshot,
@@ -365,7 +492,6 @@ export class FollowController {
     if (placement !== "auto") {
       const catIsLeft =
         placement === "topLeft" || placement === "bottomLeft";
-      this.facesRight = catIsLeft;
       this.targetHeading = { x: catIsLeft ? 1 : -1, y: 0 };
       return clampOverlayOriginClearOfCursor(
         desiredOverlayOriginForPlacement(
@@ -630,6 +756,7 @@ export class FollowController {
 
   private resetMotion(_preservePursuit = false): void {
     this.pursuitState = null;
+    this.pursuitRoute = null;
     this.pursuitNeedsReset = true;
     this.previousTarget = null;
     this.previousTargetAtMs = null;
@@ -671,4 +798,12 @@ function restCatLookBackFrame(): CatIdleLookBackFrame {
     active: false,
     tailActive: false,
   };
+}
+
+function pointsEqual(left: Point, right: Point): boolean {
+  return left.x === right.x && left.y === right.y;
+}
+
+function pointsMateriallyEqual(left: Point, right: Point): boolean {
+  return Math.hypot(left.x - right.x, left.y - right.y) <= 0.25;
 }
