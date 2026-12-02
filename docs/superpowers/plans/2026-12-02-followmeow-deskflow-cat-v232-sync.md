@@ -270,9 +270,9 @@ Create tests for:
 ```ts
 expect(IDLE_LOOKBACK_CYCLE_MS).toBe(6200);
 expect(step.frame.phase).toBe("headTiltLeft") at 4000 ms;
-expect(step.frame.phase).toBe("headTiltRight") at 4200 ms;
-expect(step.frame.phase).toBe("turning") at 4550 ms;
-expect(step.frame.phase).toBe("glanceHold") at 5000 ms;
+expect(step.frame.phase).toBe("headTiltRight") at 4350 ms;
+expect(step.frame.phase).toBe("turning") at 4750 ms;
+expect(step.frame.phase).toBe("glanceHold") at 5200 ms;
 expect(step.frame.phase).toBe("returning") at 6200 - 1;
 expect(step.frame).toMatchObject({ phase: "rearHold" }) at 6200;
 ```
