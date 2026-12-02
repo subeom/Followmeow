@@ -110,6 +110,9 @@ describe("packaging", () => {
     expect(manifest.scripts["verify:icons:win"]).toBe(
       "node scripts/verify-packaged-icons.mjs win",
     );
+    const releaseWorkflow = readFileSync(".github/workflows/release.yml", "utf8");
+    expect(releaseWorkflow).toContain("body_path: docs/RELEASE_NOTES.md");
+    expect(existsSync("docs/RELEASE_NOTES.md")).toBe(true);
   });
 });
 
