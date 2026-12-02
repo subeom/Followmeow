@@ -32,6 +32,28 @@ describe("project notices", () => {
     expect(privacy).toContain("no network");
   });
 
+  it("binds the Deskflow-derived Cat assets to v2.0.32", () => {
+    const manifest = JSON.parse(
+      readFileSync(
+        "artwork/source/deskflow-v2.0.32/source-manifest.json",
+        "utf8",
+      ),
+    );
+    expect(manifest).toMatchObject({
+      upstream: "deskflow",
+      revision: "6755739860769c57861d2ac964dff03d340056d4",
+      tag: "v2.0.32",
+    });
+    expect(manifest.paths).toEqual(
+      expect.arrayContaining([
+        "src/lib/gui/input/MacInputIndicatorCatArtwork.h",
+        "src/lib/gui/input/InputIndicatorGeometry.cpp",
+        "src/lib/gui/input/MacInputIndicatorPanel.mm",
+      ]),
+    );
+    expect(manifest.copiedRuntimeCode).toBe(false);
+  });
+
   it("documents an honest four-platform release gate", () => {
     const smoke = readFileSync("docs/release-smoke-checklist.md", "utf8");
     for (const target of [

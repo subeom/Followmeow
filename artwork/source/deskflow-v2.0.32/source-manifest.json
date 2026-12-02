@@ -1,0 +1,14 @@
+{
+  "upstream": "deskflow",
+  "revision": "6755739860769c57861d2ac964dff03d340056d4",
+  "tag": "v2.0.32",
+  "paths": [
+    "src/lib/gui/input/MacInputIndicatorCatArtwork.h",
+    "src/lib/gui/input/InputIndicatorGeometry.h",
+    "src/lib/gui/input/InputIndicatorGeometry.cpp",
+    "src/lib/gui/input/MacInputIndicatorPanel.h",
+    "src/lib/gui/input/MacInputIndicatorPanel.mm",
+    "src/unittests/gui/input/InputIndicatorGeometryTests.mm"
+  ],
+  "copiedRuntimeCode": false
+}
