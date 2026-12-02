@@ -17,7 +17,9 @@ const asarPath =
       ? "release/win-unpacked/resources/app.asar"
       : "release/win-arm64-unpacked/resources/app.asar";
 
-const entries = listPackage(asarPath);
+const entries = listPackage(asarPath).map((entry) =>
+  entry.replaceAll("\\", "/"),
+);
 for (const path of [
   "/artwork/source/deskflow-v2.0.32/NOTICE.md",
   "/artwork/source/deskflow-v2.0.32/source-manifest.json",
