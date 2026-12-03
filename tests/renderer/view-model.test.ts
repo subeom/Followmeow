@@ -104,6 +104,18 @@ describe("renderer view model", () => {
         height: 7,
         clipPath: "",
       },
+      props: {
+        parcelPath: "",
+        parcelFill: "#D9A066",
+        parcelDetailPath: "",
+        parcelDetailFill: "#F4F1DE",
+        primaryPath: "",
+        primaryFill: "#5DA9E9",
+        detailPath: "",
+        detailFill: "#F8FAFC",
+        sweatPath: "",
+        opacity: 0,
+      },
       width: 66,
       height: 62,
       opacity: 1,
@@ -676,5 +688,76 @@ describe("renderer view model", () => {
       transitionZero.glyphs.centerY,
       3,
     );
+  });
+
+  it("renders all 5 clipboard trophy props, dorsal parcels, pancake squish, and contains A/한 under maximum heavy load", () => {
+    for (const prop of ["secret", "fish", "link", "code", "scroll"] as const) {
+      const model = toViewModel({
+        kind: "show",
+        sequence: 1,
+        observedAtMs: 0,
+        bounds: { x: 0, y: 0, width: 66, height: 62 },
+        catSizePercent: 100,
+        opacityPercent: 100,
+        motion: "walk",
+        facesRight: true,
+        glyph: "한",
+        phaseMs: 0,
+        cat: {
+          ...REST_CAT_FRAME,
+          clipboard: {
+            prop,
+            weightTier: "heavy",
+            envelope: 1,
+            squish: 1,
+            bounce: 0,
+            wobble: 0.5,
+          },
+        },
+      });
+
+      expect(model.props.primaryPath).toMatch(/^M /);
+      expect(model.props.parcelPath).toMatch(/^M /);
+      expect(model.props.sweatPath).toMatch(/^M /);
+      expect(model.glyphs.currentFontSize).toBeGreaterThan(3.5);
+
+      for (const facesRight of [true, false]) {
+        for (const motion of ["idle", "walk", "run"] as const) {
+          const checkModel = toViewModel({
+            kind: "show",
+            sequence: 2,
+            observedAtMs: 0,
+            bounds: { x: 0, y: 0, width: 66, height: 62 },
+            catSizePercent: 100,
+            opacityPercent: 100,
+            motion,
+            facesRight,
+            glyph: "A",
+            phaseMs: 250,
+            cat: {
+              ...REST_CAT_FRAME,
+              clipboard: {
+                prop,
+                weightTier: "heavy",
+                envelope: 1,
+                squish: 1,
+                bounce: 0,
+                wobble: 0.5,
+              },
+            },
+          });
+          const coords = (
+            `${checkModel.props.primaryPath} ${checkModel.props.parcelPath}`
+              .match(/-?\d+(?:\.\d+)?/g) ?? []
+          ).map(Number);
+          for (let idx = 0; idx < coords.length; idx += 2) {
+            expect(coords[idx]).toBeGreaterThanOrEqual(0.2);
+            expect(coords[idx]).toBeLessThanOrEqual(29.8);
+            expect(coords[idx + 1]).toBeGreaterThanOrEqual(0.1);
+            expect(coords[idx + 1]).toBeLessThanOrEqual(27.8);
+          }
+        }
+      }
+    }
   });
 });

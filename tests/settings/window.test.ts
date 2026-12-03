@@ -21,6 +21,7 @@ describe("settings window", () => {
         <input name="cursorGapDip" type="radio" value="10">
         <input name="cursorPlacement" type="radio" value="auto" checked>
         <input name="cursorPlacement" type="radio" value="topRight">
+        <input name="clipboardReaction" type="checkbox" checked>
         <input name="reducedMotion" type="checkbox">
         <input name="launchAtLogin" type="checkbox">
         <input name="showOverFullScreen" type="checkbox">
@@ -71,6 +72,14 @@ describe("settings window", () => {
     ginger!.dispatchEvent(new Event("change", { bubbles: true }));
     await vi.waitFor(() => {
       expect(update).toHaveBeenCalledWith({ catColor: "ginger" });
+    });
+
+    const clipboardToggle =
+      document.querySelector<HTMLInputElement>('[name="clipboardReaction"]');
+    clipboardToggle!.checked = false;
+    clipboardToggle!.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(update).toHaveBeenCalledWith({ clipboardReaction: false });
     });
   });
 

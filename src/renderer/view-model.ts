@@ -10,6 +10,15 @@ import type {
   CatIdleTailFrame,
 } from "../domain/cat-idle";
 import {
+  EMPTY_CAT_PROPS_MODEL,
+  applyClipboardLoadPoint,
+  buildClipboardPropsModel,
+  sourcePropAnchorsForPose,
+  type CatPropAnchors,
+  type CatPropsRenderModel,
+} from "../domain/cat-props";
+import type { ClipboardComedyFrame } from "../domain/clipboard-comedy";
+import {
   catBodyPoint,
   catEdgeColorForBody,
   catGlyphColorForBody,
@@ -71,6 +80,7 @@ export type RenderViewModel = Readonly<{
     height: number;
     clipPath: string;
   }>;
+  props: CatPropsRenderModel;
   width: number;
   height: number;
   opacity: number;
@@ -115,6 +125,7 @@ const HIDDEN_MODEL: RenderViewModel = {
     height: 7,
     clipPath: "",
   },
+  props: EMPTY_CAT_PROPS_MODEL,
   width: 66,
   height: 62,
   opacity: 1,
@@ -163,6 +174,10 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
       ? frame.cat.startle.haloAlpha
       : 0,
     glyphs: renderGlyphModel(frame, geometry),
+    props: buildClipboardPropsModel(
+      frame.cat.clipboard,
+      geometry.propAnchors,
+    ),
     width: frame.bounds.width,
     height: frame.bounds.height,
     opacity: frame.opacityPercent / 100,
@@ -198,9 +213,11 @@ function renderCatGeometry(
   glyphCenterY: number;
   glyphClipPath: string;
   opaqueNearPaths: readonly string[];
+  propAnchors: CatPropAnchors;
 }> {
   const normalMotion = frame.motion;
   const normalPose = catPose(normalMotion, frame.phaseMs, false);
+  const clipboard = frame.cat.clipboard;
   const baseOptions = {
     facingRight: frame.facesRight,
     facingScaleX: frame.cat.facingScaleX,
@@ -215,18 +232,31 @@ function renderCatGeometry(
       normalPose.artwork.far,
       normalPose,
       { ...baseOptions, part: "far" },
+      clipboard,
     );
     const nearPath = renderedPath(
       normalPose.artwork.near,
       normalPose,
       { ...baseOptions, part: "near" },
+      clipboard,
     );
-    const glyphCenter = catRenderPoint(
-      languageCenter(normalPose),
-      normalPose,
-      { ...baseOptions, part: "near" },
+    const glyphCenter = applyClipboardLoadPoint(
+      catRenderPoint(
+        languageCenter(normalPose),
+        normalPose,
+        { ...baseOptions, part: "near" },
+      ),
+      clipboard,
     );
     const svgGlyphCenter = catPointToSvg(glyphCenter);
+    const rawAnchors = sourcePropAnchorsForPose(normalPose);
+    const mapAnchor = (point: Point): Point =>
+      catPointToSvg(
+        applyClipboardLoadPoint(
+          catRenderPoint(point, normalPose, { ...baseOptions, part: "near" }),
+          clipboard,
+        ),
+      );
     const isIdle = frame.motion === "idle";
     const fullPath = `${farPath} ${nearPath}`.trim();
     return {
@@ -245,6 +275,13 @@ function renderCatGeometry(
       glyphClipPath: nearPath,
       glyphScale: 1,
       opaqueNearPaths: [nearPath],
+      propAnchors: {
+        mouth: mapAnchor(rawAnchors.mouth),
+        faceBridge: mapAnchor(rawAnchors.faceBridge),
+        saddle: mapAnchor(rawAnchors.saddle),
+        facesRight: frame.facesRight,
+        isIdle,
+      },
     };
   }
 
@@ -273,6 +310,7 @@ function renderCatGeometry(
     { ...movingOptions, part: "far" },
     frame.cat.transition,
     false,
+    clipboard,
   );
   const movingNear = renderedTransitionPath(
     movingPose.artwork.near,
@@ -280,6 +318,7 @@ function renderCatGeometry(
     { ...movingOptions, part: "near" },
     frame.cat.transition,
     false,
+    clipboard,
   );
   const idleFar = renderedTransitionPath(
     idlePose.artwork.far,
@@ -287,6 +326,7 @@ function renderCatGeometry(
     { ...idleOptions, part: "far" },
     frame.cat.transition,
     true,
+    clipboard,
   );
   const idleNear = renderedTransitionPath(
     idlePose.artwork.near,
@@ -294,26 +334,64 @@ function renderCatGeometry(
     { ...idleOptions, part: "near" },
     frame.cat.transition,
     true,
+    clipboard,
   );
-  const movingCenter = transitionEndpointPoint(
-    languageCenter(movingPose),
-    movingPose,
-    { ...movingOptions, part: "near" },
-    frame.cat.transition,
-    false,
+  const movingCenter = applyClipboardLoadPoint(
+    transitionEndpointPoint(
+      languageCenter(movingPose),
+      movingPose,
+      { ...movingOptions, part: "near" },
+      frame.cat.transition,
+      false,
+    ),
+    clipboard,
   );
-  const idleCenter = transitionEndpointPoint(
-    languageCenter(idlePose),
-    idlePose,
-    { ...idleOptions, part: "near" },
-    frame.cat.transition,
-    true,
+  const idleCenter = applyClipboardLoadPoint(
+    transitionEndpointPoint(
+      languageCenter(idlePose),
+      idlePose,
+      { ...idleOptions, part: "near" },
+      frame.cat.transition,
+      true,
+    ),
+    clipboard,
   );
   const idleWeight = clamp(
     frame.cat.transition.idleWeight,
     0,
     1,
   );
+  const movingRawAnchors = sourcePropAnchorsForPose(movingPose);
+  const idleRawAnchors = sourcePropAnchorsForPose(idlePose);
+  const blendTransitionAnchor = (
+    movingSource: Point,
+    idleSource: Point,
+  ): Point => {
+    const movPt = applyClipboardLoadPoint(
+      transitionEndpointPoint(
+        movingSource,
+        movingPose,
+        { ...movingOptions, part: "near" },
+        frame.cat.transition,
+        false,
+      ),
+      clipboard,
+    );
+    const idlPt = applyClipboardLoadPoint(
+      transitionEndpointPoint(
+        idleSource,
+        idlePose,
+        { ...idleOptions, part: "near" },
+        frame.cat.transition,
+        true,
+      ),
+      clipboard,
+    );
+    return catPointToSvg({
+      x: movPt.x + (idlPt.x - movPt.x) * idleWeight,
+      y: movPt.y + (idlPt.y - movPt.y) * idleWeight,
+    });
+  };
   const glyphCenter = {
     x: movingCenter.x + (idleCenter.x - movingCenter.x) * idleWeight,
     y: movingCenter.y + (idleCenter.y - movingCenter.y) * idleWeight,
@@ -365,6 +443,22 @@ function renderCatGeometry(
         : bridgePath,
     glyphScale,
     opaqueNearPaths,
+    propAnchors: {
+      mouth: blendTransitionAnchor(
+        movingRawAnchors.mouth,
+        idleRawAnchors.mouth,
+      ),
+      faceBridge: blendTransitionAnchor(
+        movingRawAnchors.faceBridge,
+        idleRawAnchors.faceBridge,
+      ),
+      saddle: blendTransitionAnchor(
+        movingRawAnchors.saddle,
+        idleRawAnchors.saddle,
+      ),
+      facesRight: frame.facesRight,
+      isIdle: idleWeight >= 0.5,
+    },
   };
 }
 
@@ -469,9 +563,12 @@ function renderedPath(
   commands: readonly CatPathCommand[],
   pose: CatPose,
   options: CatRenderPointOptions,
+  clipboard: ClipboardComedyFrame,
 ): string {
   return catRenderedPathData(commands, (point) =>
-    catPointToSvg(catRenderPoint(point, pose, options)),
+    catPointToSvg(
+      applyClipboardLoadPoint(catRenderPoint(point, pose, options), clipboard),
+    ),
   );
 }
 
@@ -481,15 +578,19 @@ function renderedTransitionPath(
   options: CatRenderPointOptions,
   frame: CatTransitionFrame,
   idleEndpoint: boolean,
+  clipboard: ClipboardComedyFrame,
 ): string {
   return catRenderedPathData(commands, (point) =>
     catPointToSvg(
-      transitionEndpointPoint(
-        point,
-        pose,
-        options,
-        frame,
-        idleEndpoint,
+      applyClipboardLoadPoint(
+        transitionEndpointPoint(
+          point,
+          pose,
+          options,
+          frame,
+          idleEndpoint,
+        ),
+        clipboard,
       ),
     ),
   );

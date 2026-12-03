@@ -38,6 +38,13 @@ import {
   catGlyphColorForBody,
 } from "../domain/cat-render";
 import {
+  REST_CLIPBOARD_COMEDY_FRAME,
+  advanceClipboardComedy,
+  initialClipboardComedyState,
+  triggerClipboardComedy,
+  type ClipboardComedyEvent,
+} from "../domain/clipboard-comedy";
+import {
   advanceCatStartle,
   initialCatStartleState,
   triggerCatStartle,
@@ -103,6 +110,7 @@ export class FollowController {
   private catTailState = initialCatIdleTailState(0x6d2b79f5);
   private catTransitionState = initialCatTransitionState();
   private catStartleState = initialCatStartleState();
+  private clipboardComedyState = initialClipboardComedyState();
   private catTailPauseAnchorAtMs: number | null = null;
   private catTailLastAnimationAtMs: number | null = null;
   private catLastLookBackFrame: CatIdleLookBackFrame =
@@ -142,6 +150,9 @@ export class FollowController {
     if (this.settings.catColor !== settings.catColor) {
       this.catColorChangePending = true;
     }
+    if (!settings.clipboardReaction) {
+      this.clipboardComedyState = initialClipboardComedyState();
+    }
     this.settings = settings;
     if (placementChanged) {
       this.resetMotion();
@@ -154,6 +165,16 @@ export class FollowController {
 
   setReducedMotion(reduced: boolean): void {
     this.reducedMotion = reduced;
+  }
+
+  noteClipboardEvent(event: ClipboardComedyEvent): void {
+    if (!this.settings.clipboardReaction) {
+      return;
+    }
+    this.clipboardComedyState = triggerClipboardComedy(
+      this.clipboardComedyState,
+      event,
+    );
   }
 
   setAutomaticLanguage(observation: LanguageObservation): void {
@@ -341,6 +362,19 @@ export class FollowController {
       this.emitHide("overlay-unavailable", nowMs);
       return;
     }
+    const comedyStep = this.settings.clipboardReaction
+      ? advanceClipboardComedy(
+          this.clipboardComedyState,
+          nowMs,
+          this.reducedMotion,
+        )
+      : {
+          state: initialClipboardComedyState(),
+          frame: REST_CLIPBOARD_COMEDY_FRAME,
+          speedFactor: 1,
+          heavyWalkCap: false,
+        };
+    this.clipboardComedyState = comedyStep.state;
     const leanFacesRight =
       fixedPlacementFacesRight ??
       facingDirection(
@@ -356,7 +390,9 @@ export class FollowController {
         elapsedMs: substepMs,
         initialize: initialize && index === 0,
         reducedMotion: this.reducedMotion,
-        speedMultiplier: this.settings.followSpeedPercent / 100,
+        speedMultiplier:
+          (this.settings.followSpeedPercent / 100) * comedyStep.speedFactor,
+        forceWalkCap: comedyStep.heavyWalkCap,
       });
       if (step === null) {
         this.resetMotion();
@@ -443,7 +479,12 @@ export class FollowController {
       }
     }
     const phaseMs = Math.max(0, nowMs - this.motionStartedAtMs);
-    const cat = this.advanceCatFrame(motionState, phaseMs, nowMs);
+    const cat = this.advanceCatFrame(
+      motionState,
+      phaseMs,
+      nowMs,
+      comedyStep.frame,
+    );
 
     const frame: RenderFrame = {
       kind: "show",
@@ -632,6 +673,7 @@ export class FollowController {
     motion: MotionState,
     phaseMs: number,
     nowMs: number,
+    clipboardFrame = REST_CLIPBOARD_COMEDY_FRAME,
   ) {
     const glyph = this.resolveGlyph(nowMs);
     const preset = this.settings.catColor;
@@ -809,6 +851,7 @@ export class FollowController {
       tail: tailFrame,
       transition: transitionStep.frame,
       startle: startleStep.frame,
+      clipboard: clipboardFrame,
     };
   }
 

@@ -36,6 +36,7 @@ const KNOWN_KEYS = [
   "cursorPlacement",
   "opacityPercent",
   "cursorGapDip",
+  "clipboardReaction",
   "showOverFullScreen",
   "launchAtLogin",
   "motionPolicy",
@@ -64,6 +65,7 @@ export function defaultSettings(platform: PlatformName): AppSettings {
     cursorPlacement: "auto",
     opacityPercent: 100,
     cursorGapDip: 7,
+    clipboardReaction: true,
     showOverFullScreen: platform === "darwin",
     launchAtLogin: false,
     motionPolicy: "system",
@@ -180,6 +182,13 @@ export function decodeSettings(
     warnings.push("invalid-key:showOverFullScreen");
   }
 
+  let clipboardReaction = defaults.clipboardReaction;
+  if (typeof value.clipboardReaction === "boolean") {
+    clipboardReaction = value.clipboardReaction;
+  } else if ("clipboardReaction" in value) {
+    warnings.push("invalid-key:clipboardReaction");
+  }
+
   let launchAtLogin = defaults.launchAtLogin;
   if (typeof value.launchAtLogin === "boolean") {
     launchAtLogin = value.launchAtLogin;
@@ -204,6 +213,7 @@ export function decodeSettings(
       cursorPlacement,
       opacityPercent,
       cursorGapDip,
+      clipboardReaction,
       showOverFullScreen,
       launchAtLogin,
       motionPolicy,

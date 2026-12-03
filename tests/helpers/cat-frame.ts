@@ -1,3 +1,4 @@
+import { REST_CLIPBOARD_COMEDY_FRAME } from "../../src/domain/clipboard-comedy";
 import type { CatRenderFrame } from "../../src/domain/types";
 
 export const REST_CAT_FRAME: CatRenderFrame = {
@@ -59,4 +60,5 @@ export const REST_CAT_FRAME: CatRenderFrame = {
     haloScale: 1,
     haloAlpha: 0,
   },
+  clipboard: REST_CLIPBOARD_COMEDY_FRAME,
 };

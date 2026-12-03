@@ -80,6 +80,7 @@ export async function mountSettingsWindow(
     setValue("opacityPercent", String(next.settings.opacityPercent));
     setValue("cursorGapDip", String(next.settings.cursorGapDip));
     setValue("cursorPlacement", next.settings.cursorPlacement);
+    setChecked("clipboardReaction", next.settings.clipboardReaction);
     setChecked("reducedMotion", next.settings.motionPolicy === "reduced");
     setChecked("launchAtLogin", next.settings.launchAtLogin);
     setChecked("showOverFullScreen", next.settings.showOverFullScreen);
@@ -132,6 +133,8 @@ function controlPatch(input: HTMLInputElement): SettingsPatch | null {
           | "bottomLeft"
           | "bottomRight",
       };
+    case "clipboardReaction":
+      return { clipboardReaction: input.checked };
     case "reducedMotion":
       return { motionPolicy: input.checked ? "reduced" : "system" };
     case "launchAtLogin":

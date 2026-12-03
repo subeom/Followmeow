@@ -17,6 +17,7 @@ describe("settings", () => {
     expect(defaultSettings("darwin").languageMode).toBe("automatic");
     expect(defaultSettings("darwin").catSizePercent).toBe(50);
     expect(defaultSettings("darwin").catColor).toBe("auto");
+    expect(defaultSettings("darwin").clipboardReaction).toBe(true);
     expect(defaultSettings("darwin").cursorPlacement).toBe("auto");
   });
 

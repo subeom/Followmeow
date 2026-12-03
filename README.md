@@ -35,6 +35,7 @@ tray icon to:
 - choose opacity (50%, 75%, 90%, or 100%);
 - choose cursor distance (Close, Normal, or Far);
 - choose cursor position (Auto trail or one of four corners);
+- toggle Clipboard comedy (humorous trophy props and overloaded parcel squish);
 - reduce motion;
 - control full-screen visibility on macOS only;
 - enable launch at login;

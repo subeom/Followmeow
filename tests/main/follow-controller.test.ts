@@ -1063,4 +1063,40 @@ describe("follow controller", () => {
     expect(shown.every((f) => f.bounds.x + f.bounds.width <= 502)).toBe(true);
     expect(shown.every((f) => f.facesRight === true)).toBe(true);
   });
+
+  it("slows pursuit and caps run to plodding walk when overloaded with a heavy clipboard payload", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    controller.noteClipboardEvent({
+      prop: "scroll",
+      weightTier: "heavy",
+      observedAtMs: 1_008,
+    });
+    controller.tick(sample(2, 620, 1_024), 1_024);
+
+    const overloaded = frames.at(-1);
+    expect(overloaded).toMatchObject({
+      kind: "show",
+      motion: "walk",
+      cat: {
+        clipboard: {
+          prop: "scroll",
+          weightTier: "heavy",
+        },
+      },
+    });
+    if (frames[0]?.kind === "show" && overloaded?.kind === "show") {
+      const moved = Math.hypot(
+        overloaded.bounds.x - frames[0].bounds.x,
+        overloaded.bounds.y - frames[0].bounds.y,
+      );
+      expect(moved).toBeLessThan(2);
+    }
+  });
 });

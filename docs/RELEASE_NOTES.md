@@ -1,6 +1,25 @@
-# Followmeow 0.5.0
+# Followmeow 0.6.0
 
-## Live macOS & Windows 한/영 detection and Cat color presets
+## Humorous clipboard props and overloaded Cat weight comedy
+
+- Combine **#1 Trophy Props** and **#2 Overloaded Weight Comedy** on new
+  clipboard copies (`Cmd+C` / `Ctrl+C`) without ever displaying speech bubbles or
+  raw clipboard text/images:
+  - **URLs (`link`)**: carries an origami paper airplane in its mouth.
+  - **Images (`fish`)**: chomps a plump blue fish in its mouth.
+  - **Code / JSON (`code`)**: wears horn-rimmed nerd glasses.
+  - **Passwords / tokens / concealed formats (`secret`)**: wears jet-black
+    sunglasses with a zipped mouth (concealed password-manager formats skip
+    `readText()` entirely).
+  - **Plain text (`scroll`)**: carries a rolled ribbon scroll in its mouth.
+- Scale physical weight comedy by copy size (`light`, `medium`, `heavy` for
+  2,000+ chars or large screenshots): adds a furoshiki bundle (`보따리`) or
+  wobbling 2-tier cardboard parcel tower + sweat drop (`💧`), paw-anchored
+  pancake squish, and plodding `0.52x` walk-capped waddle for 12 seconds.
+- Sync active props and parcels to the live `@1x`/`@2x` Retina menu bar / system
+  tray icon, and add a `Clipboard comedy` toggle in both Tray and Settings.
+
+## 0.5.0 Live macOS & Windows 한/영 detection and Cat color presets
 
 - Fix macOS automatic `한` / `A` detection by reading live
   `AppleSelectedInputSources` (`Input Mode` / `KeyboardLayout Name`) with Carbon

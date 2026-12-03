@@ -7,6 +7,16 @@ import {
   type CatArtworkName,
   type CatPathCommand,
 } from "../domain/cat-artwork";
+import {
+  REST_CLIPBOARD_COMEDY_FRAME,
+  type ClipboardProp,
+  type ClipboardWeightTier,
+} from "../domain/clipboard-comedy";
+import {
+  applyClipboardLoadPoint,
+  buildClipboardPropsModel,
+  sourcePropAnchorsForPose,
+} from "../domain/cat-props";
 import type { CatIdleLookBackFrame } from "../domain/cat-idle";
 import {
   catCoatHex,
@@ -37,6 +47,8 @@ export type TrayCatIconState = Readonly<{
   glyph: LanguageGlyph;
   lookBackDirection: TrayLookBackDirection;
   catColor?: CatColorPreset;
+  clipboardProp?: Exclude<ClipboardProp, "none">;
+  clipboardWeight?: Exclude<ClipboardWeightTier, "none">;
 }>;
 
 export type TrayPngPair = Readonly<{
@@ -241,6 +253,11 @@ export function trayIconStateFromFrame(
         ? "right"
         : "left"
       : "none";
+  const hasClipboard =
+    settings.clipboardReaction &&
+    frame.cat.clipboard.prop !== "none" &&
+    frame.cat.clipboard.weightTier !== "none" &&
+    frame.cat.clipboard.envelope >= 0.2;
   return {
     enabled: true,
     artworkName: canonicalArtwork,
@@ -248,6 +265,18 @@ export function trayIconStateFromFrame(
     glyph: frame.glyph,
     lookBackDirection,
     ...(settings.catColor === "auto" ? {} : { catColor: settings.catColor }),
+    ...(hasClipboard
+      ? {
+          clipboardProp: frame.cat.clipboard.prop as Exclude<
+            ClipboardProp,
+            "none"
+          >,
+          clipboardWeight: frame.cat.clipboard.weightTier as Exclude<
+            ClipboardWeightTier,
+            "none"
+          >,
+        }
+      : {}),
   };
 }
 
@@ -259,6 +288,10 @@ export function trayIconKey(
     state.catColor === undefined || state.catColor === "auto"
       ? ""
       : `:${state.catColor}`;
+  const clipSuffix =
+    state.clipboardProp === undefined
+      ? ""
+      : `:${state.clipboardProp}:${state.clipboardWeight ?? "light"}`;
   return (
     [
       platform,
@@ -267,7 +300,9 @@ export function trayIconKey(
       state.lookBackDirection,
       state.facesRight ? "R" : "L",
       state.glyph,
-    ].join(":") + colorSuffix
+    ].join(":") +
+    colorSuffix +
+    clipSuffix
   );
 }
 
@@ -379,36 +414,96 @@ export function rasterizeTrayCatRgba(
   const edgeHex = catEdgeColorForBody(bodyHex);
   const alphaScale = state.enabled ? 1 : 0.45;
 
+  const clipboardFrame =
+    state.enabled &&
+    state.clipboardProp !== undefined &&
+    state.clipboardWeight !== undefined
+      ? {
+          prop: state.clipboardProp,
+          weightTier: state.clipboardWeight,
+          envelope: 1,
+          squish:
+            state.clipboardWeight === "heavy"
+              ? 1
+              : state.clipboardWeight === "medium"
+                ? 0.45
+                : 0,
+          bounce: 0,
+          wobble: 0,
+        }
+      : REST_CLIPBOARD_COMEDY_FRAME;
+
   const farSvg = catRenderedPathData(pose.artwork.far, (point) =>
     catPointToSvg(
-      catRenderPoint(point, pose, {
-        part: "far",
-        facingRight: state.facesRight,
-        facingScaleX: 1,
-        headingRadians: 0,
-        lookBack,
-        tail: null,
-        startle: REST_STARTLE,
-      }),
+      applyClipboardLoadPoint(
+        catRenderPoint(point, pose, {
+          part: "far",
+          facingRight: state.facesRight,
+          facingScaleX: 1,
+          headingRadians: 0,
+          lookBack,
+          tail: null,
+          startle: REST_STARTLE,
+        }),
+        clipboardFrame,
+      ),
     ),
   );
   const nearSvg = catRenderedPathData(pose.artwork.near, (point) =>
     catPointToSvg(
-      catRenderPoint(point, pose, {
-        part: "near",
-        facingRight: state.facesRight,
-        facingScaleX: 1,
-        headingRadians: 0,
-        lookBack,
-        tail: null,
-        startle: REST_STARTLE,
-      }),
+      applyClipboardLoadPoint(
+        catRenderPoint(point, pose, {
+          part: "near",
+          facingRight: state.facesRight,
+          facingScaleX: 1,
+          headingRadians: 0,
+          lookBack,
+          tail: null,
+          startle: REST_STARTLE,
+        }),
+        clipboardFrame,
+      ),
     ),
   );
 
+  const rawAnchors = sourcePropAnchorsForPose(pose);
+  const mapTrayAnchor = (point: Point): Point =>
+    catPointToSvg(
+      applyClipboardLoadPoint(
+        catRenderPoint(point, pose, {
+          part: "near",
+          facingRight: state.facesRight,
+          facingScaleX: 1,
+          headingRadians: 0,
+          lookBack,
+          tail: null,
+          startle: REST_STARTLE,
+        }),
+        clipboardFrame,
+      ),
+    );
+  const propsModel = buildClipboardPropsModel(clipboardFrame, {
+    mouth: mapTrayAnchor(rawAnchors.mouth),
+    faceBridge: mapTrayAnchor(rawAnchors.faceBridge),
+    saddle: mapTrayAnchor(rawAnchors.saddle),
+    facesRight: state.facesRight,
+    isIdle: motion === "idle",
+  });
+
   const farPolysSvg = flattenPath(farSvg);
   const nearPolysSvg = flattenPath(nearSvg);
-  const bounds = polygonBounds([...farPolysSvg, ...nearPolysSvg]);
+  const parcelPolysSvg = propsModel.parcelPath
+    ? flattenPath(propsModel.parcelPath)
+    : [];
+  const primaryPolysSvg = propsModel.primaryPath
+    ? flattenPath(propsModel.primaryPath)
+    : [];
+  const bounds = polygonBounds([
+    ...farPolysSvg,
+    ...nearPolysSvg,
+    ...parcelPolysSvg,
+    ...primaryPolysSvg,
+  ]);
   const marginPx = Math.max(1.1, Math.min(width, height) * 0.065);
   const spanX = Math.max(22.4, bounds.maxX - bounds.minX);
   const spanY = Math.max(17.6, bounds.maxY - bounds.minY);
@@ -492,6 +587,7 @@ export function rasterizeTrayCatRgba(
           },
         },
         startle: REST_STARTLE,
+        clipboard: clipboardFrame,
       },
     });
     const glyphCommands =
@@ -518,6 +614,74 @@ export function rasterizeTrayCatRgba(
 
   paintStrokedPolygons(mask, subW, subH, sub, nearPolys, strokeHalfPx);
   compositeMask(subPixels, mask, edgeRgba);
+
+  if (propsModel.opacity > 0) {
+    const propEdgeRgba = hexToRgba("#2B3442", alphaScale);
+    if (propsModel.parcelPath) {
+      const parcelPolys = mapPolys(parcelPolysSvg);
+      paintFilledPolygons(mask, subW, subH, sub, parcelPolys);
+      compositeMask(
+        subPixels,
+        mask,
+        hexToRgba(propsModel.parcelFill, alphaScale),
+      );
+      if (propsModel.parcelDetailPath) {
+        paintFilledPolygons(
+          mask,
+          subW,
+          subH,
+          sub,
+          mapPolys(flattenPath(propsModel.parcelDetailPath)),
+        );
+        compositeMask(
+          subPixels,
+          mask,
+          hexToRgba(propsModel.parcelDetailFill, alphaScale),
+        );
+      }
+      paintStrokedPolygons(
+        mask,
+        subW,
+        subH,
+        sub,
+        parcelPolys,
+        strokeHalfPx * 0.85,
+      );
+      compositeMask(subPixels, mask, propEdgeRgba);
+    }
+    if (propsModel.primaryPath) {
+      const primaryPolys = mapPolys(primaryPolysSvg);
+      paintFilledPolygons(mask, subW, subH, sub, primaryPolys);
+      compositeMask(
+        subPixels,
+        mask,
+        hexToRgba(propsModel.primaryFill, alphaScale),
+      );
+      if (propsModel.detailPath) {
+        paintFilledPolygons(
+          mask,
+          subW,
+          subH,
+          sub,
+          mapPolys(flattenPath(propsModel.detailPath)),
+        );
+        compositeMask(
+          subPixels,
+          mask,
+          hexToRgba(propsModel.detailFill, alphaScale),
+        );
+      }
+      paintStrokedPolygons(
+        mask,
+        subW,
+        subH,
+        sub,
+        primaryPolys,
+        strokeHalfPx * 0.75,
+      );
+      compositeMask(subPixels, mask, propEdgeRgba);
+    }
+  }
 
   const out = Buffer.alloc(width * height * 4);
   const invSamples = 1 / (sub * sub);

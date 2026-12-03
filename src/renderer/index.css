@@ -74,3 +74,17 @@ body {
   font-weight: 600;
   user-select: none;
 }
+
+#cat-prop-parcel,
+#cat-prop-primary,
+#cat-prop-sweat {
+  stroke: #2b3442;
+  stroke-width: 0.48;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+#cat-prop-parcel-detail,
+#cat-prop-detail {
+  stroke: none;
+}

@@ -5,6 +5,7 @@ import type {
   CatIdleLookBackFrame,
   CatIdleTailFrame,
 } from "./cat-idle";
+import type { ClipboardComedyFrame } from "./clipboard-comedy";
 import type { CatStartleFrame } from "./cat-startle";
 import type { CatTransitionFrame } from "./cat-transition";
 
@@ -79,6 +80,7 @@ export type AppSettings = Readonly<{
   cursorPlacement: CursorPlacement;
   opacityPercent: 50 | 75 | 90 | 100;
   cursorGapDip: 4 | 7 | 10;
+  clipboardReaction: boolean;
   showOverFullScreen: boolean;
   launchAtLogin: boolean;
   motionPolicy: MotionPolicy;
@@ -98,6 +100,7 @@ export type CatRenderFrame = Readonly<{
   tail: CatIdleTailFrame | null;
   transition: CatTransitionFrame;
   startle: CatStartleFrame;
+  clipboard: ClipboardComedyFrame;
 }>;
 
 export type RenderFrame =

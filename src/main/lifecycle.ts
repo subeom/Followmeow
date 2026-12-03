@@ -56,6 +56,11 @@ interface LanguageProviderPort {
   reset(): void;
 }
 
+interface ClipboardObserverPort {
+  start(): void;
+  stop(): void;
+}
+
 export type LifecycleDependencies = Readonly<{
   store: SettingsPort;
   controller: ControllerPort;
@@ -63,6 +68,7 @@ export type LifecycleDependencies = Readonly<{
   overlay: OverlayPort;
   tray: TrayPort;
   languageProvider: LanguageProviderPort;
+  clipboardObserver?: ClipboardObserverPort;
   settingsWindow: SettingsWindowPort;
   setLoginItem: (enabled: boolean) => void;
   now: () => number;
@@ -85,6 +91,7 @@ export class AppLifecycle {
   private quitting = false;
   private samplerRunning = false;
   private providerRunning = false;
+  private clipboardRunning = false;
   private actionQueue: Promise<void> = Promise.resolve();
 
   constructor(private readonly dependencies: LifecycleDependencies) {}
@@ -199,6 +206,8 @@ export class AppLifecycle {
     this.samplerRunning = false;
     this.dependencies.languageProvider.stop();
     this.providerRunning = false;
+    this.dependencies.clipboardObserver?.stop();
+    this.clipboardRunning = false;
     this.dependencies.controller.quit(this.dependencies.now());
     this.dependencies.overlay.destroy();
     this.dependencies.settingsWindow.destroy();
@@ -233,6 +242,8 @@ export class AppLifecycle {
         return { ...settings, cursorGapDip: action.value };
       case "set-cursor-placement":
         return { ...settings, cursorPlacement: action.value };
+      case "set-clipboard-reaction":
+        return { ...settings, clipboardReaction: action.value };
       case "set-reduced-motion":
         return {
           ...settings,
@@ -365,6 +376,19 @@ export class AppLifecycle {
       this.dependencies.languageProvider.stop();
       this.providerRunning = false;
     }
+    if (
+      this.dependencies.store.value.clipboardReaction &&
+      !this.clipboardRunning
+    ) {
+      this.dependencies.clipboardObserver?.start();
+      this.clipboardRunning = true;
+    } else if (
+      !this.dependencies.store.value.clipboardReaction &&
+      this.clipboardRunning
+    ) {
+      this.dependencies.clipboardObserver?.stop();
+      this.clipboardRunning = false;
+    }
   }
 
   private stopRuntime(): void {
@@ -375,6 +399,10 @@ export class AppLifecycle {
     if (this.providerRunning) {
       this.dependencies.languageProvider.stop();
       this.providerRunning = false;
+    }
+    if (this.clipboardRunning) {
+      this.dependencies.clipboardObserver?.stop();
+      this.clipboardRunning = false;
     }
   }
 }

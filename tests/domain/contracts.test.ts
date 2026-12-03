@@ -73,6 +73,14 @@ const cat: CatRenderFrame = {
     haloScale: 1,
     haloAlpha: 0,
   },
+  clipboard: {
+    prop: "none",
+    weightTier: "none",
+    envelope: 0,
+    squish: 0,
+    bounce: 0,
+    wobble: 0,
+  },
 };
 
 describe("runtime contracts", () => {

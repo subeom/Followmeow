@@ -2,6 +2,12 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 import {
+  CLIPBOARD_PROPS,
+  CLIPBOARD_WEIGHT_TIERS,
+  type ClipboardProp,
+  type ClipboardWeightTier,
+} from "./clipboard-comedy";
+import {
   CAT_COLOR_PRESETS,
   overlaySizeForPercent,
   type AppSettings,
@@ -154,7 +160,7 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
     return (
       hasExactKeys(
         value,
-        "bodyColor,bodyHeadingRadians,facingScaleX,farBodyColor,haloColor,lookBack,previousGlyph,reducedMotion,sourceTransitionProgress,startle,startleGlyph,tail,transition",
+        "bodyColor,bodyHeadingRadians,clipboard,facingScaleX,farBodyColor,haloColor,lookBack,previousGlyph,reducedMotion,sourceTransitionProgress,startle,startleGlyph,tail,transition",
       ) &&
       typeof value.bodyColor === "string" &&
       /^#[0-9A-F]{6}$/i.test(value.bodyColor) &&
@@ -171,7 +177,26 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
       isCatLookBackFrame(value.lookBack) &&
       (value.tail === null || isCatTailFrame(value.tail)) &&
       isCatTransitionFrame(value.transition) &&
-      isCatStartleFrame(value.startle)
+      isCatStartleFrame(value.startle) &&
+      isClipboardComedyFrame(value.clipboard)
+    );
+  }
+
+  function isClipboardComedyFrame(value: unknown): boolean {
+    return (
+      isRecord(value) &&
+      hasExactKeys(
+        value,
+        "bounce,envelope,prop,squish,weightTier,wobble",
+      ) &&
+      CLIPBOARD_PROPS.includes(value.prop as ClipboardProp) &&
+      CLIPBOARD_WEIGHT_TIERS.includes(
+        value.weightTier as ClipboardWeightTier,
+      ) &&
+      isRange(value.envelope, 0, 1) &&
+      isRange(value.squish, 0, 1) &&
+      isRange(value.bounce, 0, 1) &&
+      isRange(value.wobble, -1, 1)
     );
   }
 
@@ -270,7 +295,7 @@ export function isAppSettings(value: unknown): value is AppSettings {
   return (
     isRecord(value) &&
     Object.keys(value).sort().join(",") ===
-      "catColor,catSizePercent,cursorGapDip,cursorPlacement,enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,opacityPercent,showOverFullScreen" &&
+      "catColor,catSizePercent,clipboardReaction,cursorGapDip,cursorPlacement,enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,opacityPercent,showOverFullScreen" &&
     typeof value.enabled === "boolean" &&
     LANGUAGE_MODES.includes(value.languageMode as LanguageMode) &&
     isFiniteNumber(value.followSpeedPercent) &&
@@ -287,6 +312,7 @@ export function isAppSettings(value: unknown): value is AppSettings {
     [50, 75, 90, 100].includes(value.opacityPercent) &&
     isFiniteNumber(value.cursorGapDip) &&
     [4, 7, 10].includes(value.cursorGapDip) &&
+    typeof value.clipboardReaction === "boolean" &&
     typeof value.showOverFullScreen === "boolean" &&
     typeof value.launchAtLogin === "boolean" &&
     (value.motionPolicy === "system" || value.motionPolicy === "reduced")

@@ -26,6 +26,7 @@ describe("tray menu model", () => {
       "Opacity",
       "Cursor distance",
       "Cursor position",
+      "Clipboard comedy",
       "Reduce motion",
       "Show over full screen",
       "Launch at login",

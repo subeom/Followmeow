@@ -42,6 +42,16 @@ const glyphPrevious = document.querySelector<SVGTextElement>(
 const glyphCurrent = document.querySelector<SVGTextElement>(
   "#cat-glyph-current",
 );
+const propsGroup = document.querySelector<SVGGElement>("#cat-props");
+const propParcel = document.querySelector<SVGPathElement>("#cat-prop-parcel");
+const propParcelDetail = document.querySelector<SVGPathElement>(
+  "#cat-prop-parcel-detail",
+);
+const propPrimary = document.querySelector<SVGPathElement>(
+  "#cat-prop-primary",
+);
+const propDetail = document.querySelector<SVGPathElement>("#cat-prop-detail");
+const propSweat = document.querySelector<SVGPathElement>("#cat-prop-sweat");
 
 if (
   canvas === null ||
@@ -56,7 +66,13 @@ if (
   glyphBodyClip === null ||
   glyphBoxClip === null ||
   glyphPrevious === null ||
-  glyphCurrent === null
+  glyphCurrent === null ||
+  propsGroup === null ||
+  propParcel === null ||
+  propParcelDetail === null ||
+  propPrimary === null ||
+  propDetail === null ||
+  propSweat === null
 ) {
   throw new Error("Followmeow renderer DOM is incomplete");
 }
@@ -100,6 +116,11 @@ window.followmeow.onFrame((frame) => {
     model.glyphs.width,
     model.glyphs.height,
     model.glyphs.clipPath,
+    model.props.parcelPath,
+    model.props.primaryPath,
+    model.props.detailPath,
+    model.props.sweatPath,
+    model.props.opacity,
     model.width,
     model.height,
     model.opacity,
@@ -174,6 +195,17 @@ window.followmeow.onFrame((frame) => {
     model.glyphs.centerX,
     model.glyphs.currentBaselineY,
   );
+  setAttribute(propsGroup, "opacity", String(model.props.opacity));
+  setAttribute(propParcel, "d", model.props.parcelPath);
+  setAttribute(propParcel, "fill", model.props.parcelFill);
+  setAttribute(propParcelDetail, "d", model.props.parcelDetailPath);
+  setAttribute(propParcelDetail, "fill", model.props.parcelDetailFill);
+  setAttribute(propPrimary, "d", model.props.primaryPath);
+  setAttribute(propPrimary, "fill", model.props.primaryFill);
+  setAttribute(propDetail, "d", model.props.detailPath);
+  setAttribute(propDetail, "fill", model.props.detailFill);
+  setAttribute(propSweat, "d", model.props.sweatPath);
+  setAttribute(propSweat, "fill", "#5BC0EB");
 });
 
 function renderGlyph(

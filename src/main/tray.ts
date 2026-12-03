@@ -18,6 +18,7 @@ export type TrayAction =
   | { type: "set-opacity"; value: 50 | 75 | 90 | 100 }
   | { type: "set-cursor-gap"; value: 4 | 7 | 10 }
   | { type: "set-cursor-placement"; value: CursorPlacement }
+  | { type: "set-clipboard-reaction"; value: boolean }
   | { type: "set-reduced-motion"; value: boolean }
   | { type: "set-full-screen"; value: boolean }
   | { type: "set-launch-at-login"; value: boolean }
@@ -162,6 +163,15 @@ export function buildTrayMenuModel(
       label: "Cursor position",
       type: "submenu",
       items: cursorPlacementItems,
+    },
+    {
+      label: "Clipboard comedy",
+      type: "checkbox",
+      checked: settings.clipboardReaction,
+      action: {
+        type: "set-clipboard-reaction",
+        value: !settings.clipboardReaction,
+      },
     },
     {
       label: "Reduce motion",

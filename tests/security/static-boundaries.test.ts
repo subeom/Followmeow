@@ -12,13 +12,21 @@ function files(directory: string): string[] {
 
 describe("privacy source boundary", () => {
   it("contains no forbidden privileged or network API", () => {
-    const source = files("src")
-      .filter((path) => !path.endsWith(".png"))
-      .map((path) => readFileSync(path, "utf8"))
-      .join("\n");
+    const allPaths = files("src").filter((path) => !path.endsWith(".png"));
+    const source = allPaths.map((path) => readFileSync(path, "utf8")).join("\n");
     expect(source).not.toMatch(
-      /\bfetch\s*\(|XMLHttpRequest|WebSocket|node:http|node:https|clipboard|globalShortcut|robotjs|accessibility|AXUIElement|CGEventTap|keycode|shell\.openExternal/,
+      /\bfetch\s*\(|XMLHttpRequest|WebSocket|node:http|node:https|globalShortcut|robotjs|accessibility|AXUIElement|CGEventTap|keycode|shell\.openExternal/,
     );
+    const nonMainClipboardFiles = allPaths.filter(
+      (path) =>
+        path !== join("src", "main", "clipboard-observer.ts") &&
+        path !== join("src", "main", "index.ts"),
+    );
+    for (const path of nonMainClipboardFiles) {
+      expect(readFileSync(path, "utf8"), path).not.toMatch(
+        /\belectron\b[\s\S]*\bclipboard\b|\bclipboard\.(read|write|availableFormats|clear)/,
+      );
+    }
   });
 
   it("allows only the two preload IPC messages", () => {

@@ -32,6 +32,7 @@ export type PursuitOptions = Readonly<{
   initialize: boolean;
   reducedMotion: boolean;
   speedMultiplier: number;
+  forceWalkCap?: boolean;
 }>;
 
 export type PursuitStep = Readonly<{
@@ -75,7 +76,7 @@ export function advancePursuit(
     !Number.isFinite(elapsedMs) ||
     elapsedMs < 0 ||
     !Number.isFinite(speedMultiplier) ||
-    speedMultiplier < 0.5 ||
+    speedMultiplier < 0.25 ||
     speedMultiplier > 2 ||
     (!initialize && !validPursuitState(state))
   ) {
@@ -133,10 +134,11 @@ export function advancePursuit(
 
   const simulatedMs = Math.min(elapsedMs, PURSUIT_FRAME_CAP_MS);
   const run =
-    distance >= PURSUIT_RUN_DISTANCE ||
-    targetSpeed >= PURSUIT_RUN_TARGET_SPEED ||
-    (state.motionState === "run" &&
-      distance > PURSUIT_RUN_HYSTERESIS_DISTANCE);
+    !options.forceWalkCap &&
+    (distance >= PURSUIT_RUN_DISTANCE ||
+      targetSpeed >= PURSUIT_RUN_TARGET_SPEED ||
+      (state.motionState === "run" &&
+        distance > PURSUIT_RUN_HYSTERESIS_DISTANCE));
   const speed =
     (run ? PURSUIT_RUN_SPEED : PURSUIT_WALK_SPEED) * speedMultiplier;
   const stepDistance = Math.min(
