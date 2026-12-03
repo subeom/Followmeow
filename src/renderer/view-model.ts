@@ -11,7 +11,8 @@ import type {
 } from "../domain/cat-idle";
 import {
   catBodyPoint,
-  catGlyphColor,
+  catEdgeColorForBody,
+  catGlyphColorForBody,
   catGlyphInkMetrics,
   catLabelPreference,
   catPose,
@@ -41,7 +42,8 @@ export type RenderViewModel = Readonly<{
   idleNearPath: string;
   movingOpacity: number;
   idleOpacity: number;
-  bodyStroke: "#44505f" | "none";
+  bodyStroke: string;
+  edgeColor: string;
   bridgePath: string;
   transitionEdgePath: string;
   haloPath: string;
@@ -83,6 +85,7 @@ const HIDDEN_MODEL: RenderViewModel = {
   movingOpacity: 0,
   idleOpacity: 0,
   bodyStroke: "#44505f",
+  edgeColor: "#44505f",
   bridgePath: "",
   transitionEdgePath: "",
   haloPath: "",
@@ -133,7 +136,8 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     return HIDDEN_MODEL;
   }
 
-  const geometry = renderCatGeometry(frame);
+  const edgeColor = catEdgeColorForBody(frame.cat.bodyColor);
+  const geometry = renderCatGeometry(frame, edgeColor);
   const haloTransform =
     `translate(${CAT_SVG_PIVOT.x} ${CAT_SVG_PIVOT.y}) ` +
     `scale(${formatNumber(frame.cat.startle.haloScale)}) ` +
@@ -147,6 +151,7 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     movingOpacity: geometry.movingOpacity,
     idleOpacity: geometry.idleOpacity,
     bodyStroke: geometry.bodyStroke,
+    edgeColor,
     bridgePath: geometry.bridgePath,
     transitionEdgePath: geometry.transitionEdgePath,
     haloPath: geometry.haloPath,
@@ -176,6 +181,7 @@ export function catPointToSvg(point: Point): Point {
 
 function renderCatGeometry(
   frame: Extract<RenderFrame, { kind: "show" }>,
+  edgeColor: string,
 ): Readonly<{
   movingFarPath: string;
   movingNearPath: string;
@@ -183,7 +189,7 @@ function renderCatGeometry(
   idleNearPath: string;
   movingOpacity: number;
   idleOpacity: number;
-  bodyStroke: "#44505f" | "none";
+  bodyStroke: string;
   bridgePath: string;
   transitionEdgePath: string;
   haloPath: string;
@@ -230,7 +236,7 @@ function renderCatGeometry(
       idleNearPath: isIdle ? nearPath : "",
       movingOpacity: isIdle ? 0 : 1,
       idleOpacity: isIdle ? 1 : 0,
-      bodyStroke: "#44505f",
+      bodyStroke: edgeColor,
       bridgePath: "",
       transitionEdgePath: "",
       haloPath: fullPath,
@@ -346,7 +352,7 @@ function renderCatGeometry(
     idleNearPath: idleNear,
     movingOpacity: idleEndpoint ? 0 : 1,
     idleOpacity: movingEndpoint ? 0 : 1,
-    bodyStroke: intermediate ? "none" : "#44505f",
+    bodyStroke: intermediate ? "none" : edgeColor,
     bridgePath,
     transitionEdgePath: intermediate ? unionPath : "",
     haloPath: unionPath,
@@ -436,9 +442,13 @@ function renderGlyphModel(
     previousOpacity: previous === "" ? 0 : 1 - progress,
     currentOpacity: current === "" ? 0 : progress,
     previousColor:
-      previous === "" ? "#30425A" : catGlyphColor(previous),
+      previous === ""
+        ? catGlyphColorForBody("A", frame.cat.bodyColor)
+        : catGlyphColorForBody(previous, frame.cat.bodyColor),
     currentColor:
-      current === "" ? "#884E62" : catGlyphColor(current),
+      current === ""
+        ? catGlyphColorForBody("한", frame.cat.bodyColor)
+        : catGlyphColorForBody(current, frame.cat.bodyColor),
     previousFontSize: fitted.previousFontSize,
     currentFontSize: fitted.currentFontSize,
     previousMinimumFontSize:

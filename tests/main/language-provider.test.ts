@@ -5,10 +5,10 @@ describe("language provider", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("invokes macOS defaults directly with no shell", async () => {
+  it("invokes macOS input source script via osascript with no shell", async () => {
     const runner = vi.fn().mockResolvedValue({
       exitCode: 0,
-      stdout: "com.apple.keylayout.2SetHangul\n",
+      stdout: "com.apple.inputmethod.Korean.2SetKorean\n",
       stderr: "",
       timedOut: false,
     });
@@ -18,17 +18,15 @@ describe("language provider", () => {
       vi.fn(),
       vi.fn(),
       "/unused/win.ps1",
+      undefined,
+      "/app/resources/mac-input-language.jxa",
     );
 
     await provider.poll();
 
     expect(runner).toHaveBeenCalledWith(
-      "/usr/bin/defaults",
-      [
-        "read",
-        "com.apple.HIToolbox",
-        "AppleCurrentKeyboardLayoutInputSourceID",
-      ],
+      "/usr/bin/osascript",
+      ["-l", "JavaScript", "/app/resources/mac-input-language.jxa"],
       1_500,
       expect.any(AbortSignal),
     );
@@ -293,5 +291,84 @@ describe("language provider", () => {
     await provider.poll();
 
     expect(onState).toHaveBeenCalledTimes(0);
+  });
+
+  it("streams live macOS and Windows input transitions immediately and preserves glyph across transient focus gaps", async () => {
+    let pushLine: ((line: string) => void) | undefined;
+    let closeStream: ((exitCode: number | null) => void) | undefined;
+    let aborted = false;
+    const streamRunner = vi.fn(
+      (
+        _command: string,
+        _args: readonly string[],
+        signal: AbortSignal,
+        handlers: {
+          onLine: (line: string) => void;
+          onExit: (exitCode: number | null) => void;
+        },
+      ) => {
+        pushLine = handlers.onLine;
+        closeStream = handlers.onExit;
+        signal.addEventListener("abort", () => {
+          aborted = true;
+        });
+      },
+    );
+    const onState = vi.fn();
+    const onError = vi.fn();
+    const onHeartbeat = vi.fn();
+    const provider = new LanguageProvider(
+      "win32",
+      vi.fn(),
+      onState,
+      onError,
+      "C:\\resources\\win-input-language.ps1",
+      onHeartbeat,
+      "/unused/mac.jxa",
+      streamRunner,
+    );
+
+    await provider.start();
+    expect(streamRunner).toHaveBeenCalledWith(
+      "powershell.exe",
+      [
+        "-NoLogo",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "C:\\resources\\win-input-language.ps1",
+        "-Watch",
+      ],
+      expect.any(AbortSignal),
+      expect.any(Object),
+    );
+
+    pushLine?.('{"layoutId":"0412","imeOpen":true,"imeNative":true}');
+    expect(onState).toHaveBeenLastCalledWith({
+      glyph: "한",
+      observedAtMs: expect.any(Number),
+    });
+
+    pushLine?.('{"layoutId":"0412","imeOpen":true,"imeNative":false}');
+    expect(onState).toHaveBeenLastCalledWith({
+      glyph: "A",
+      observedAtMs: expect.any(Number),
+    });
+
+    const stateCallsBeforeTransient = onState.mock.calls.length;
+    pushLine?.('{"status":"transient"}');
+    expect(onState).toHaveBeenCalledTimes(stateCallsBeforeTransient);
+    expect(onHeartbeat).toHaveBeenCalledTimes(3);
+    expect(onError).not.toHaveBeenCalled();
+
+    closeStream?.(1);
+    expect(onError).toHaveBeenCalledWith("provider-exit");
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(streamRunner).toHaveBeenCalledTimes(2);
+
+    provider.stop();
+    expect(aborted).toBe(true);
   });
 });

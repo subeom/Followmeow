@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
-import type {
-  AppSettings,
-  LanguageMode,
-  MotionPolicy,
-  CursorPlacement,
-  PlatformName,
+import {
+  CAT_COLOR_PRESETS,
+  type AppSettings,
+  type CatColorPreset,
+  type LanguageMode,
+  type MotionPolicy,
+  type CursorPlacement,
+  type PlatformName,
 } from "./types";
 
 export type SettingsDecodeResult = Readonly<{
@@ -30,6 +32,7 @@ const KNOWN_KEYS = [
   "languageMode",
   "followSpeedPercent",
   "catSizePercent",
+  "catColor",
   "cursorPlacement",
   "opacityPercent",
   "cursorGapDip",
@@ -57,6 +60,7 @@ export function defaultSettings(platform: PlatformName): AppSettings {
     languageMode: "automatic",
     followSpeedPercent: 100,
     catSizePercent: 50,
+    catColor: "auto",
     cursorPlacement: "auto",
     opacityPercent: 100,
     cursorGapDip: 7,
@@ -121,6 +125,13 @@ export function decodeSettings(
     catSizePercent = value.catSizePercent as AppSettings["catSizePercent"];
   } else if ("catSizePercent" in value) {
     warnings.push("invalid-key:catSizePercent");
+  }
+
+  let catColor = defaults.catColor;
+  if (CAT_COLOR_PRESETS.includes(value.catColor as CatColorPreset)) {
+    catColor = value.catColor as CatColorPreset;
+  } else if ("catColor" in value) {
+    warnings.push("invalid-key:catColor");
   }
 
   let cursorPlacement = defaults.cursorPlacement;
@@ -189,6 +200,7 @@ export function decodeSettings(
       languageMode,
       followSpeedPercent,
       catSizePercent,
+      catColor,
       cursorPlacement,
       opacityPercent,
       cursorGapDip,

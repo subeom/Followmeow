@@ -1,6 +1,29 @@
-# Followmeow 0.4.5
+# Followmeow 0.5.0
 
-## Torso glyph containment and live Cat tray icon
+## Live macOS & Windows 한/영 detection and Cat color presets
+
+- Fix macOS automatic `한` / `A` detection by reading live
+  `AppleSelectedInputSources` (`Input Mode` / `KeyboardLayout Name`) with Carbon
+  `TISCopyCurrentKeyboardInputSource` fallback and instant distributed
+  notification streaming (`< 10 ms`), replacing the static
+  `AppleCurrentKeyboardLayoutInputSourceID` key.
+- Fix Windows 10/11 automatic `한` / `A` detection by querying the focused child
+  window via `GetGUIThreadInfo` (`hwndFocus`) and checking both
+  `IMC_GETOPENSTATUS` and `IMC_GETCONVERSIONMODE` (`IME_CMODE_NATIVE`) with
+  `SendMessageTimeoutW` in a persistent `-Watch` stream (`< 80 ms`, zero process
+  respawn lag, graceful transient Alt-Tab handling).
+- Add 9 selectable Cat coat colors (`Auto (한/A)`, `Snow White`,
+  `Cheese Ginger`, `Russian Blue`, `Cream Latte`, `Sakura Peach`,
+  `Lavender Mist`, `Sage Mint`, and contrast-aware `Midnight Black`) across the
+  desktop overlay, live Retina menu bar / system tray icon, Tray menu, and
+  Settings window.
+- Calm `Auto trail` motion to match Deskflow's steady feel: add a cursor-anchor
+  micro-jitter deadzone, lock horizontal side across vertical movement to
+  prevent 47 DIP left-right snapping, keep settled idle stillness on small
+  trackpad nudges without blink-out detours, preserve gait phase across
+  `walk`/`run`, and use canonical non-strobing menu bar poses.
+
+## 0.4.5 Torso glyph containment and live Cat tray icon
 
 - Render intermediate 320 ms moving-to-idle pose transitions as a solid opaque
   Deskflow body union with outer silhouette border only, eliminating ghosting

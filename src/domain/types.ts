@@ -44,6 +44,18 @@ export type CursorPlacement =
   | "topRight"
   | "bottomLeft"
   | "bottomRight";
+export const CAT_COLOR_PRESETS = [
+  "auto",
+  "snow",
+  "ginger",
+  "blue",
+  "cream",
+  "peach",
+  "lavender",
+  "mint",
+  "charcoal",
+] as const;
+export type CatColorPreset = (typeof CAT_COLOR_PRESETS)[number];
 export type LanguageGlyph = "hidden" | "A" | "한";
 export type LanguageMode = "automatic" | LanguageGlyph;
 export type MotionPolicy = "system" | "reduced";
@@ -63,6 +75,7 @@ export type AppSettings = Readonly<{
   languageMode: LanguageMode;
   followSpeedPercent: number;
   catSizePercent: 50 | 75 | 100 | 125 | 150;
+  catColor: CatColorPreset;
   cursorPlacement: CursorPlacement;
   opacityPercent: 50 | 75 | 90 | 100;
   cursorGapDip: 4 | 7 | 10;

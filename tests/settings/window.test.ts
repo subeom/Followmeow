@@ -11,6 +11,9 @@ describe("settings window", () => {
         <input name="catSizePercent" type="radio" value="50">
         <input name="catSizePercent" type="radio" value="75" checked>
         <input name="catSizePercent" type="radio" value="100">
+        <input name="catColor" type="radio" value="auto" checked>
+        <input name="catColor" type="radio" value="ginger">
+        <input name="catColor" type="radio" value="charcoal">
         <input name="opacityPercent" type="radio" value="50">
         <input name="opacityPercent" type="radio" value="100" checked>
         <input name="cursorGapDip" type="radio" value="4">
@@ -60,6 +63,14 @@ describe("settings window", () => {
     size100!.dispatchEvent(new Event("change", { bubbles: true }));
     await vi.waitFor(() => {
       expect(update).toHaveBeenCalledWith({ catSizePercent: 100 });
+    });
+
+    const ginger =
+      document.querySelector<HTMLInputElement>('[name="catColor"][value="ginger"]');
+    ginger!.checked = true;
+    ginger!.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(update).toHaveBeenCalledWith({ catColor: "ginger" });
     });
   });
 

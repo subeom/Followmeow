@@ -954,4 +954,113 @@ describe("follow controller", () => {
     });
     expect(frames[2]).toMatchObject({ kind: "show" });
   });
+
+  it("applies selected Cat coat colors immediately across idle and live color changes", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      {
+        ...defaultSettings("darwin"),
+        languageMode: "한",
+        catColor: "ginger",
+      },
+      true,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      cat: {
+        bodyColor: "#F6C177",
+      },
+    });
+
+    controller.setSettings({
+      ...defaultSettings("darwin"),
+      languageMode: "한",
+      catColor: "charcoal",
+    });
+    controller.tick(sample(2, 500, 1_016), 1_016);
+
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      cat: {
+        bodyColor: "#2F3542",
+      },
+    });
+
+    controller.setSettings({
+      ...defaultSettings("darwin"),
+      languageMode: "hidden",
+      catColor: "auto",
+    });
+    controller.tick(sample(3, 500, 1_032), 1_032);
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      cat: {
+        bodyColor: "#F2F3F5",
+      },
+    });
+  });
+
+  it("stays calmly seated in idle during small trackpad micro-jitters and stop recoil", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    // Tiny 1-2px hand recoil in the opposite direction must NOT flip sides or trigger run/walk!
+    controller.tick(sample(2, 498.5, 1_032), 1_032);
+    controller.tick(sample(3, 500.5, 1_064), 1_064);
+    controller.tick(sample(4, 499, 1_096), 1_096);
+
+    const shown = frames.filter(
+      (f): f is Extract<RenderFrame, { kind: "show" }> => f.kind === "show",
+    );
+    expect(frames.every((f) => f.kind === "show")).toBe(true);
+    expect(shown.every((f) => f.motion === "idle")).toBe(true);
+    expect(shown.every((f) => f.facesRight === true)).toBe(true);
+    expect(
+      Math.max(...shown.map((f) => f.bounds.x)) -
+        Math.min(...shown.map((f) => f.bounds.x)),
+    ).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps a stable side without 47px left-right snapping during vertical cursor movement with slight wobble", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+
+    const verticalPath = [
+      { x: 501, y: 380 },
+      { x: 499.5, y: 360 },
+      { x: 501, y: 340 },
+      { x: 499.5, y: 320 },
+    ];
+    verticalPath.forEach((cursor, idx) => {
+      controller.tick(
+        {
+          ...sample(idx + 2, cursor.x, 1_000 + (idx + 1) * 16),
+          cursor,
+        },
+        1_000 + (idx + 1) * 16,
+      );
+    });
+
+    const shown = frames.filter(
+      (f): f is Extract<RenderFrame, { kind: "show" }> => f.kind === "show",
+    );
+    // Cat must remain consistently on the left side of cursor (x + width <= cursor.x) without flipping right!
+    expect(shown.every((f) => f.bounds.x + f.bounds.width <= 502)).toBe(true);
+    expect(shown.every((f) => f.facesRight === true)).toBe(true);
+  });
 });

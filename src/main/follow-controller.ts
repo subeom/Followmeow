@@ -33,8 +33,9 @@ import {
 import {
   catBodyColor,
   catBodyColorBlend,
+  catCoatHex,
   catFarBodyColor,
-  catGlyphColor,
+  catGlyphColorForBody,
 } from "../domain/cat-render";
 import {
   advanceCatStartle,
@@ -88,6 +89,8 @@ export class FollowController {
   private pursuitRoute: CachedPursuitRoute | null = null;
   private pursuitNeedsReset = true;
   private targetHeading: Point = { x: 1, y: 0 };
+  private headingCursorAnchor: Point | null = null;
+  private preferredAutoSide: "left" | "right" = "left";
   private facesRight = true;
   private facingState: FacingState = initialFacingState(true);
   private facingStartedAtMs: number | null = null;
@@ -112,12 +115,18 @@ export class FollowController {
   private catSourceFromColor = "#F2F3F5";
   private catSourceToColor = "#F2F3F5";
   private catRenderedBodyColor = "#F2F3F5";
+  private catColorChangePending = false;
 
   constructor(
     private settings: AppSettings,
     private reducedMotion: boolean,
     private readonly emit: (frame: RenderFrame) => void,
-  ) {}
+  ) {
+    const initialHex = catCoatHex("hidden", settings.catColor);
+    this.catSourceFromColor = initialHex;
+    this.catSourceToColor = initialHex;
+    this.catRenderedBodyColor = initialHex;
+  }
 
   rendererReady(): void {
     this.overlayReady = true;
@@ -130,6 +139,9 @@ export class FollowController {
       this.settings.catSizePercent !== settings.catSizePercent ||
       this.settings.cursorGapDip !== settings.cursorGapDip ||
       placementChanged;
+    if (this.settings.catColor !== settings.catColor) {
+      this.catColorChangePending = true;
+    }
     this.settings = settings;
     if (placementChanged) {
       this.resetMotion();
@@ -263,12 +275,44 @@ export class FollowController {
       !sameDisplay;
     let pursuitState =
       this.pursuitState ?? initialPursuitState(target);
+    const sameSideClearOfCursorTip = overlayOriginClearsCursor(
+      pursuitState.position,
+      current.cursor,
+      overlaySize,
+      Math.min(2, this.settings.cursorGapDip),
+    );
+    const holdCalmIdle =
+      !initialize &&
+      !this.reducedMotion &&
+      this.settings.cursorPlacement === "auto" &&
+      this.motion === "idle" &&
+      !this.catTransitionState.active &&
+      Math.hypot(
+        target.x - pursuitState.position.x,
+        target.y - pursuitState.position.y,
+      ) < 3.5 &&
+      sameSideClearOfCursorTip;
+    const activeTarget = holdCalmIdle ? pursuitState.position : target;
+    const cursorSpeed =
+      this.lastSample === null || sampleElapsedMs <= 0
+        ? 0
+        : (Math.hypot(
+            current.cursor.x - this.lastSample.cursor.x,
+            current.cursor.y - this.lastSample.cursor.y,
+          ) *
+            1_000) /
+          sampleElapsedMs;
+    const effectiveTargetSpeed = holdCalmIdle
+      ? 0
+      : this.settings.cursorPlacement === "auto"
+        ? Math.min(targetSpeed, cursorSpeed)
+        : targetSpeed;
     let movementX = 0;
     const fixedPlacementFacesRight =
       this.settings.cursorPlacement === "auto"
         ? null
         : facesRightTowardCursor(
-            target,
+            activeTarget,
             current.cursor,
             overlaySize,
             this.settings.cursorPlacement === "topLeft" ||
@@ -280,17 +324,19 @@ export class FollowController {
       this.catLeanHeadingRadians =
         fixedPlacementFacesRight ? 0 : Math.PI;
     }
-    const firstPursuitTarget = this.preparePursuitTarget(
-      pursuitState.position,
-      target,
-      current,
-      display,
-      overlaySize,
-      initialize,
-    );
+    const firstPursuitTarget = holdCalmIdle
+      ? activeTarget
+      : this.preparePursuitTarget(
+          pursuitState.position,
+          activeTarget,
+          current,
+          display,
+          overlaySize,
+          initialize,
+        );
     if (firstPursuitTarget === null) {
       this.lastSample = current;
-      this.previousTarget = { ...target };
+      this.previousTarget = { ...activeTarget };
       this.previousTargetAtMs = current.observedAtMs;
       this.emitHide("overlay-unavailable", nowMs);
       return;
@@ -303,10 +349,10 @@ export class FollowController {
       );
     for (let index = 0; index < substepCount; index += 1) {
       const pursuitTarget =
-        this.activePursuitTarget(pursuitState.position, target);
+        this.activePursuitTarget(pursuitState.position, activeTarget);
       const step = advancePursuit(pursuitState, {
         target: pursuitTarget,
-        targetSpeed,
+        targetSpeed: effectiveTargetSpeed,
         elapsedMs: substepMs,
         initialize: initialize && index === 0,
         reducedMotion: this.reducedMotion,
@@ -342,7 +388,7 @@ export class FollowController {
     }
     this.pursuitState = pursuitState;
     this.pursuitNeedsReset = false;
-    this.previousTarget = { ...target };
+    this.previousTarget = { ...activeTarget };
     this.previousTargetAtMs = current.observedAtMs;
 
     const requestedFacesRight =
@@ -371,12 +417,15 @@ export class FollowController {
       this.facingStartedAtMs = null;
     }
 
+    const requiredClearanceGap = holdCalmIdle
+      ? Math.min(2, this.settings.cursorGapDip)
+      : this.settings.cursorGapDip;
     if (
       !overlayOriginClearsCursor(
         pursuitState.position,
         current.cursor,
         overlaySize,
-        this.settings.cursorGapDip,
+        requiredClearanceGap,
       )
     ) {
       this.lastSample = current;
@@ -386,8 +435,12 @@ export class FollowController {
 
     const motionState = pursuitState.motionState;
     if (motionState !== this.motion) {
+      const wasIdle = this.motion === "idle";
+      const isIdle = motionState === "idle";
       this.motion = motionState;
-      this.motionStartedAtMs = nowMs;
+      if (wasIdle !== isIdle) {
+        this.motionStartedAtMs = nowMs;
+      }
     }
     const phaseMs = Math.max(0, nowMs - this.motionStartedAtMs);
     const cat = this.advanceCatFrame(motionState, phaseMs, nowMs);
@@ -508,15 +561,48 @@ export class FollowController {
         placement,
       );
     }
-    if (this.lastSample !== null) {
-      const deltaX = sample.cursor.x - this.lastSample.cursor.x;
-      const deltaY = sample.cursor.y - this.lastSample.cursor.y;
+    if (this.headingCursorAnchor === null) {
+      this.headingCursorAnchor = { ...sample.cursor };
+    } else {
+      const deltaX = sample.cursor.x - this.headingCursorAnchor.x;
+      const deltaY = sample.cursor.y - this.headingCursorAnchor.y;
       const distance = Math.hypot(deltaX, deltaY);
-      if (distance >= 0.5) {
-        this.targetHeading = {
-          x: deltaX / distance,
-          y: deltaY / distance,
-        };
+      const minimumTravel = this.reducedMotion ? 0.5 : 4.5;
+      if (distance >= minimumTravel) {
+        let unitX = deltaX / distance;
+        let unitY = deltaY / distance;
+        if (this.reducedMotion) {
+          this.preferredAutoSide = unitX >= 0 ? "left" : "right";
+        } else {
+          if (Math.abs(deltaX) >= 8 && Math.abs(unitX) >= 0.35) {
+            this.preferredAutoSide = unitX > 0 ? "left" : "right";
+          }
+          if (Math.abs(unitX) < 0.35) {
+            unitX =
+              this.preferredAutoSide === "left"
+                ? Math.max(unitX, 0.35)
+                : Math.min(unitX, -0.35);
+            const norm = Math.hypot(unitX, unitY);
+            unitX /= norm;
+            unitY /= norm;
+          }
+        }
+        const blend = this.reducedMotion
+          ? 1
+          : Math.min(1, Math.max(0.42, (distance - 4.5) / 10));
+        const blendedX =
+          this.targetHeading.x * (1 - blend) + unitX * blend;
+        const blendedY =
+          this.targetHeading.y * (1 - blend) + unitY * blend;
+        const blendedLength = Math.hypot(blendedX, blendedY);
+        this.targetHeading =
+          blendedLength > 1e-6
+            ? {
+                x: blendedX / blendedLength,
+                y: blendedY / blendedLength,
+              }
+            : { x: unitX, y: unitY };
+        this.headingCursorAnchor = { ...sample.cursor };
       }
     }
     return clampOverlayOriginClearOfCursor(
@@ -548,7 +634,9 @@ export class FollowController {
     nowMs: number,
   ) {
     const glyph = this.resolveGlyph(nowMs);
+    const preset = this.settings.catColor;
     if (glyph !== this.catLastGlyph) {
+      const colorChangePending = this.catColorChangePending;
       this.catStartleState = triggerCatStartle(
         this.catStartleState,
         this.catLastGlyph,
@@ -558,21 +646,39 @@ export class FollowController {
       );
       this.catPreviousGlyph = this.catLastGlyph;
       this.catLastGlyph = glyph;
+      this.catColorChangePending = false;
       if (!this.catSourceInitialized && glyph !== "hidden") {
-        const endpoint = catBodyColor(glyph, 1, glyph);
+        const endpoint = catBodyColor(glyph, 1, glyph, preset);
         this.catSourceFromColor = endpoint;
         this.catSourceToColor = endpoint;
         this.catRenderedBodyColor = endpoint;
         this.catSourceInitialized = true;
         this.catSourceTransitionStartedAtMs = null;
-      } else if (glyph === "hidden") {
+      } else if (
+        glyph === "hidden" &&
+        preset === "auto" &&
+        !colorChangePending
+      ) {
         this.catSourceFromColor = this.catRenderedBodyColor;
         this.catSourceToColor = this.catRenderedBodyColor;
         this.catSourceTransitionStartedAtMs = null;
       } else {
         this.catSourceInitialized = true;
         this.catSourceFromColor = this.catRenderedBodyColor;
-        this.catSourceToColor = catBodyColor(glyph, 1, glyph);
+        this.catSourceToColor = catCoatHex(glyph, preset);
+        this.catSourceTransitionStartedAtMs = nowMs;
+      }
+    } else if (this.catColorChangePending) {
+      this.catColorChangePending = false;
+      const targetHex = catCoatHex(glyph, preset);
+      if (!this.catSourceInitialized || this.reducedMotion) {
+        this.catSourceFromColor = targetHex;
+        this.catSourceToColor = targetHex;
+        this.catRenderedBodyColor = targetHex;
+        this.catSourceTransitionStartedAtMs = null;
+      } else {
+        this.catSourceFromColor = this.catRenderedBodyColor;
+        this.catSourceToColor = targetHex;
         this.catSourceTransitionStartedAtMs = nowMs;
       }
     }
@@ -692,7 +798,7 @@ export class FollowController {
     return {
       bodyColor: renderedBodyColor,
       farBodyColor: catFarBodyColor(renderedBodyColor),
-      haloColor: catGlyphColor(startleGlyph),
+      haloColor: catGlyphColorForBody(startleGlyph, renderedBodyColor),
       previousGlyph: this.catPreviousGlyph,
       startleGlyph,
       sourceTransitionProgress,
@@ -760,12 +866,14 @@ export class FollowController {
     this.pursuitNeedsReset = true;
     this.previousTarget = null;
     this.previousTargetAtMs = null;
+    this.headingCursorAnchor = null;
     this.facingState = initialFacingState(this.facesRight);
     this.facingStartedAtMs = null;
     this.facingScaleX = 1;
     this.catLeanHeadingRadians = this.facesRight ? 0 : Math.PI;
     this.lastSample = null;
     this.targetHeading = { x: 1, y: 0 };
+    this.preferredAutoSide = "left";
     this.facesRight = true;
     this.facingState = initialFacingState(true);
     this.catLeanHeadingRadians = 0;

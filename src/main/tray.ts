@@ -3,6 +3,7 @@
 
 import type {
   AppSettings,
+  CatColorPreset,
   LanguageMode,
   CursorPlacement,
   PlatformName,
@@ -13,6 +14,7 @@ export type TrayAction =
   | { type: "set-language"; value: LanguageMode }
   | { type: "set-speed"; value: 75 | 100 | 125 | 150 }
   | { type: "set-cat-size"; value: 50 | 75 | 100 | 125 | 150 }
+  | { type: "set-cat-color"; value: CatColorPreset }
   | { type: "set-opacity"; value: 50 | 75 | 90 | 100 }
   | { type: "set-cursor-gap"; value: 4 | 7 | 10 }
   | { type: "set-cursor-placement"; value: CursorPlacement }
@@ -84,6 +86,24 @@ export function buildTrayMenuModel(
     checked: settings.catSizePercent === value,
     action: { type: "set-cat-size", value },
   }));
+  const colorItems: readonly TrayMenuEntry[] = (
+    [
+      ["Auto (한/A)", "auto"],
+      ["Snow White", "snow"],
+      ["Cheese Ginger", "ginger"],
+      ["Russian Blue", "blue"],
+      ["Cream Latte", "cream"],
+      ["Sakura Peach", "peach"],
+      ["Lavender Mist", "lavender"],
+      ["Sage Mint", "mint"],
+      ["Midnight Black", "charcoal"],
+    ] as const
+  ).map(([label, value]) => ({
+    label,
+    type: "radio",
+    checked: settings.catColor === value,
+    action: { type: "set-cat-color", value },
+  }));
   const opacityItems: readonly TrayMenuEntry[] = (
     [50, 75, 90, 100] as const
   ).map((value) => ({
@@ -131,6 +151,7 @@ export function buildTrayMenuModel(
     { label: "Torso label", type: "submenu", items: languageItems },
     { label: "Follow speed", type: "submenu", items: speedItems },
     { label: "Cat size", type: "submenu", items: sizeItems },
+    { label: "Cat color", type: "submenu", items: colorItems },
     { label: "Opacity", type: "submenu", items: opacityItems },
     {
       label: "Cursor distance",

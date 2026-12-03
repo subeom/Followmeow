@@ -31,6 +31,7 @@ tray icon to:
 - choose automatic or manual torso labeling;
 - choose follow speed;
 - choose Cat size (50%, 75%, 100%, 125%, or 150%; default 50%);
+- choose Cat color (Auto 한/A, Snow White, Cheese Ginger, Russian Blue, Cream Latte, Sakura Peach, Lavender Mist, Sage Mint, or Midnight Black);
 - choose opacity (50%, 75%, 90%, or 100%);
 - choose cursor distance (Close, Normal, or Far);
 - choose cursor position (Auto trail or one of four corners);

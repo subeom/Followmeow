@@ -76,6 +76,7 @@ describe("renderer view model", () => {
       movingOpacity: 0,
       idleOpacity: 0,
       bodyStroke: "#44505f",
+      edgeColor: "#44505f",
       bridgePath: "",
       transitionEdgePath: "",
       haloPath: "",

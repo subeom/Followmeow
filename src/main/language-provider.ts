@@ -1,12 +1,13 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import {
   classifyMacLayout,
   parseMacLayout,
   parseWindowsLayoutStrict,
+  parseWindowsStreamLine,
   type LanguageObservation,
 } from "../domain/language";
 import type { PlatformName } from "../domain/types";
@@ -23,6 +24,16 @@ export type ProcessRunner = (
   timeoutMs: number,
   signal: AbortSignal,
 ) => Promise<ProcessResult>;
+export type StreamHandlers = Readonly<{
+  onLine: (line: string) => void;
+  onExit: (exitCode: number | null) => void;
+}>;
+export type StreamRunner = (
+  command: string,
+  args: readonly string[],
+  signal: AbortSignal,
+  handlers: StreamHandlers,
+) => void;
 export type ProviderError =
   | "provider-exit"
   | "provider-timeout"
@@ -30,7 +41,68 @@ export type ProviderError =
 
 const POLL_INTERVAL_MS = 1_000;
 const PROCESS_TIMEOUT_MS = 1_500;
+const STREAM_STARTUP_WATCHDOG_MS = 12_000;
+const STREAM_WATCHDOG_MS = 2_600;
 const BACKOFF_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const;
+
+export const spawnLineStream: StreamRunner = (
+  command,
+  args,
+  signal,
+  handlers,
+) => {
+  const child = spawn(command, [...args], {
+    shell: false,
+    stdio: ["ignore", "pipe", "ignore"],
+    windowsHide: true,
+  });
+  let exited = false;
+  let buffer = "";
+  const finish = (code: number | null) => {
+    if (exited) {
+      return;
+    }
+    exited = true;
+    handlers.onExit(code);
+  };
+  const onAbort = () => {
+    if (!child.killed) {
+      child.kill();
+    }
+  };
+  if (signal.aborted) {
+    onAbort();
+    return;
+  }
+  signal.addEventListener("abort", onAbort, { once: true });
+  child.stdout?.setEncoding("utf8");
+  child.stdout?.on("data", (chunk: string) => {
+    buffer += chunk;
+    if (buffer.length > 8_192) {
+      buffer = "";
+      child.kill();
+      finish(1);
+      return;
+    }
+    let newlineIndex = buffer.indexOf("\n");
+    while (newlineIndex !== -1) {
+      const line = buffer.slice(0, newlineIndex).replace(/\r$/, "");
+      buffer = buffer.slice(newlineIndex + 1);
+      if (line.length > 0) {
+        handlers.onLine(line);
+      }
+      newlineIndex = buffer.indexOf("\n");
+    }
+  });
+  child.on("error", () => {
+    signal.removeEventListener("abort", onAbort);
+    finish(null);
+  });
+  child.on("close", (code) => {
+    signal.removeEventListener("abort", onAbort);
+    finish(code);
+  });
+};
 
 export const runProcess: ProcessRunner = (
   command,
@@ -74,6 +146,7 @@ export const runProcess: ProcessRunner = (
 
 export class LanguageProvider {
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private watchdogTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = true;
   private generation = 0;
   private failureIndex = 0;
@@ -88,6 +161,8 @@ export class LanguageProvider {
     private readonly onError: (reason: ProviderError) => void,
     private readonly windowsScriptPath: string,
     private readonly onHeartbeat?: (observedAtMs: number) => void,
+    private readonly macScriptPath = "resources/mac-input-language.jxa",
+    private readonly streamRunner?: StreamRunner,
   ) {}
 
   async start(): Promise<void> {
@@ -96,6 +171,10 @@ export class LanguageProvider {
     }
     this.stopped = false;
     const generation = ++this.generation;
+    if (this.streamRunner !== undefined) {
+      this.startStream(generation);
+      return;
+    }
     await this.runAndSchedule(generation);
   }
 
@@ -117,9 +196,148 @@ export class LanguageProvider {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    if (this.watchdogTimer !== null) {
+      clearTimeout(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
     for (const controller of this.controllers.values()) {
       controller.abort();
     }
+    this.controllers.clear();
+  }
+
+  private startStream(generation: number): void {
+    if (
+      this.stopped ||
+      generation !== this.generation ||
+      this.streamRunner === undefined ||
+      this.controllers.has(generation)
+    ) {
+      return;
+    }
+    const controller = new AbortController();
+    this.controllers.set(generation, controller);
+    const invocation = this.buildInvocation(true);
+    let settled = false;
+    const armWatchdog = (timeoutMs: number) => {
+      if (this.watchdogTimer !== null) {
+        clearTimeout(this.watchdogTimer);
+      }
+      this.watchdogTimer = setTimeout(() => {
+        this.watchdogTimer = null;
+        if (settled || this.stopped || generation !== this.generation) {
+          return;
+        }
+        settled = true;
+        this.controllers.delete(generation);
+        controller.abort();
+        this.failed("provider-timeout");
+        this.scheduleStreamRestart(generation);
+      }, timeoutMs);
+    };
+    armWatchdog(STREAM_STARTUP_WATCHDOG_MS);
+
+    this.streamRunner(invocation.command, invocation.args, controller.signal, {
+      onLine: (line) => {
+        if (settled || this.stopped || generation !== this.generation) {
+          return;
+        }
+        armWatchdog(STREAM_WATCHDOG_MS);
+        if (this.platform === "win32") {
+          const parsed = parseWindowsStreamLine(line);
+          if (parsed === null) {
+            this.failed("provider-output");
+            return;
+          }
+          this.failureIndex = 0;
+          this.lastError = null;
+          const observedAtMs = performance.now();
+          this.onHeartbeat?.(observedAtMs);
+          if (parsed !== "transient" && parsed !== this.lastEmittedGlyph) {
+            this.lastEmittedGlyph = parsed;
+            this.onState({ glyph: parsed, observedAtMs });
+          }
+          return;
+        }
+
+        const glyph = this.classifyMacResult(line);
+        if (glyph === null) {
+          this.failed("provider-output");
+          return;
+        }
+        this.failureIndex = 0;
+        this.lastError = null;
+        const observedAtMs = performance.now();
+        this.onHeartbeat?.(observedAtMs);
+        if (glyph !== this.lastEmittedGlyph) {
+          this.lastEmittedGlyph = glyph;
+          this.onState({ glyph, observedAtMs });
+        }
+      },
+      onExit: () => {
+        if (settled || this.stopped || generation !== this.generation) {
+          return;
+        }
+        settled = true;
+        if (this.watchdogTimer !== null) {
+          clearTimeout(this.watchdogTimer);
+          this.watchdogTimer = null;
+        }
+        this.controllers.delete(generation);
+        this.failed("provider-exit");
+        this.scheduleStreamRestart(generation);
+      },
+    });
+  }
+
+  private scheduleStreamRestart(generation: number): void {
+    if (this.stopped || generation !== this.generation) {
+      return;
+    }
+    const delay =
+      BACKOFF_MS[Math.min(this.failureIndex - 1, BACKOFF_MS.length - 1)] ??
+      30_000;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.startStream(generation);
+    }, delay);
+  }
+
+  private buildInvocation(watch: boolean): Readonly<{
+    command: string;
+    args: readonly string[];
+  }> {
+    if (this.platform === "darwin") {
+      return {
+        command: "/usr/bin/osascript",
+        args: watch
+          ? ["-l", "JavaScript", this.macScriptPath, "-watch"]
+          : ["-l", "JavaScript", this.macScriptPath],
+      };
+    }
+    return {
+      command: "powershell.exe",
+      args: watch
+        ? [
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            this.windowsScriptPath,
+            "-Watch",
+          ]
+        : [
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            this.windowsScriptPath,
+          ],
+    };
   }
 
   private async runAndSchedule(generation: number): Promise<void> {
@@ -145,28 +363,7 @@ export class LanguageProvider {
     const controller = new AbortController();
     this.controllers.set(generation, controller);
     try {
-      const invocation =
-        this.platform === "darwin"
-          ? {
-              command: "/usr/bin/defaults",
-              args: [
-                "read",
-                "com.apple.HIToolbox",
-                "AppleCurrentKeyboardLayoutInputSourceID",
-              ],
-            }
-          : {
-              command: "powershell.exe",
-              args: [
-                "-NoLogo",
-                "-NoProfile",
-                "-NonInteractive",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                this.windowsScriptPath,
-              ],
-            };
+      const invocation = this.buildInvocation(false);
       let result: ProcessResult;
       try {
         result = await this.runner(

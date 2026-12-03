@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
+import type { CatColorPreset } from "../domain/types";
 import type {
   SettingsPatch,
   SettingsSnapshot,
@@ -75,6 +76,7 @@ export async function mountSettingsWindow(
 
   function renderSnapshot(next: SettingsSnapshot): void {
     setValue("catSizePercent", String(next.settings.catSizePercent));
+    setValue("catColor", next.settings.catColor);
     setValue("opacityPercent", String(next.settings.opacityPercent));
     setValue("cursorGapDip", String(next.settings.cursorGapDip));
     setValue("cursorPlacement", next.settings.cursorPlacement);
@@ -115,6 +117,8 @@ function controlPatch(input: HTMLInputElement): SettingsPatch | null {
   switch (input.name) {
     case "catSizePercent":
       return { catSizePercent: Number(input.value) as 50 | 75 | 100 | 125 | 150 };
+    case "catColor":
+      return { catColor: input.value as CatColorPreset };
     case "opacityPercent":
       return { opacityPercent: Number(input.value) as 50 | 75 | 90 | 100 };
     case "cursorGapDip":

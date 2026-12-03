@@ -27,6 +27,10 @@ describe("packaging", () => {
     expect(manifest.build.extraResources).toEqual(
       expect.arrayContaining([
         {
+          from: "resources/mac-input-language.jxa",
+          to: "resources/mac-input-language.jxa",
+        },
+        {
           from: "resources/win-input-language.ps1",
           to: "resources/win-input-language.ps1",
         },

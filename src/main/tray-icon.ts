@@ -9,9 +9,10 @@ import {
 } from "../domain/cat-artwork";
 import type { CatIdleLookBackFrame } from "../domain/cat-idle";
 import {
-  catBodyColor,
+  catCoatHex,
+  catEdgeColorForBody,
   catFarBodyColor,
-  catGlyphColor,
+  catGlyphColorForBody,
   catPose,
   catRenderedPathData,
   catRenderPoint,
@@ -19,6 +20,7 @@ import {
 import type { CatStartleFrame } from "../domain/cat-startle";
 import type {
   AppSettings,
+  CatColorPreset,
   LanguageGlyph,
   PlatformName,
   Point,
@@ -34,6 +36,7 @@ export type TrayCatIconState = Readonly<{
   facesRight: boolean;
   glyph: LanguageGlyph;
   lookBackDirection: TrayLookBackDirection;
+  catColor?: CatColorPreset;
 }>;
 
 export type TrayPngPair = Readonly<{
@@ -188,6 +191,7 @@ export function trayIconStateFromSettings(
       facesRight: true,
       glyph: "hidden",
       lookBackDirection: "none",
+      ...(settings.catColor === "auto" ? {} : { catColor: settings.catColor }),
     };
   }
   const fallbackGlyph: LanguageGlyph =
@@ -204,6 +208,7 @@ export function trayIconStateFromSettings(
     facesRight: current?.enabled ? current.facesRight : true,
     glyph: fallbackGlyph,
     lookBackDirection: current?.enabled ? current.lookBackDirection : "none",
+    ...(settings.catColor === "auto" ? {} : { catColor: settings.catColor }),
   };
 }
 
@@ -223,19 +228,26 @@ export function trayIconStateFromFrame(
       lookBackDirection: "none",
     };
   }
-  const pose = catPose(frame.motion, frame.phaseMs, frame.cat.reducedMotion);
+  const canonicalMotion = frame.cat.reducedMotion ? "idle" : frame.motion;
+  const canonicalArtwork: CatArtworkName =
+    canonicalMotion === "idle"
+      ? "idleNeutral"
+      : canonicalMotion === "walk"
+        ? "walkReach"
+        : "runAir";
   const lookBackDirection: TrayLookBackDirection =
-    pose.artworkName === "idleNeutral" && frame.cat.lookBack.amount >= 0.55
+    canonicalArtwork === "idleNeutral" && frame.cat.lookBack.amount >= 0.55
       ? frame.cat.lookBack.directionRight
         ? "right"
         : "left"
       : "none";
   return {
     enabled: true,
-    artworkName: pose.artworkName,
+    artworkName: canonicalArtwork,
     facesRight: frame.facesRight,
     glyph: frame.glyph,
     lookBackDirection,
+    ...(settings.catColor === "auto" ? {} : { catColor: settings.catColor }),
   };
 }
 
@@ -243,14 +255,20 @@ export function trayIconKey(
   platform: PlatformName,
   state: TrayCatIconState,
 ): string {
-  return [
-    platform,
-    state.enabled ? "1" : "0",
-    state.artworkName,
-    state.lookBackDirection,
-    state.facesRight ? "R" : "L",
-    state.glyph,
-  ].join(":");
+  const colorSuffix =
+    state.catColor === undefined || state.catColor === "auto"
+      ? ""
+      : `:${state.catColor}`;
+  return (
+    [
+      platform,
+      state.enabled ? "1" : "0",
+      state.artworkName,
+      state.lookBackDirection,
+      state.facesRight ? "R" : "L",
+      state.glyph,
+    ].join(":") + colorSuffix
+  );
 }
 
 export class TrayIconCache<TImage> {
@@ -355,10 +373,10 @@ export function rasterizeTrayCatRgba(
   const pose = catPose(motion, phaseMs, false);
   const lookBack = lookBackForState(state.lookBackDirection);
   const activeGlyph: LanguageGlyph = state.enabled ? state.glyph : "hidden";
-  const bodyHex =
-    activeGlyph === "A" ? CAT_BODY_COLORS.latin : CAT_BODY_COLORS.korean;
+  const preset = state.catColor ?? "auto";
+  const bodyHex = catCoatHex(activeGlyph, preset);
   const farHex = catFarBodyColor(bodyHex);
-  const edgeHex = CAT_BODY_COLORS.edge;
+  const edgeHex = catEdgeColorForBody(bodyHex);
   const alphaScale = state.enabled ? 1 : 0.45;
 
   const farSvg = catRenderedPathData(pose.artwork.far, (point) =>
@@ -442,9 +460,9 @@ export function rasterizeTrayCatRgba(
       glyph: activeGlyph,
       phaseMs,
       cat: {
-        bodyColor: catBodyColor(activeGlyph, 1, activeGlyph),
+        bodyColor: bodyHex,
         farBodyColor: farHex,
-        haloColor: catGlyphColor(activeGlyph),
+        haloColor: catGlyphColorForBody(activeGlyph, bodyHex),
         previousGlyph: activeGlyph,
         startleGlyph: activeGlyph,
         sourceTransitionProgress: 1,
@@ -494,7 +512,7 @@ export function rasterizeTrayCatRgba(
     compositeMask(
       subPixels,
       mask,
-      hexToRgba(catGlyphColor(activeGlyph), alphaScale),
+      hexToRgba(catGlyphColorForBody(activeGlyph, bodyHex), alphaScale),
     );
   }
 

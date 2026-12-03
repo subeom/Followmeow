@@ -60,7 +60,7 @@ describe("live tray cat icon", () => {
     );
     expect(walkLeftLatin).toEqual({
       enabled: true,
-      artworkName: "walkPass",
+      artworkName: "walkReach",
       facesRight: false,
       glyph: "A",
       lookBackDirection: "none",
@@ -84,7 +84,7 @@ describe("live tray cat icon", () => {
     );
     expect(runRightKorean).toEqual({
       enabled: true,
-      artworkName: "runLand",
+      artworkName: "runAir",
       facesRight: true,
       glyph: "한",
       lookBackDirection: "none",

@@ -18,9 +18,16 @@ describe("language output parsing", () => {
   it.each([
     ["com.apple.keylayout.2SetHangul", "한"],
     ["com.apple.inputmethod.Korean.2SetKorean", "한"],
+    ["com.apple.inputmethod.Korean.3SetKorean", "한"],
+    ["com.apple.inputmethod.Korean.390Sebulshik", "한"],
+    ["com.apple.inputmethod.Korean.GongjinCheongRomaja", "한"],
+    ["org.youknowone.inputmethod.Gureum.han2", "한"],
     ["com.apple.keylayout.ABC", "A"],
     ["com.apple.keylayout.US", "A"],
+    ["com.apple.keylayout.USExtended", "A"],
     ["com.apple.keylayout.Dvorak", "A"],
+    ["org.youknowone.inputmethod.Gureum.qwerty", "A"],
+    ["com.apple.inputmethod.Kotoeri.RomajiTyping.Roman", "A"],
     ["third.party.korean.guess", "hidden"],
   ] as const)("classifies %s as %s", (layout, expected) => {
     expect(classifyMacLayout(layout)).toBe(expected);
@@ -29,7 +36,12 @@ describe("language output parsing", () => {
   it.each([
     ['{"layoutId":"0412","imeOpen":true}', "한"],
     ['{"layoutId":"0412","imeOpen":false}', "A"],
+    ['{"layoutId":"0412","imeOpen":true,"imeNative":true}', "한"],
+    ['{"layoutId":"0412","imeOpen":true,"imeNative":false}', "A"],
+    ['{"layoutId":"0412","imeOpen":false,"imeNative":true}', "A"],
+    ['{"status":"unknown"}', "hidden"],
     ['{"layoutId":"0409","imeOpen":false}', "A"],
+    ['{"layoutId":"0409","imeOpen":false,"imeNative":false}', "A"],
     ['{"layoutId":"0809","imeOpen":false}', "A"],
     ['{"layoutId":"0C09","imeOpen":false}', "A"],
     ['{"layoutId":"1009","imeOpen":false}', "A"],

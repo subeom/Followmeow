@@ -1,0 +1,135 @@
+// SPDX-FileCopyrightText: 2026 subeomlee
+// SPDX-License-Identifier: GPL-2.0-only
+
+ObjC.import("Carbon");
+ObjC.import("Foundation");
+
+const stdout = $.NSFileHandle.fileHandleWithStandardOutput;
+
+function normalizeLayoutName(rawName) {
+  const cleaned = String(rawName).trim();
+  const compact = cleaned.toLowerCase().replace(/[^a-z0-9-]/g, "");
+  if (compact === "2-setkorean" || compact === "2setkorean" || compact === "2sethangul") {
+    return "com.apple.keylayout.2SetHangul";
+  }
+  if (compact === "us") {
+    return "com.apple.keylayout.US";
+  }
+  if (compact === "usextended") {
+    return "com.apple.keylayout.USExtended";
+  }
+  if (compact === "usinternational-pc") {
+    return "com.apple.keylayout.USInternational-PC";
+  }
+  return "com.apple.keylayout." + cleaned.replace(/\s+/g, "");
+}
+
+function readFromHitoolboxDefaults() {
+  const defaults = $.NSUserDefaults.alloc.initWithSuiteName($("com.apple.HIToolbox"));
+  if (!defaults) {
+    return "";
+  }
+  const rawList = defaults.arrayForKey($("AppleSelectedInputSources"));
+  if (!rawList) {
+    return "";
+  }
+  const entries = ObjC.deepUnwrap(rawList);
+  if (!Array.isArray(entries)) {
+    return "";
+  }
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i];
+    if (!entry || typeof entry !== "object") {
+      continue;
+    }
+    if (entry.InputSourceKind === "Non Keyboard Input Method") {
+      continue;
+    }
+    if (typeof entry["Input Mode"] === "string" && entry["Input Mode"].length > 0) {
+      return entry["Input Mode"];
+    }
+    if (
+      typeof entry["KeyboardLayout Name"] === "string" &&
+      entry["KeyboardLayout Name"].length > 0
+    ) {
+      return normalizeLayoutName(entry["KeyboardLayout Name"]);
+    }
+    if (typeof entry["Bundle ID"] === "string" && entry["Bundle ID"].length > 0) {
+      return entry["Bundle ID"];
+    }
+  }
+  return "";
+}
+
+function readFromCarbonTis() {
+  const source = $.TISCopyCurrentKeyboardInputSource();
+  if (!source) {
+    return "";
+  }
+  const idRef = $.TISGetInputSourceProperty(source, $.kTISPropertyInputSourceID);
+  if (!idRef) {
+    return "";
+  }
+  return String(ObjC.unwrap(ObjC.castRefToObject(idRef)) || "");
+}
+
+function currentInputSourceId() {
+  const fromDefaults = readFromHitoolboxDefaults();
+  if (fromDefaults.length > 0) {
+    return fromDefaults;
+  }
+  return readFromCarbonTis();
+}
+
+function emitCurrent() {
+  const id = currentInputSourceId();
+  if (id.length === 0) {
+    return;
+  }
+  const line = $(id + "\n");
+  stdout.writeData(line.dataUsingEncoding($.NSUTF8StringEncoding));
+}
+
+const args = ObjC.deepUnwrap($.NSProcessInfo.processInfo.arguments);
+const watchMode = Array.isArray(args) && args.indexOf("-watch") !== -1;
+
+if (!watchMode) {
+  emitCurrent();
+} else {
+  ObjC.registerSubclass({
+    name: "FollowmeowInputSourceObserver",
+    methods: {
+      "handleInputChange:": {
+        types: ["void", ["id"]],
+        implementation: function () {
+          emitCurrent();
+        },
+      },
+    },
+  });
+
+  const observer = $.FollowmeowInputSourceObserver.alloc.init;
+  const center = $.NSDistributedNotificationCenter.defaultCenter;
+  center.addObserverSelectorNameObjectSuspensionBehavior(
+    observer,
+    "handleInputChange:",
+    $("AppleSelectedInputSourcesChangedNotification"),
+    $(),
+    $.NSNotificationSuspensionBehaviorDeliverImmediately,
+  );
+  center.addObserverSelectorNameObjectSuspensionBehavior(
+    observer,
+    "handleInputChange:",
+    $("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"),
+    $(),
+    $.NSNotificationSuspensionBehaviorDeliverImmediately,
+  );
+
+  emitCurrent();
+  while (true) {
+    $.NSRunLoop.currentRunLoop.runUntilDate(
+      $.NSDate.dateWithTimeIntervalSinceNow(0.8),
+    );
+    emitCurrent();
+  }
+}

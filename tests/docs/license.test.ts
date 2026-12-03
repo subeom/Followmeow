@@ -77,6 +77,7 @@ describe("project notices", () => {
     const sourceFiles = [
       ...files("src").filter((path) => path.endsWith(".ts")),
       ...readdirSync("scripts").map((name) => join("scripts", name)),
+      "resources/mac-input-language.jxa",
       "resources/win-input-language.ps1",
     ];
     for (const path of sourceFiles) {

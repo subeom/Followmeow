@@ -1,19 +1,21 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
-import type {
-  AppSettings,
-  CursorSample,
-  DisplaySnapshot,
-  HideReason,
-  LanguageGlyph,
-  LanguageMode,
-  MotionState,
-  Point,
-  Rect,
-  RenderFrame,
+import {
+  CAT_COLOR_PRESETS,
+  overlaySizeForPercent,
+  type AppSettings,
+  type CatColorPreset,
+  type CursorSample,
+  type DisplaySnapshot,
+  type HideReason,
+  type LanguageGlyph,
+  type LanguageMode,
+  type MotionState,
+  type Point,
+  type Rect,
+  type RenderFrame,
 } from "./types";
-import { overlaySizeForPercent } from "./types";
 
 const HIDE_REASONS: readonly HideReason[] = [
   "disabled",
@@ -268,7 +270,7 @@ export function isAppSettings(value: unknown): value is AppSettings {
   return (
     isRecord(value) &&
     Object.keys(value).sort().join(",") ===
-      "catSizePercent,cursorGapDip,cursorPlacement,enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,opacityPercent,showOverFullScreen" &&
+      "catColor,catSizePercent,cursorGapDip,cursorPlacement,enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,opacityPercent,showOverFullScreen" &&
     typeof value.enabled === "boolean" &&
     LANGUAGE_MODES.includes(value.languageMode as LanguageMode) &&
     isFiniteNumber(value.followSpeedPercent) &&
@@ -277,6 +279,7 @@ export function isAppSettings(value: unknown): value is AppSettings {
     value.followSpeedPercent <= 150 &&
     isFiniteNumber(value.catSizePercent) &&
     [50, 75, 100, 125, 150].includes(value.catSizePercent) &&
+    CAT_COLOR_PRESETS.includes(value.catColor as CatColorPreset) &&
     ["auto", "topLeft", "topRight", "bottomLeft", "bottomRight"].includes(
       value.cursorPlacement as string,
     ) &&

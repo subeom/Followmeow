@@ -22,6 +22,7 @@ describe("tray menu model", () => {
       "Torso label",
       "Follow speed",
       "Cat size",
+      "Cat color",
       "Opacity",
       "Cursor distance",
       "Cursor position",

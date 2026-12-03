@@ -16,6 +16,7 @@ describe("settings", () => {
     expect(defaultSettings("win32").showOverFullScreen).toBe(false);
     expect(defaultSettings("darwin").languageMode).toBe("automatic");
     expect(defaultSettings("darwin").catSizePercent).toBe(50);
+    expect(defaultSettings("darwin").catColor).toBe("auto");
     expect(defaultSettings("darwin").cursorPlacement).toBe("auto");
   });
 
@@ -185,5 +186,20 @@ describe("settings", () => {
         "darwin",
       ).warnings,
     ).toEqual(["invalid-key:cursorPlacement"]);
+
+    const ginger = applySettingsPatch(
+      current,
+      { catColor: "ginger" },
+      "darwin",
+    );
+    expect(ginger.settings.catColor).toBe("ginger");
+    expect(ginger.warnings).toEqual([]);
+    expect(
+      applySettingsPatch(
+        current,
+        { catColor: "neon-rainbow" },
+        "darwin",
+      ).warnings,
+    ).toEqual(["invalid-key:catColor"]);
   });
 });

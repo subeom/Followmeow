@@ -14,15 +14,21 @@ export type LanguageObservation = Readonly<{
 
 const MAC_LATIN_LAYOUTS = new Set([
   "abc",
+  "abc-azerty",
+  "abc-qwerty",
+  "abc-qwertz",
   "australian",
   "british",
+  "british-pc",
   "canadian",
   "colemak",
   "dvorak",
   "dvorak-left",
   "dvorak-qwerty",
   "dvorak-right",
+  "irish",
   "us",
+  "usextended",
   "usinternational-pc",
 ]);
 const WINDOWS_LATIN_LAYOUT_IDS = new Set([
@@ -60,14 +66,26 @@ export function classifyMacLayout(identifier: string): LanguageGlyph {
   const normalized = identifier.toLowerCase();
   if (
     normalized.startsWith("com.apple.keylayout.") ||
-    normalized.startsWith("com.apple.inputmethod.")
+    normalized.startsWith("com.apple.inputmethod.") ||
+    normalized.startsWith("org.youknowone.inputmethod.gureum.")
   ) {
     if (
       normalized.includes("2sethangul") ||
       normalized.includes("hangul") ||
-      normalized.includes(".korean.")
+      normalized.includes(".korean") ||
+      normalized.includes("sebulshik") ||
+      normalized.includes("gongjincheong") ||
+      normalized.includes("hncromaja") ||
+      normalized.startsWith("org.youknowone.inputmethod.gureum.han")
     ) {
       return "한";
+    }
+    if (
+      normalized === "org.youknowone.inputmethod.gureum.qwerty" ||
+      normalized === "com.apple.inputmethod.roman" ||
+      normalized.endsWith(".romajityping.roman")
+    ) {
+      return "A";
     }
     if (
       normalized.startsWith("com.apple.keylayout.") &&
@@ -81,7 +99,9 @@ export function classifyMacLayout(identifier: string): LanguageGlyph {
   return "hidden";
 }
 
-export function parseWindowsLayoutStrict(stdout: string): LanguageGlyph | null {
+export function parseWindowsStreamLine(
+  stdout: string,
+): LanguageGlyph | "transient" | null {
   if (stdout.length > 512) {
     return null;
   }
@@ -91,20 +111,40 @@ export function parseWindowsLayoutStrict(stdout: string): LanguageGlyph | null {
   } catch {
     return null;
   }
+  if (!isRecord(parsed)) {
+    return null;
+  }
+  const keys = Object.keys(parsed).sort().join(",");
+  if (keys === "status") {
+    if (parsed.status === "transient") {
+      return "transient";
+    }
+    if (parsed.status === "unknown") {
+      return "hidden";
+    }
+    return null;
+  }
   if (
-    !isRecord(parsed) ||
-    Object.keys(parsed).sort().join(",") !== "imeOpen,layoutId" ||
+    (keys !== "imeOpen,layoutId" && keys !== "imeNative,imeOpen,layoutId") ||
     typeof parsed.layoutId !== "string" ||
     !/^[0-9A-F]{4}$/i.test(parsed.layoutId) ||
-    typeof parsed.imeOpen !== "boolean"
+    typeof parsed.imeOpen !== "boolean" ||
+    ("imeNative" in parsed && typeof parsed.imeNative !== "boolean")
   ) {
     return null;
   }
   const layoutId = Number.parseInt(parsed.layoutId, 16);
   if (layoutId === 0x0412) {
-    return parsed.imeOpen ? "한" : "A";
+    const nativeMode =
+      typeof parsed.imeNative === "boolean" ? parsed.imeNative : true;
+    return parsed.imeOpen && nativeMode ? "한" : "A";
   }
   return WINDOWS_LATIN_LAYOUT_IDS.has(layoutId) ? "A" : "hidden";
+}
+
+export function parseWindowsLayoutStrict(stdout: string): LanguageGlyph | null {
+  const result = parseWindowsStreamLine(stdout);
+  return result === "transient" ? null : result;
 }
 
 export function parseWindowsLayout(stdout: string): LanguageGlyph {

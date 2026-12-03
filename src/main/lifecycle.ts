@@ -225,6 +225,8 @@ export class AppLifecycle {
         return { ...settings, followSpeedPercent: action.value };
       case "set-cat-size":
         return { ...settings, catSizePercent: action.value };
+      case "set-cat-color":
+        return { ...settings, catColor: action.value };
       case "set-opacity":
         return { ...settings, opacityPercent: action.value };
       case "set-cursor-gap":

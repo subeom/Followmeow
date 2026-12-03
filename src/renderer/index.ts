@@ -78,6 +78,7 @@ window.followmeow.onFrame((frame) => {
     model.movingOpacity,
     model.idleOpacity,
     model.bodyStroke,
+    model.edgeColor,
     model.bridgePath,
     model.transitionEdgePath,
     model.bodyColor,
@@ -128,6 +129,7 @@ window.followmeow.onFrame((frame) => {
   setAttribute(idleNear, "opacity", String(model.idleOpacity));
   for (const edge of transitionEdges) {
     setAttribute(edge!, "d", model.transitionEdgePath);
+    setAttribute(edge!, "stroke", model.edgeColor);
   }
   setAttribute(halo, "d", model.haloPath);
   for (const path of [movingFar, movingNear, idleFar, idleNear, bridge]) {

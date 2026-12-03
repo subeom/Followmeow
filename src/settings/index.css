@@ -59,6 +59,56 @@ section label {
   display: flex;
 }
 
+.color-fieldset label {
+  min-width: 132px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid #44505f;
+  flex-shrink: 0;
+}
+
+.swatch[data-swatch="auto"] {
+  background: linear-gradient(135deg, #f2f3f5 50%, #a8bac7 50%);
+}
+
+.swatch[data-swatch="snow"] {
+  background: #f5f6f8;
+}
+
+.swatch[data-swatch="ginger"] {
+  background: #f6c177;
+}
+
+.swatch[data-swatch="blue"] {
+  background: #a8bac7;
+}
+
+.swatch[data-swatch="cream"] {
+  background: #efe2cc;
+}
+
+.swatch[data-swatch="peach"] {
+  background: #f5cbd3;
+}
+
+.swatch[data-swatch="lavender"] {
+  background: #d8cfe8;
+}
+
+.swatch[data-swatch="mint"] {
+  background: #c7e3d7;
+}
+
+.swatch[data-swatch="charcoal"] {
+  background: #2f3542;
+  border-color: #718096;
+}
+
 #settings-error {
   min-height: 20px;
   color: #8f3d4d;

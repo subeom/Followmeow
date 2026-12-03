@@ -22,6 +22,7 @@ import { FollowController } from "./follow-controller";
 import {
   LanguageProvider,
   runProcess,
+  spawnLineStream,
 } from "./language-provider";
 import { AppLifecycle } from "./lifecycle";
 import { OverlayWindow } from "./overlay-window";
@@ -151,6 +152,7 @@ async function bootstrap(): Promise<void> {
     currentTrayIconKey = nextKey;
     nativeTray.setImage(trayIcons.get(nextState));
   };
+  let trayHasError = false;
   const trayPort = {
     update(settings: AppSettings) {
       nativeTray.setContextMenu(
@@ -163,6 +165,7 @@ async function bootstrap(): Promise<void> {
       applyTrayIconState(
         trayIconStateFromSettings(settings, currentTrayIconState),
       );
+      trayHasError = false;
       nativeTray.setToolTip("Followmeow");
     },
     syncFrame(frame: RenderFrame, settings: AppSettings) {
@@ -170,7 +173,14 @@ async function bootstrap(): Promise<void> {
         trayIconStateFromFrame(frame, settings, currentTrayIconState),
       );
     },
+    clearProviderError() {
+      if (trayHasError) {
+        trayHasError = false;
+        nativeTray.setToolTip("Followmeow");
+      }
+    },
     showError(reason: string) {
+      trayHasError = true;
       nativeTray.setToolTip(`Followmeow: ${reason}`);
       console.error(`[followmeow] ${reason}`);
     },
@@ -199,13 +209,21 @@ async function bootstrap(): Promise<void> {
   const windowsLanguageScript = app.isPackaged
     ? join(process.resourcesPath, "resources", "win-input-language.ps1")
     : join(app.getAppPath(), "resources", "win-input-language.ps1");
+  const macLanguageScript = app.isPackaged
+    ? join(process.resourcesPath, "resources", "mac-input-language.jxa")
+    : join(app.getAppPath(), "resources", "mac-input-language.jxa");
   const languageProvider = new LanguageProvider(
     platform,
     runProcess,
     (observation) => controller.setAutomaticLanguage(observation),
     () => trayPort.showError("language-provider-failed"),
     windowsLanguageScript,
-    (observedAtMs) => controller.refreshAutomaticLanguage(observedAtMs),
+    (observedAtMs) => {
+      trayPort.clearProviderError();
+      controller.refreshAutomaticLanguage(observedAtMs);
+    },
+    macLanguageScript,
+    spawnLineStream,
   );
 
   overlay = new OverlayWindow(

@@ -25,7 +25,12 @@ import {
   type CatStartleFrame,
 } from "./cat-startle";
 import type { CatTransitionFrame } from "./cat-transition";
-import type { LanguageGlyph, MotionState, Point } from "./types";
+import type {
+  CatColorPreset,
+  LanguageGlyph,
+  MotionState,
+  Point,
+} from "./types";
 
 const MOTION_FRAME_MS = 250;
 
@@ -126,13 +131,53 @@ export function catPose(
   });
 }
 
+const CAT_PRESET_BODY_HEX: Readonly<
+  Record<Exclude<CatColorPreset, "auto">, string>
+> = Object.freeze({
+  snow: "#F5F6F8",
+  ginger: "#F6C177",
+  blue: "#A8BAC7",
+  cream: "#EFE2CC",
+  peach: "#F5CBD3",
+  lavender: "#D8CFE8",
+  mint: "#C7E3D7",
+  charcoal: "#2F3542",
+});
+
+export function catCoatHex(
+  glyph: LanguageGlyph,
+  preset: CatColorPreset = "auto",
+): string {
+  return preset === "auto" ? bodyColor(glyph) : CAT_PRESET_BODY_HEX[preset];
+}
+
+export function isDarkCatCoat(bodyHex: string): boolean {
+  const [r, g, b] = parseHex(bodyHex);
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.38;
+}
+
+export function catEdgeColorForBody(bodyHex: string): string {
+  return isDarkCatCoat(bodyHex) ? "#718096" : "#44505f";
+}
+
+export function catGlyphColorForBody(
+  glyph: LanguageGlyph,
+  bodyHex: string,
+): string {
+  if (isDarkCatCoat(bodyHex)) {
+    return glyph === "A" ? "#DCE6F2" : "#F6B8D0";
+  }
+  return catGlyphColor(glyph);
+}
+
 export function catBodyColor(
   glyph: LanguageGlyph,
   progress: number,
   previousGlyph: LanguageGlyph,
+  preset: CatColorPreset = "auto",
 ): string {
-  const from = bodyColor(previousGlyph);
-  const to = bodyColor(glyph === "hidden" ? previousGlyph : glyph);
+  const from = catCoatHex(previousGlyph, preset);
+  const to = catCoatHex(glyph === "hidden" ? previousGlyph : glyph, preset);
   return catBodyColorBlend(from, to, progress);
 }
 
@@ -231,7 +276,9 @@ export function catTransitionLabelPreference(
 }
 
 export function catFarBodyColor(bodyColor: string): string {
-  return mixHex(bodyColor, CAT_BODY_COLORS.edge, 0.18);
+  return isDarkCatCoat(bodyColor)
+    ? mixHex(bodyColor, "#12161F", 0.28)
+    : mixHex(bodyColor, CAT_BODY_COLORS.edge, 0.18);
 }
 
 export function catGlyphLayout(
