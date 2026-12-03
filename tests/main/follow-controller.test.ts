@@ -1098,5 +1098,18 @@ describe("follow controller", () => {
       );
       expect(moved).toBeLessThan(2);
     }
+
+    // Remains overloaded well past 12 seconds (e.g. at t = 61,000 ms)!
+    controller.tick(sample(3, 620, 61_000), 61_000);
+    expect(frames.at(-1)).toMatchObject({
+      kind: "show",
+      cat: {
+        clipboard: {
+          prop: "scroll",
+          weightTier: "heavy",
+          envelope: 1,
+        },
+      },
+    });
   });
 });

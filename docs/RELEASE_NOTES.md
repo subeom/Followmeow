@@ -1,6 +1,18 @@
-# Followmeow 0.6.0
+# Followmeow 0.6.1
 
-## Humorous clipboard props and overloaded Cat weight comedy
+## Persistent overloaded clipboard comedy
+
+- Keep `medium` and `heavy` overloaded clipboard gags (furoshiki bundle,
+  2-tier parcel tower, sweat drop, pancake squish, and plodding speed cap)
+  sustained continuously for as long as the overloaded payload remains in the
+  clipboard, including immediate sync when already present at launch.
+- Settle parcel wobble to zero while stationary in `idle` (zero extra idle CPU
+  frames during long clipboard holds) and sway parcels with footsteps while
+  walking.
+- Smoothly relieve squish and set down parcels over 500 ms when the clipboard is
+  replaced by a light item or cleared.
+
+## 0.6.0 Humorous clipboard props and overloaded Cat weight comedy
 
 - Combine **#1 Trophy Props** and **#2 Overloaded Weight Comedy** on new
   clipboard copies (`Cmd+C` / `Ctrl+C`) without ever displaying speech bubbles or

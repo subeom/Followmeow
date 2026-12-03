@@ -4,6 +4,8 @@
 export const CLIPBOARD_COMEDY_DURATION_MS = 12_000;
 const POP_IN_MS = 220;
 const RELIEF_OUT_START_MS = 10_800;
+const RELIEF_TRANSITION_MS = 500;
+const INITIAL_WOBBLE_SETTLE_MS = 600;
 
 export const CLIPBOARD_PROPS = [
   "none",
@@ -39,6 +41,7 @@ export type ClipboardComedyEvent = Readonly<{
   prop: Exclude<ClipboardProp, "none">;
   weightTier: Exclude<ClipboardWeightTier, "none">;
   observedAtMs: number;
+  initialSync?: boolean;
 }>;
 
 export type ClipboardComedyState = Readonly<{
@@ -46,6 +49,9 @@ export type ClipboardComedyState = Readonly<{
   prop: ClipboardProp;
   weightTier: ClipboardWeightTier;
   startedAtMs: number;
+  fromSquish: number;
+  clearingAtMs: number | null;
+  initialSync: boolean;
 }>;
 
 export type ClipboardComedyFrame = Readonly<{
@@ -153,21 +159,55 @@ export function initialClipboardComedyState(): ClipboardComedyState {
     prop: "none",
     weightTier: "none",
     startedAtMs: 0,
+    fromSquish: 0,
+    clearingAtMs: null,
+    initialSync: false,
   };
 }
 
 export function triggerClipboardComedy(
-  _state: ClipboardComedyState,
+  state: ClipboardComedyState,
   event: ClipboardComedyEvent,
 ): ClipboardComedyState {
   if (!Number.isFinite(event.observedAtMs)) {
     return initialClipboardComedyState();
   }
+  const now = Math.max(0, event.observedAtMs);
+  const currentSquish = state.active
+    ? advanceClipboardComedy(state, now, false, false).frame.squish
+    : 0;
   return {
     active: true,
     prop: event.prop,
     weightTier: event.weightTier,
-    startedAtMs: Math.max(0, event.observedAtMs),
+    startedAtMs: now,
+    fromSquish: currentSquish,
+    clearingAtMs: null,
+    initialSync: event.initialSync === true,
+  };
+}
+
+export function clearClipboardComedy(
+  state: ClipboardComedyState,
+  observedAtMs: number,
+): ClipboardComedyState {
+  if (!state.active || !Number.isFinite(observedAtMs)) {
+    return initialClipboardComedyState();
+  }
+  if (state.clearingAtMs !== null) {
+    return state;
+  }
+  const now = Math.max(0, observedAtMs);
+  const currentSquish = advanceClipboardComedy(
+    state,
+    now,
+    false,
+    false,
+  ).frame.squish;
+  return {
+    ...state,
+    fromSquish: currentSquish,
+    clearingAtMs: now,
   };
 }
 
@@ -175,6 +215,7 @@ export function advanceClipboardComedy(
   state: ClipboardComedyState,
   nowMs: number,
   reducedMotion: boolean,
+  moving = false,
 ): ClipboardComedyStep {
   if (
     !state.active ||
@@ -190,8 +231,50 @@ export function advanceClipboardComedy(
     };
   }
 
+  if (state.clearingAtMs !== null) {
+    if (reducedMotion) {
+      return {
+        state: initialClipboardComedyState(),
+        frame: REST_CLIPBOARD_COMEDY_FRAME,
+        speedFactor: 1,
+        heavyWalkCap: false,
+      };
+    }
+    const clearElapsed = Math.max(0, nowMs - state.clearingAtMs);
+    if (clearElapsed >= RELIEF_TRANSITION_MS) {
+      return {
+        state: initialClipboardComedyState(),
+        frame: REST_CLIPBOARD_COMEDY_FRAME,
+        speedFactor: 1,
+        heavyWalkCap: false,
+      };
+    }
+    const remain = 1 - smoothstep(clearElapsed / RELIEF_TRANSITION_MS);
+    const baseSpeedFactor =
+      state.weightTier === "heavy"
+        ? 0.52
+        : state.weightTier === "medium"
+          ? 0.78
+          : 1;
+    return {
+      state,
+      frame: {
+        prop: state.prop,
+        weightTier: state.weightTier,
+        envelope: remain,
+        squish: state.fromSquish * remain,
+        bounce: 0,
+        wobble: 0,
+      },
+      speedFactor: 1 - (1 - baseSpeedFactor) * remain,
+      heavyWalkCap: state.weightTier === "heavy" && remain >= 0.35,
+    };
+  }
+
+  const persistentOverload =
+    state.weightTier === "medium" || state.weightTier === "heavy";
   const elapsed = Math.max(0, nowMs - state.startedAtMs);
-  if (elapsed >= CLIPBOARD_COMEDY_DURATION_MS) {
+  if (!persistentOverload && elapsed >= CLIPBOARD_COMEDY_DURATION_MS) {
     return {
       state: initialClipboardComedyState(),
       frame: REST_CLIPBOARD_COMEDY_FRAME,
@@ -200,17 +283,18 @@ export function advanceClipboardComedy(
     };
   }
 
-  const envelope = reducedMotion
-    ? 1
-    : elapsed < POP_IN_MS
-      ? smoothstep(elapsed / POP_IN_MS)
-      : elapsed > RELIEF_OUT_START_MS
-        ? 1 -
-          smoothstep(
-            (elapsed - RELIEF_OUT_START_MS) /
-              (CLIPBOARD_COMEDY_DURATION_MS - RELIEF_OUT_START_MS),
-          )
-        : 1;
+  const envelope =
+    reducedMotion || state.initialSync
+      ? 1
+      : elapsed < POP_IN_MS
+        ? smoothstep(elapsed / POP_IN_MS)
+        : !persistentOverload && elapsed > RELIEF_OUT_START_MS
+          ? 1 -
+            smoothstep(
+              (elapsed - RELIEF_OUT_START_MS) /
+                (CLIPBOARD_COMEDY_DURATION_MS - RELIEF_OUT_START_MS),
+            )
+          : 1;
 
   if (reducedMotion) {
     return {
@@ -234,23 +318,38 @@ export function advanceClipboardComedy(
       : state.weightTier === "medium"
         ? 0.45
         : 0;
+  const squishBlend = state.initialSync
+    ? 1
+    : elapsed < RELIEF_TRANSITION_MS
+      ? smoothstep(
+          elapsed /
+            (targetSquish >= state.fromSquish ? POP_IN_MS : RELIEF_TRANSITION_MS),
+        )
+      : 1;
+  const squish =
+    state.fromSquish + (targetSquish - state.fromSquish) * squishBlend;
   const bounce =
-    elapsed < 260 ? Math.sin((elapsed / 260) * Math.PI) * (1 - targetSquish * 0.5) : 0;
-  const quantizedElapsed = Math.floor(elapsed / 75) * 75;
-  const wobble =
-    state.weightTier === "heavy"
-      ? Math.sin((quantizedElapsed / 450) * Math.PI * 2) * envelope
-      : state.weightTier === "medium"
-        ? Math.sin((quantizedElapsed / 600) * Math.PI * 2) * 0.45 * envelope
-        : 0;
+    !state.initialSync && elapsed < 260
+      ? Math.sin((elapsed / 260) * Math.PI) * (1 - targetSquish * 0.5)
+      : 0;
+  const shouldWobble =
+    persistentOverload &&
+    (moving || (!state.initialSync && elapsed < INITIAL_WOBBLE_SETTLE_MS));
+  const quantizedTime = Math.floor(nowMs / 75) * 75;
+  const wobble = !shouldWobble
+    ? 0
+    : state.weightTier === "heavy"
+      ? Math.sin((quantizedTime / 450) * Math.PI * 2) * envelope
+      : Math.sin((quantizedTime / 600) * Math.PI * 2) * 0.45 * envelope;
   const baseSpeedFactor =
     state.weightTier === "heavy"
       ? 0.52
       : state.weightTier === "medium"
         ? 0.78
         : 1;
-  const speedFactor =
-    elapsed <= RELIEF_OUT_START_MS
+  const speedFactor = persistentOverload
+    ? baseSpeedFactor
+    : elapsed <= RELIEF_OUT_START_MS
       ? baseSpeedFactor
       : 1 - (1 - baseSpeedFactor) * envelope;
 
@@ -260,14 +359,12 @@ export function advanceClipboardComedy(
       prop: state.prop,
       weightTier: state.weightTier,
       envelope,
-      squish: targetSquish * envelope,
+      squish: Math.min(1, Math.max(0, squish)),
       bounce,
       wobble,
     },
     speedFactor,
-    heavyWalkCap:
-      state.weightTier === "heavy" &&
-      (elapsed <= RELIEF_OUT_START_MS || envelope >= 0.35),
+    heavyWalkCap: state.weightTier === "heavy",
   };
 }
 

@@ -40,6 +40,7 @@ import {
 import {
   REST_CLIPBOARD_COMEDY_FRAME,
   advanceClipboardComedy,
+  clearClipboardComedy,
   initialClipboardComedyState,
   triggerClipboardComedy,
   type ClipboardComedyEvent,
@@ -174,6 +175,13 @@ export class FollowController {
     this.clipboardComedyState = triggerClipboardComedy(
       this.clipboardComedyState,
       event,
+    );
+  }
+
+  clearClipboardEvent(observedAtMs: number): void {
+    this.clipboardComedyState = clearClipboardComedy(
+      this.clipboardComedyState,
+      observedAtMs,
     );
   }
 
@@ -362,11 +370,21 @@ export class FollowController {
       this.emitHide("overlay-unavailable", nowMs);
       return;
     }
+    const willMove =
+      !initialize &&
+      !this.reducedMotion &&
+      !holdCalmIdle &&
+      (this.motion !== "idle" ||
+        Math.hypot(
+          activeTarget.x - pursuitState.position.x,
+          activeTarget.y - pursuitState.position.y,
+        ) > 0.25);
     const comedyStep = this.settings.clipboardReaction
       ? advanceClipboardComedy(
           this.clipboardComedyState,
           nowMs,
           this.reducedMotion,
+          willMove,
         )
       : {
           state: initialClipboardComedyState(),

@@ -315,6 +315,7 @@ async function bootstrap(): Promise<void> {
     },
     () => performance.now(),
     (event) => controller.noteClipboardEvent(event),
+    (observedAtMs) => controller.clearClipboardEvent(observedAtMs),
   );
 
   overlay = new OverlayWindow(

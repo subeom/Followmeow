@@ -31,6 +31,7 @@ export class ClipboardObserver {
     private readonly reader: ClipboardReader,
     private readonly now: () => number,
     private readonly onEvent: (event: ClipboardComedyEvent) => void,
+    private readonly onClear?: (observedAtMs: number) => void,
   ) {}
 
   start(): void {
@@ -71,8 +72,12 @@ export class ClipboardObserver {
     const normalizedFormats = [...formats].map((item) => item.toLowerCase()).sort();
     const formatKey = normalizedFormats.join(",");
     if (normalizedFormats.length === 0 && !concealed) {
+      const wasActive = this.baselineCaptured && this.lastDigest !== "empty";
       this.lastDigest = "empty";
       this.baselineCaptured = true;
+      if (wasActive) {
+        this.onClear?.(this.now());
+      }
       return;
     }
 
@@ -133,15 +138,16 @@ export class ClipboardObserver {
       text === null
         ? `img:${formatKey}:${imageDigest ?? "0"}:${imageAreaPx}`
         : computeNonReversibleDigest(formatKey, text);
-    if (!this.baselineCaptured) {
-      this.lastDigest = digest;
-      this.baselineCaptured = true;
+    const isInitialBaseline = !this.baselineCaptured;
+    if (!isInitialBaseline && digest === this.lastDigest) {
       return;
     }
-    if (digest === this.lastDigest) {
-      return;
-    }
+    const hadPreviousNonEmpty =
+      this.baselineCaptured &&
+      this.lastDigest !== null &&
+      this.lastDigest !== "empty";
     this.lastDigest = digest;
+    this.baselineCaptured = true;
 
     const classification = classifyClipboardPayload({
       formats,
@@ -154,6 +160,17 @@ export class ClipboardObserver {
       classification.prop === "none" ||
       classification.weightTier === "none"
     ) {
+      if (hadPreviousNonEmpty) {
+        this.onClear?.(this.now());
+      }
+      return;
+    }
+
+    if (
+      isInitialBaseline &&
+      classification.weightTier !== "medium" &&
+      classification.weightTier !== "heavy"
+    ) {
       return;
     }
 
@@ -161,6 +178,7 @@ export class ClipboardObserver {
       prop: classification.prop,
       weightTier: classification.weightTier,
       observedAtMs: this.now(),
+      ...(isInitialBaseline ? { initialSync: true } : {}),
     });
   }
 }

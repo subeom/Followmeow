@@ -129,4 +129,38 @@ describe("clipboard observer", () => {
 
     observer.stop();
   });
+
+  it("activates overloaded medium/heavy state present at startup and emits clear when clipboard is emptied", () => {
+    let formats = ["text/plain"];
+    let text = "x".repeat(2_500);
+    const onEvent = vi.fn();
+    const onClear = vi.fn();
+    let clock = 5_000;
+    const observer = new ClipboardObserver(
+      {
+        availableFormats: () => formats,
+        readText: () => text,
+      },
+      () => clock,
+      onEvent,
+      onClear,
+    );
+
+    observer.start();
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(onEvent).toHaveBeenCalledWith({
+      prop: "scroll",
+      weightTier: "heavy",
+      observedAtMs: 5_000,
+      initialSync: true,
+    });
+
+    formats = [];
+    text = "";
+    clock = 5_450;
+    vi.advanceTimersByTime(450);
+    expect(onClear).toHaveBeenCalledWith(5_450);
+
+    observer.stop();
+  });
 });
