@@ -569,7 +569,14 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
-type PolygonList = ReadonlyArray<ReadonlyArray<readonly [number, number]>>;
+type BoundedPoly = Readonly<{
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  coords: Float64Array;
+}>;
+type PolygonList = readonly BoundedPoly[];
 
 const TORSO_GLYPH_INNER_MARGIN = 0.54;
 const CLIP_GLYPH_INNER_MARGIN = 0.24;
@@ -804,59 +811,117 @@ function recenterInsidePolygonList(
 }
 
 function flattenSvgPath(d: string): PolygonList {
-  const tokens = d.match(/[MLCQHVZ]|-?\d+(?:\.\d+)?/gi) ?? [];
-  let index = 0;
+  const length = d.length;
+  let cursor = 0;
+  const skipSpaces = () => {
+    while (cursor < length) {
+      const code = d.charCodeAt(cursor);
+      if (code === 32 || code === 44 || code === 10 || code === 13 || code === 9) {
+        cursor += 1;
+      } else {
+        break;
+      }
+    }
+  };
+  const readNumber = (): number => {
+    skipSpaces();
+    const start = cursor;
+    if (cursor < length && (d.charCodeAt(cursor) === 45 || d.charCodeAt(cursor) === 43)) {
+      cursor += 1;
+    }
+    while (cursor < length) {
+      const code = d.charCodeAt(cursor);
+      if ((code >= 48 && code <= 57) || code === 46) {
+        cursor += 1;
+      } else {
+        break;
+      }
+    }
+    return Number(d.slice(start, cursor));
+  };
+
   let cx = 0;
   let cy = 0;
   let sx = 0;
   let sy = 0;
-  const polys: Array<Array<readonly [number, number]>> = [];
-  let current: Array<readonly [number, number]> = [];
-  while (index < tokens.length) {
-    const command = tokens[index++]!;
+  const polys: BoundedPoly[] = [];
+  let points: number[] = [];
+
+  const flushPoly = () => {
+    if (points.length < 6) {
+      points = [];
+      return;
+    }
+    let minX = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (let i = 0; i < points.length; i += 2) {
+      const px = points[i]!;
+      const py = points[i + 1]!;
+      if (px < minX) minX = px;
+      if (px > maxX) maxX = px;
+      if (py < minY) minY = py;
+      if (py > maxY) maxY = py;
+    }
+    polys.push({
+      minX,
+      maxX,
+      minY,
+      maxY,
+      coords: Float64Array.from(points),
+    });
+    points = [];
+  };
+
+  while (true) {
+    skipSpaces();
+    if (cursor >= length) {
+      break;
+    }
+    const command = d[cursor]!;
+    cursor += 1;
     if (command === "M") {
-      if (current.length > 0) {
-        polys.push(current);
-      }
-      cx = sx = Number(tokens[index++]);
-      cy = sy = Number(tokens[index++]);
-      current = [[cx, cy]];
+      flushPoly();
+      cx = sx = readNumber();
+      cy = sy = readNumber();
+      points.push(cx, cy);
     } else if (command === "L") {
-      cx = Number(tokens[index++]);
-      cy = Number(tokens[index++]);
-      current.push([cx, cy]);
+      cx = readNumber();
+      cy = readNumber();
+      points.push(cx, cy);
     } else if (command === "H") {
-      cx = Number(tokens[index++]);
-      current.push([cx, cy]);
+      cx = readNumber();
+      points.push(cx, cy);
     } else if (command === "V") {
-      cy = Number(tokens[index++]);
-      current.push([cx, cy]);
+      cy = readNumber();
+      points.push(cx, cy);
     } else if (command === "Q") {
-      const x1 = Number(tokens[index++]);
-      const y1 = Number(tokens[index++]);
-      const x = Number(tokens[index++]);
-      const y = Number(tokens[index++]);
-      for (let step = 1; step <= 10; step += 1) {
-        const t = step / 10;
+      const x1 = readNumber();
+      const y1 = readNumber();
+      const x = readNumber();
+      const y = readNumber();
+      for (let step = 1; step <= 6; step += 1) {
+        const t = step / 6;
         const mt = 1 - t;
-        current.push([
+        points.push(
           mt * mt * cx + 2 * mt * t * x1 + t * t * x,
           mt * mt * cy + 2 * mt * t * y1 + t * t * y,
-        ]);
+        );
       }
       cx = x;
       cy = y;
     } else if (command === "C") {
-      const x1 = Number(tokens[index++]);
-      const y1 = Number(tokens[index++]);
-      const x2 = Number(tokens[index++]);
-      const y2 = Number(tokens[index++]);
-      const x = Number(tokens[index++]);
-      const y = Number(tokens[index++]);
-      for (let step = 1; step <= 12; step += 1) {
-        const t = step / 12;
+      const x1 = readNumber();
+      const y1 = readNumber();
+      const x2 = readNumber();
+      const y2 = readNumber();
+      const x = readNumber();
+      const y = readNumber();
+      for (let step = 1; step <= 6; step += 1) {
+        const t = step / 6;
         const mt = 1 - t;
-        current.push([
+        points.push(
           mt * mt * mt * cx +
             3 * mt * mt * t * x1 +
             3 * mt * t * t * x2 +
@@ -865,19 +930,16 @@ function flattenSvgPath(d: string): PolygonList {
             3 * mt * mt * t * y1 +
             3 * mt * t * t * y2 +
             t * t * t * y,
-        ]);
+        );
       }
       cx = x;
       cy = y;
-    } else if (command === "Z") {
-      current.push([sx, sy]);
-      polys.push(current);
-      current = [];
+    } else if (command === "Z" || command === "z") {
+      points.push(sx, sy);
+      flushPoly();
     }
   }
-  if (current.length > 0) {
-    polys.push(current);
-  }
+  flushPoly();
   return polys;
 }
 
@@ -887,10 +949,23 @@ function pointInSinglePolygonList(
   polys: PolygonList,
 ): boolean {
   let inside = false;
-  for (const poly of polys) {
-    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-      const [xi, yi] = poly[i]!;
-      const [xj, yj] = poly[j]!;
+  for (let p = 0; p < polys.length; p += 1) {
+    const poly = polys[p]!;
+    if (
+      px < poly.minX ||
+      px > poly.maxX ||
+      py < poly.minY ||
+      py > poly.maxY
+    ) {
+      continue;
+    }
+    const coords = poly.coords;
+    const count = coords.length;
+    for (let i = 0, j = count - 2; i < count; j = i, i += 2) {
+      const xi = coords[i]!;
+      const yi = coords[i + 1]!;
+      const xj = coords[j]!;
+      const yj = coords[j + 1]!;
       if (
         yi > py !== yj > py &&
         px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-12) + xi

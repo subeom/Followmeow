@@ -1,4 +1,4 @@
-# Followmeow 0.4.4
+# Followmeow 0.4.5
 
 ## Torso glyph containment and live Cat tray icon
 

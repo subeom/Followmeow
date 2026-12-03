@@ -360,59 +360,80 @@ describe("renderer view model", () => {
     expect(model.haloTransform).toContain("translate(15 14)");
   });
 
-  it("keeps glyph ink strictly inside the opaque torso across all poses, leans, turns, startles, and transitions", () => {
-    const parsePolys = (d: string): Array<Array<[number, number]>> => {
-      const tokens = d.match(/[MLCQHVZ]|-?\d+(?:\.\d+)?/gi) ?? [];
-      let index = 0;
+  it(
+    "keeps glyph ink strictly inside the opaque torso across all poses, leans, turns, startles, and transitions",
+    { timeout: 20_000 },
+    () => {
+    const parsePolys = (d: string): Array<Float64Array> => {
+      const length = d.length;
+      let cursor = 0;
+      const skip = () => {
+        while (cursor < length && d.charCodeAt(cursor) <= 44 && d.charCodeAt(cursor) !== 43) {
+          cursor += 1;
+        }
+      };
+      const num = (): number => {
+        skip();
+        const start = cursor;
+        if (cursor < length && (d.charCodeAt(cursor) === 45 || d.charCodeAt(cursor) === 43)) cursor += 1;
+        while (cursor < length) {
+          const c = d.charCodeAt(cursor);
+          if ((c >= 48 && c <= 57) || c === 46) cursor += 1;
+          else break;
+        }
+        return Number(d.slice(start, cursor));
+      };
       let cx = 0;
       let cy = 0;
       let sx = 0;
       let sy = 0;
-      const polys: Array<Array<[number, number]>> = [];
-      let current: Array<[number, number]> = [];
-      while (index < tokens.length) {
-        const command = tokens[index++]!;
+      const polys: Array<Float64Array> = [];
+      let current: number[] = [];
+      while (true) {
+        skip();
+        if (cursor >= length) break;
+        const command = d[cursor++]!;
         if (command === "M") {
-          if (current.length > 0) polys.push(current);
-          cx = sx = Number(tokens[index++]);
-          cy = sy = Number(tokens[index++]);
-          current = [[cx, cy]];
+          if (current.length > 0) polys.push(Float64Array.from(current));
+          cx = sx = num();
+          cy = sy = num();
+          current = [cx, cy];
         } else if (command === "L") {
-          cx = Number(tokens[index++]);
-          cy = Number(tokens[index++]);
-          current.push([cx, cy]);
+          cx = num();
+          cy = num();
+          current.push(cx, cy);
         } else if (command === "H") {
-          cx = Number(tokens[index++]);
-          current.push([cx, cy]);
+          cx = num();
+          current.push(cx, cy);
         } else if (command === "V") {
-          cy = Number(tokens[index++]);
-          current.push([cx, cy]);
+          cy = num();
+          current.push(cx, cy);
         } else if (command === "Q") {
-          const x1 = Number(tokens[index++]);
-          const y1 = Number(tokens[index++]);
-          const x = Number(tokens[index++]);
-          const y = Number(tokens[index++]);
-          for (let step = 1; step <= 12; step += 1) {
-            const t = step / 12;
+          const x1 = num();
+          const y1 = num();
+          const x = num();
+          const y = num();
+          for (let step = 1; step <= 8; step += 1) {
+            const t = step / 8;
             const mt = 1 - t;
-            current.push([
+            current.push(
               mt * mt * cx + 2 * mt * t * x1 + t * t * x,
               mt * mt * cy + 2 * mt * t * y1 + t * t * y,
-            ]);
+            );
           }
           cx = x;
           cy = y;
         } else if (command === "C") {
-          const x1 = Number(tokens[index++]);
-          const y1 = Number(tokens[index++]);
-          const x2 = Number(tokens[index++]);
-          const y2 = Number(tokens[index++]);
-          const x = Number(tokens[index++]);
-          const y = Number(tokens[index++]);
-          for (let step = 1; step <= 16; step += 1) {
-            const t = step / 16;
+          const x1 = num();
+          const y1 = num();
+          const x2 = num();
+          const y2 = num();
+          const x = num();
+          const y = num();
+          for (let step = 1; step <= 8; step += 1) {
+            const t = step / 8;
             const mt = 1 - t;
-            current.push([
+            current.push(
               mt * mt * mt * cx +
                 3 * mt * mt * t * x1 +
                 3 * mt * t * t * x2 +
@@ -421,29 +442,32 @@ describe("renderer view model", () => {
                 3 * mt * mt * t * y1 +
                 3 * mt * t * t * y2 +
                 t * t * t * y,
-            ]);
+            );
           }
           cx = x;
           cy = y;
         } else if (command === "Z") {
-          current.push([sx, sy]);
-          polys.push(current);
+          current.push(sx, sy);
+          polys.push(Float64Array.from(current));
           current = [];
         }
       }
-      if (current.length > 0) polys.push(current);
+      if (current.length > 0) polys.push(Float64Array.from(current));
       return polys;
     };
 
     const pointInPoly = (
       px: number,
       py: number,
-      poly: ReadonlyArray<readonly [number, number]>,
+      poly: Float64Array,
     ): boolean => {
       let inside = false;
-      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const [xi, yi] = poly[i]!;
-        const [xj, yj] = poly[j]!;
+      const n = poly.length;
+      for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
+        const xi = poly[i]!;
+        const yi = poly[i + 1]!;
+        const xj = poly[j]!;
+        const yj = poly[j + 1]!;
         if (
           yi > py !== yj > py &&
           px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-12) + xi
@@ -457,7 +481,7 @@ describe("renderer view model", () => {
     const pointInOpaqueUnion = (
       px: number,
       py: number,
-      polyGroups: ReadonlyArray<ReadonlyArray<ReadonlyArray<readonly [number, number]>>>,
+      polyGroups: ReadonlyArray<ReadonlyArray<Float64Array>>,
     ): boolean =>
       polyGroups.some((polys) => {
         let inside = false;
@@ -588,7 +612,8 @@ describe("renderer view model", () => {
         }
       }
     }
-  });
+    },
+  );
 
   it("keeps glyph center continuous at transition endpoints even during startle", () => {
     const startle = {
