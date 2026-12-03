@@ -75,6 +75,7 @@ describe("renderer view model", () => {
       idleNearPath: "",
       movingOpacity: 0,
       idleOpacity: 0,
+      bodyStroke: "#44505f",
       bridgePath: "",
       transitionEdgePath: "",
       haloPath: "",
@@ -94,6 +95,8 @@ describe("renderer view model", () => {
         currentFontSize: 0,
         previousMinimumFontSize: 0,
         currentMinimumFontSize: 0,
+        previousBaselineY: 14,
+        currentBaselineY: 14,
         centerX: 15,
         centerY: 14,
         width: 8,
@@ -107,12 +110,12 @@ describe("renderer view model", () => {
   });
 
   it.each([
-    [0, 1, 0],
-    [0.5, 0.5, 0.5],
-    [1, 0, 1],
+    [0, 1, 0, "#44505f"],
+    [0.5, 1, 1, "none"],
+    [1, 0, 1, "#44505f"],
   ] as const)(
-    "crossfades four transition endpoint layers at idle weight %s",
-    (idleWeight, movingOpacity, idleOpacity) => {
+    "renders a solid opaque Deskflow body union during pose transition at idle weight %s",
+    (idleWeight, movingOpacity, idleOpacity, bodyStroke) => {
       const model = toViewModel({
         kind: "show",
         sequence: 1,
@@ -139,14 +142,17 @@ describe("renderer view model", () => {
 
       expect(model.movingOpacity).toBe(movingOpacity);
       expect(model.idleOpacity).toBe(idleOpacity);
+      expect(model.bodyStroke).toBe(bodyStroke);
       expect(model.movingNearPath).toMatch(/^M /);
       expect(model.movingFarPath).toMatch(/^M /);
       expect(model.idleNearPath).toMatch(/^M /);
       expect(model.idleFarPath).toMatch(/^M /);
       if (idleWeight === 0 || idleWeight === 1) {
         expect(model.bridgePath).toBe("");
+        expect(model.transitionEdgePath).toBe("");
       } else {
         expect(model.bridgePath).toMatch(/^M /);
+        expect(model.transitionEdgePath).toMatch(/^M /);
       }
     },
   );
@@ -352,5 +358,297 @@ describe("renderer view model", () => {
     });
 
     expect(model.haloTransform).toContain("translate(15 14)");
+  });
+
+  it("keeps glyph ink strictly inside the opaque torso across all poses, leans, turns, startles, and transitions", () => {
+    const parsePolys = (d: string): Array<Array<[number, number]>> => {
+      const tokens = d.match(/[MLCQHVZ]|-?\d+(?:\.\d+)?/gi) ?? [];
+      let index = 0;
+      let cx = 0;
+      let cy = 0;
+      let sx = 0;
+      let sy = 0;
+      const polys: Array<Array<[number, number]>> = [];
+      let current: Array<[number, number]> = [];
+      while (index < tokens.length) {
+        const command = tokens[index++]!;
+        if (command === "M") {
+          if (current.length > 0) polys.push(current);
+          cx = sx = Number(tokens[index++]);
+          cy = sy = Number(tokens[index++]);
+          current = [[cx, cy]];
+        } else if (command === "L") {
+          cx = Number(tokens[index++]);
+          cy = Number(tokens[index++]);
+          current.push([cx, cy]);
+        } else if (command === "H") {
+          cx = Number(tokens[index++]);
+          current.push([cx, cy]);
+        } else if (command === "V") {
+          cy = Number(tokens[index++]);
+          current.push([cx, cy]);
+        } else if (command === "Q") {
+          const x1 = Number(tokens[index++]);
+          const y1 = Number(tokens[index++]);
+          const x = Number(tokens[index++]);
+          const y = Number(tokens[index++]);
+          for (let step = 1; step <= 12; step += 1) {
+            const t = step / 12;
+            const mt = 1 - t;
+            current.push([
+              mt * mt * cx + 2 * mt * t * x1 + t * t * x,
+              mt * mt * cy + 2 * mt * t * y1 + t * t * y,
+            ]);
+          }
+          cx = x;
+          cy = y;
+        } else if (command === "C") {
+          const x1 = Number(tokens[index++]);
+          const y1 = Number(tokens[index++]);
+          const x2 = Number(tokens[index++]);
+          const y2 = Number(tokens[index++]);
+          const x = Number(tokens[index++]);
+          const y = Number(tokens[index++]);
+          for (let step = 1; step <= 16; step += 1) {
+            const t = step / 16;
+            const mt = 1 - t;
+            current.push([
+              mt * mt * mt * cx +
+                3 * mt * mt * t * x1 +
+                3 * mt * t * t * x2 +
+                t * t * t * x,
+              mt * mt * mt * cy +
+                3 * mt * mt * t * y1 +
+                3 * mt * t * t * y2 +
+                t * t * t * y,
+            ]);
+          }
+          cx = x;
+          cy = y;
+        } else if (command === "Z") {
+          current.push([sx, sy]);
+          polys.push(current);
+          current = [];
+        }
+      }
+      if (current.length > 0) polys.push(current);
+      return polys;
+    };
+
+    const pointInPoly = (
+      px: number,
+      py: number,
+      poly: ReadonlyArray<readonly [number, number]>,
+    ): boolean => {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const [xi, yi] = poly[i]!;
+        const [xj, yj] = poly[j]!;
+        if (
+          yi > py !== yj > py &&
+          px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-12) + xi
+        ) {
+          inside = !inside;
+        }
+      }
+      return inside;
+    };
+
+    const pointInOpaqueUnion = (
+      px: number,
+      py: number,
+      polyGroups: ReadonlyArray<ReadonlyArray<ReadonlyArray<readonly [number, number]>>>,
+    ): boolean =>
+      polyGroups.some((polys) => {
+        let inside = false;
+        for (const poly of polys) {
+          if (pointInPoly(px, py, poly)) {
+            inside = !inside;
+          }
+        }
+        return inside;
+      });
+
+    const assertGlyphContained = (frame: RenderFrame, context: string) => {
+      const model = toViewModel(frame);
+      const glyph = model.glyphs.current;
+      if (glyph === "") return;
+      const fontSize = model.glyphs.currentFontSize;
+      const inkWidth = fontSize * (glyph === "한" ? 0.831 : 0.646);
+      const inkHeight = fontSize * (glyph === "한" ? 0.867 : 0.705);
+      const opaqueShapes = [
+        model.movingOpacity >= 0.99 ? model.movingNearPath : "",
+        model.idleOpacity >= 0.99 ? model.idleNearPath : "",
+        model.bridgePath,
+      ]
+        .filter(Boolean)
+        .map(parsePolys);
+      const clipPolys = parsePolys(model.glyphs.clipPath);
+      const margin = 0.32;
+      for (const ox of [-inkWidth / 2 - margin, 0, inkWidth / 2 + margin]) {
+        for (const oy of [-inkHeight / 2 - margin, 0, inkHeight / 2 + margin]) {
+          const px = model.glyphs.centerX + ox;
+          const py = model.glyphs.centerY + oy;
+          expect(
+            pointInOpaqueUnion(px, py, opaqueShapes),
+            `${context} point (${px.toFixed(2)}, ${py.toFixed(2)}) escaped opaque torso`,
+          ).toBe(true);
+        }
+      }
+      for (const ox of [-inkWidth / 2, 0, inkWidth / 2]) {
+        for (const oy of [-inkHeight / 2, 0, inkHeight / 2]) {
+          const px = model.glyphs.centerX + ox;
+          const py = model.glyphs.centerY + oy;
+          expect(
+            pointInOpaqueUnion(px, py, [clipPolys]),
+            `${context} point (${px.toFixed(2)}, ${py.toFixed(2)}) escaped clipPath`,
+          ).toBe(true);
+        }
+      }
+    };
+
+    for (const glyph of ["A", "한"] as const) {
+      for (const motion of ["idle", "walk", "run"] as const) {
+        for (const phaseMs of [0, 250, 500]) {
+          for (const facesRight of [true, false]) {
+            for (const facingScaleX of [1, 0.8]) {
+              for (const bodyHeadingRadians of [-0.35, 0, 0.35]) {
+                assertGlyphContained(
+                  {
+                    kind: "show",
+                    sequence: 1,
+                    observedAtMs: 0,
+                    bounds: { x: 0, y: 0, width: 33, height: 31 },
+                    catSizePercent: 50,
+                    opacityPercent: 100,
+                    motion,
+                    facesRight,
+                    glyph,
+                    phaseMs,
+                    cat: {
+                      ...REST_CAT_FRAME,
+                      previousGlyph: glyph,
+                      facingScaleX,
+                      bodyHeadingRadians,
+                      startle: {
+                        active: true,
+                        progress: 0.25,
+                        recoilOffsetX: -0.9,
+                        horizontalScale: 0.92,
+                        dorsalLift: 0.85,
+                        haloScale: 1.1,
+                        haloAlpha: 0.2,
+                      },
+                    },
+                  },
+                  `steady ${glyph} ${motion}@${phaseMs} right=${facesRight} sc=${facingScaleX} hd=${bodyHeadingRadians}`,
+                );
+              }
+            }
+          }
+        }
+      }
+
+      for (const movingState of ["walk", "run"] as const) {
+        for (const movingPhase of [0, 0.34, 0.67]) {
+          for (const idleWeight of [0, 0.16, 0.32, 0.5, 0.68, 0.84, 1]) {
+            for (const facingScaleX of [1, 0.8]) {
+              assertGlyphContained(
+                {
+                  kind: "show",
+                  sequence: 1,
+                  observedAtMs: 0,
+                  bounds: { x: 0, y: 0, width: 33, height: 31 },
+                  catSizePercent: 50,
+                  opacityPercent: 100,
+                  motion: "idle",
+                  facesRight: true,
+                  glyph,
+                  phaseMs: 0,
+                  cat: {
+                    ...REST_CAT_FRAME,
+                    previousGlyph: glyph,
+                    facingScaleX,
+                    bodyHeadingRadians: 0.35,
+                    transition: {
+                      ...REST_CAT_FRAME.transition,
+                      active: true,
+                      progress: idleWeight,
+                      idleWeight,
+                      movingState,
+                      movingPhase,
+                      targetIdle: true,
+                    },
+                  },
+                },
+                `transition ${glyph} ${movingState}(${movingPhase}) w=${idleWeight} sc=${facingScaleX}`,
+              );
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps glyph center continuous at transition endpoints even during startle", () => {
+    const startle = {
+      active: true,
+      progress: 0.3,
+      recoilOffsetX: -0.85,
+      horizontalScale: 0.93,
+      dorsalLift: 0.75,
+      haloScale: 1.12,
+      haloAlpha: 0.18,
+    };
+    const steadyWalk = toViewModel({
+      kind: "show",
+      sequence: 1,
+      observedAtMs: 0,
+      bounds: { x: 0, y: 0, width: 66, height: 62 },
+      catSizePercent: 100,
+      opacityPercent: 100,
+      motion: "walk",
+      facesRight: true,
+      glyph: "한",
+      phaseMs: 0,
+      cat: {
+        ...REST_CAT_FRAME,
+        startle,
+      },
+    });
+    const transitionZero = toViewModel({
+      kind: "show",
+      sequence: 2,
+      observedAtMs: 0,
+      bounds: { x: 0, y: 0, width: 66, height: 62 },
+      catSizePercent: 100,
+      opacityPercent: 100,
+      motion: "walk",
+      facesRight: true,
+      glyph: "한",
+      phaseMs: 0,
+      cat: {
+        ...REST_CAT_FRAME,
+        startle,
+        transition: {
+          ...REST_CAT_FRAME.transition,
+          active: true,
+          progress: 0,
+          idleWeight: 0,
+          movingState: "walk",
+          movingPhase: 0,
+          targetIdle: true,
+        },
+      },
+    });
+
+    expect(steadyWalk.glyphs.centerX).toBeCloseTo(
+      transitionZero.glyphs.centerX,
+      3,
+    );
+    expect(steadyWalk.glyphs.centerY).toBeCloseTo(
+      transitionZero.glyphs.centerY,
+      3,
+    );
   });
 });

@@ -20,9 +20,13 @@ beforeAll(() => {
 describe("packaged browser runtime", () => {
   it("loads the renderer bundle without CommonJS globals and accepts a frame", async () => {
     const html = readFileSync("dist/renderer/index.html", "utf8");
+    const css = readFileSync("dist/renderer/index.css", "utf8");
     document.open();
     document.write(html);
     document.close();
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.append(style);
 
     const ready = vi.fn();
     let onFrame: ((frame: unknown) => void) | undefined;
@@ -177,9 +181,33 @@ describe("packaged browser runtime", () => {
       writesAfterFirst,
     );
     onFrame?.({
-      kind: "hide",
-      sequence: 4,
+      ...firstFrame,
+      sequence: 5,
       observedAtMs: 5,
+      motion: "idle",
+      cat: {
+        ...firstFrame.cat,
+        transition: {
+          ...firstFrame.cat.transition,
+          active: true,
+          progress: 0.5,
+          idleWeight: 0.5,
+          movingState: "walk",
+          targetIdle: true,
+        },
+      },
+    });
+    const movingNear =
+      document.querySelector<SVGPathElement>("#cat-moving-near");
+    const bridge = document.querySelector<SVGPathElement>("#cat-bridge");
+    expect(window.getComputedStyle(movingNear!).stroke).toBe("");
+    expect(movingNear!.getAttribute("stroke")).toBe("none");
+    expect(window.getComputedStyle(bridge!).stroke).toBe("none");
+    expect(bridge!.getAttribute("stroke")).toBe("none");
+    onFrame?.({
+      kind: "hide",
+      sequence: 5,
+      observedAtMs: 6,
       reason: "stale-cursor",
     });
     expect(

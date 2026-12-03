@@ -12,6 +12,7 @@ import type {
 import {
   catBodyPoint,
   catGlyphColor,
+  catGlyphInkMetrics,
   catLabelPreference,
   catPose,
   catRenderedPathData,
@@ -40,6 +41,7 @@ export type RenderViewModel = Readonly<{
   idleNearPath: string;
   movingOpacity: number;
   idleOpacity: number;
+  bodyStroke: "#44505f" | "none";
   bridgePath: string;
   transitionEdgePath: string;
   haloPath: string;
@@ -59,6 +61,8 @@ export type RenderViewModel = Readonly<{
     currentFontSize: number;
     previousMinimumFontSize: number;
     currentMinimumFontSize: number;
+    previousBaselineY: number;
+    currentBaselineY: number;
     centerX: number;
     centerY: number;
     width: number;
@@ -78,6 +82,7 @@ const HIDDEN_MODEL: RenderViewModel = {
   idleNearPath: "",
   movingOpacity: 0,
   idleOpacity: 0,
+  bodyStroke: "#44505f",
   bridgePath: "",
   transitionEdgePath: "",
   haloPath: "",
@@ -99,6 +104,8 @@ const HIDDEN_MODEL: RenderViewModel = {
     currentFontSize: 0,
     previousMinimumFontSize: 0,
     currentMinimumFontSize: 0,
+    previousBaselineY: 14,
+    currentBaselineY: 14,
     centerX: 15,
     centerY: 14,
     width: 8,
@@ -139,6 +146,7 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     idleNearPath: geometry.idleNearPath,
     movingOpacity: geometry.movingOpacity,
     idleOpacity: geometry.idleOpacity,
+    bodyStroke: geometry.bodyStroke,
     bridgePath: geometry.bridgePath,
     transitionEdgePath: geometry.transitionEdgePath,
     haloPath: geometry.haloPath,
@@ -175,6 +183,7 @@ function renderCatGeometry(
   idleNearPath: string;
   movingOpacity: number;
   idleOpacity: number;
+  bodyStroke: "#44505f" | "none";
   bridgePath: string;
   transitionEdgePath: string;
   haloPath: string;
@@ -182,6 +191,7 @@ function renderCatGeometry(
   glyphCenterX: number;
   glyphCenterY: number;
   glyphClipPath: string;
+  opaqueNearPaths: readonly string[];
 }> {
   const normalMotion = frame.motion;
   const normalPose = catPose(normalMotion, frame.phaseMs, false);
@@ -205,12 +215,12 @@ function renderCatGeometry(
       normalPose,
       { ...baseOptions, part: "near" },
     );
-    const glyphCenter = catBodyPoint(
+    const glyphCenter = catRenderPoint(
       languageCenter(normalPose),
-      frame.facesRight,
-      frame.cat.facingScaleX,
-      frame.cat.bodyHeadingRadians,
+      normalPose,
+      { ...baseOptions, part: "near" },
     );
+    const svgGlyphCenter = catPointToSvg(glyphCenter);
     const isIdle = frame.motion === "idle";
     const fullPath = `${farPath} ${nearPath}`.trim();
     return {
@@ -220,13 +230,15 @@ function renderCatGeometry(
       idleNearPath: isIdle ? nearPath : "",
       movingOpacity: isIdle ? 0 : 1,
       idleOpacity: isIdle ? 1 : 0,
+      bodyStroke: "#44505f",
       bridgePath: "",
       transitionEdgePath: "",
       haloPath: fullPath,
-      glyphCenterX: catPointToSvg(glyphCenter).x,
-      glyphCenterY: catPointToSvg(glyphCenter).y,
+      glyphCenterX: svgGlyphCenter.x,
+      glyphCenterY: svgGlyphCenter.y,
       glyphClipPath: nearPath,
       glyphScale: 1,
+      opaqueNearPaths: [nearPath],
     };
   }
 
@@ -303,8 +315,9 @@ function renderCatGeometry(
   const svgGlyphCenter = catPointToSvg(glyphCenter);
   const glyphScale =
     1 - 0.1 * Math.sin(Math.PI * idleWeight);
-  const intermediate =
-    idleWeight > 1e-9 && idleWeight < 1 - 1e-9;
+  const movingEndpoint = idleWeight <= 1e-9;
+  const idleEndpoint = idleWeight >= 1 - 1e-9;
+  const intermediate = !movingEndpoint && !idleEndpoint;
   const bridgePath = intermediate
     ? roundedRectPath(
         svgGlyphCenter.x - 5.5,
@@ -315,31 +328,37 @@ function renderCatGeometry(
       )
     : "";
   const unionPath = [
-    movingFar,
-    movingNear,
-    idleFar,
-    idleNear,
+    idleEndpoint ? "" : movingFar,
+    idleEndpoint ? "" : movingNear,
+    movingEndpoint ? "" : idleFar,
+    movingEndpoint ? "" : idleNear,
     bridgePath,
   ].filter(Boolean).join(" ");
+  const opaqueNearPaths = [
+    idleEndpoint ? "" : movingNear,
+    movingEndpoint ? "" : idleNear,
+    bridgePath,
+  ].filter(Boolean);
   return {
     movingFarPath: movingFar,
     movingNearPath: movingNear,
     idleFarPath: idleFar,
     idleNearPath: idleNear,
-    movingOpacity: 1 - idleWeight,
-    idleOpacity: idleWeight,
+    movingOpacity: idleEndpoint ? 0 : 1,
+    idleOpacity: movingEndpoint ? 0 : 1,
+    bodyStroke: intermediate ? "none" : "#44505f",
     bridgePath,
     transitionEdgePath: intermediate ? unionPath : "",
     haloPath: unionPath,
     glyphCenterX: svgGlyphCenter.x,
     glyphCenterY: svgGlyphCenter.y,
-    glyphClipPath:
-      idleWeight <= 1e-9
-        ? movingNear
-        : idleWeight >= 1 - 1e-9
-          ? idleNear
-          : bridgePath,
+    glyphClipPath: movingEndpoint
+      ? movingNear
+      : idleEndpoint
+        ? idleNear
+        : bridgePath,
     glyphScale,
+    opaqueNearPaths,
   };
 }
 
@@ -350,6 +369,7 @@ function renderGlyphModel(
     glyphCenterY: number;
     glyphScale: number;
     glyphClipPath: string;
+    opaqueNearPaths: readonly string[];
   }>,
 ): RenderViewModel["glyphs"] {
   const progress = frame.cat.reducedMotion
@@ -369,17 +389,47 @@ function renderGlyphModel(
   const previousPreference =
     previous === ""
       ? null
-      : catTransitionLabelPreference(
-          previous,
-          frame.cat.transition,
-        );
+      : frame.cat.transition.active
+        ? catTransitionLabelPreference(
+            previous,
+            frame.cat.transition,
+          )
+        : catLabelPreference(previous, frame.motion);
   const currentPreference =
     current === ""
       ? null
-      : catTransitionLabelPreference(
-          current,
-          frame.cat.transition,
-        );
+      : frame.cat.transition.active
+        ? catTransitionLabelPreference(
+            current,
+            frame.cat.transition,
+          )
+        : catLabelPreference(current, frame.motion);
+  const boxWidth = 8 * geometry.glyphScale;
+  const boxHeight = 7 * geometry.glyphScale;
+  const fitted = fitGlyphsInsideTorso({
+    centerX: geometry.glyphCenterX,
+    centerY: geometry.glyphCenterY,
+    boxWidth,
+    boxHeight,
+    opaqueNearPaths: geometry.opaqueNearPaths,
+    clipPath: geometry.glyphClipPath,
+    previous,
+    previousPointSize: previousPreference?.pointSize ?? 0,
+    current,
+    currentPointSize: currentPreference?.pointSize ?? 0,
+  });
+  const previousBaselineY =
+    previous === ""
+      ? fitted.centerY
+      : fitted.centerY +
+        catGlyphInkMetrics(previous).centralBaselineOffsetPerEm *
+          fitted.previousFontSize;
+  const currentBaselineY =
+    current === ""
+      ? fitted.centerY
+      : fitted.centerY +
+        catGlyphInkMetrics(current).centralBaselineOffsetPerEm *
+          fitted.currentFontSize;
   return {
     previous,
     current,
@@ -389,16 +439,18 @@ function renderGlyphModel(
       previous === "" ? "#30425A" : catGlyphColor(previous),
     currentColor:
       current === "" ? "#884E62" : catGlyphColor(current),
-    previousFontSize: previousPreference?.pointSize ?? 0,
-    currentFontSize: currentPreference?.pointSize ?? 0,
+    previousFontSize: fitted.previousFontSize,
+    currentFontSize: fitted.currentFontSize,
     previousMinimumFontSize:
       previousPreference?.minimumPointSize ?? 0,
     currentMinimumFontSize:
       currentPreference?.minimumPointSize ?? 0,
-    centerX: geometry.glyphCenterX,
-    centerY: geometry.glyphCenterY,
-    width: 8 * geometry.glyphScale,
-    height: 7 * geometry.glyphScale,
+    previousBaselineY,
+    currentBaselineY,
+    centerX: fitted.centerX,
+    centerY: fitted.centerY,
+    width: boxWidth,
+    height: boxHeight,
     clipPath: geometry.glyphClipPath,
   };
 }
@@ -515,4 +567,350 @@ function formatNumber(value: number): string {
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
+}
+
+type PolygonList = ReadonlyArray<ReadonlyArray<readonly [number, number]>>;
+
+const TORSO_GLYPH_INNER_MARGIN = 0.54;
+const CLIP_GLYPH_INNER_MARGIN = 0.24;
+
+function fitGlyphsInsideTorso(input: Readonly<{
+  centerX: number;
+  centerY: number;
+  boxWidth: number;
+  boxHeight: number;
+  opaqueNearPaths: readonly string[];
+  clipPath: string;
+  previous: "" | "A" | "한";
+  previousPointSize: number;
+  current: "" | "A" | "한";
+  currentPointSize: number;
+}>): Readonly<{
+  centerX: number;
+  centerY: number;
+  previousFontSize: number;
+  currentFontSize: number;
+}> {
+  if (
+    (input.previous === "" && input.current === "") ||
+    input.opaqueNearPaths.length === 0 ||
+    input.clipPath === ""
+  ) {
+    return {
+      centerX: input.centerX,
+      centerY: input.centerY,
+      previousFontSize: input.previousPointSize,
+      currentFontSize: input.currentPointSize,
+    };
+  }
+
+  const opaquePolys = input.opaqueNearPaths.map(flattenSvgPath);
+  const clipPolys = flattenSvgPath(input.clipPath);
+  const boxFit = (
+    glyph: "" | "A" | "한",
+    pointSize: number,
+  ): number => {
+    if (glyph === "" || pointSize <= 0) {
+      return 0;
+    }
+    const metrics = catGlyphInkMetrics(glyph);
+    const scale = Math.min(
+      1,
+      input.boxWidth / (pointSize * metrics.inkWidthPerEm),
+      input.boxHeight / (pointSize * metrics.inkHeightPerEm),
+    );
+    return pointSize * scale;
+  };
+
+  const basePrevious = boxFit(input.previous, input.previousPointSize);
+  const baseCurrent = boxFit(input.current, input.currentPointSize);
+
+  const fitsAt = (
+    cx: number,
+    cy: number,
+    glyph: "" | "A" | "한",
+    fontSize: number,
+  ): boolean => {
+    if (glyph === "" || fontSize <= 0) {
+      return true;
+    }
+    const metrics = catGlyphInkMetrics(glyph);
+    const halfWidth = (fontSize * metrics.inkWidthPerEm) / 2;
+    const halfHeight = (fontSize * metrics.inkHeightPerEm) / 2;
+    for (const ox of [
+      -halfWidth - TORSO_GLYPH_INNER_MARGIN,
+      0,
+      halfWidth + TORSO_GLYPH_INNER_MARGIN,
+    ]) {
+      for (const oy of [
+        -halfHeight - TORSO_GLYPH_INNER_MARGIN,
+        0,
+        halfHeight + TORSO_GLYPH_INNER_MARGIN,
+      ]) {
+        if (!pointInPolygonUnion(cx + ox, cy + oy, opaquePolys)) {
+          return false;
+        }
+      }
+    }
+    for (const ox of [
+      -halfWidth - CLIP_GLYPH_INNER_MARGIN,
+      0,
+      halfWidth + CLIP_GLYPH_INNER_MARGIN,
+    ]) {
+      for (const oy of [
+        -halfHeight - CLIP_GLYPH_INNER_MARGIN,
+        0,
+        halfHeight + CLIP_GLYPH_INNER_MARGIN,
+      ]) {
+        if (!pointInSinglePolygonList(cx + ox, cy + oy, clipPolys)) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+
+  if (
+    fitsAt(input.centerX, input.centerY, input.previous, basePrevious) &&
+    fitsAt(input.centerX, input.centerY, input.current, baseCurrent)
+  ) {
+    return {
+      centerX: input.centerX,
+      centerY: input.centerY,
+      previousFontSize: basePrevious,
+      currentFontSize: baseCurrent,
+    };
+  }
+
+  const centered = recenterInsidePolygonList(
+    input.centerX,
+    input.centerY,
+    clipPolys,
+    opaquePolys,
+  );
+  const maxScaleAt = (
+    cx: number,
+    cy: number,
+    glyph: "" | "A" | "한",
+    maxFontSize: number,
+  ): number => {
+    if (glyph === "" || maxFontSize <= 0) {
+      return 1;
+    }
+    if (fitsAt(cx, cy, glyph, maxFontSize)) {
+      return 1;
+    }
+    let low = 0.25;
+    let high = 1;
+    for (let iteration = 0; iteration < 8; iteration += 1) {
+      const mid = (low + high) / 2;
+      if (fitsAt(cx, cy, glyph, maxFontSize * mid)) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    return low;
+  };
+
+  let bestX = centered.x;
+  let bestY = centered.y;
+  let bestCombinedScale = Math.min(
+    maxScaleAt(bestX, bestY, input.previous, basePrevious),
+    maxScaleAt(bestX, bestY, input.current, baseCurrent),
+  );
+  if (bestCombinedScale < 0.92) {
+    for (const [dx, dy] of [
+      [-0.4, 0],
+      [0.4, 0],
+      [0, -0.35],
+      [0, 0.35],
+    ] as const) {
+      const cx = centered.x + dx;
+      const cy = centered.y + dy;
+      if (
+        !pointInPolygonUnion(cx, cy, opaquePolys) ||
+        !pointInSinglePolygonList(cx, cy, clipPolys)
+      ) {
+        continue;
+      }
+      const scale = Math.min(
+        maxScaleAt(cx, cy, input.previous, basePrevious),
+        maxScaleAt(cx, cy, input.current, baseCurrent),
+      );
+      if (scale > bestCombinedScale + 1e-4) {
+        bestCombinedScale = scale;
+        bestX = cx;
+        bestY = cy;
+      }
+    }
+  }
+
+  const prevScale = maxScaleAt(bestX, bestY, input.previous, basePrevious);
+  const currScale = maxScaleAt(bestX, bestY, input.current, baseCurrent);
+  return {
+    centerX: bestX,
+    centerY: bestY,
+    previousFontSize: basePrevious * prevScale,
+    currentFontSize: baseCurrent * currScale,
+  };
+}
+
+function recenterInsidePolygonList(
+  x0: number,
+  y0: number,
+  clipPolys: PolygonList,
+  opaquePolys: readonly PolygonList[],
+): Point {
+  const inside = (x: number, y: number): boolean =>
+    pointInSinglePolygonList(x, y, clipPolys) &&
+    pointInPolygonUnion(x, y, opaquePolys);
+  let minX = x0;
+  let maxX = x0;
+  for (let step = 0.25; step <= 6; step += 0.25) {
+    if (inside(x0 - step, y0)) {
+      minX = x0 - step;
+    } else {
+      break;
+    }
+  }
+  for (let step = 0.25; step <= 6; step += 0.25) {
+    if (inside(x0 + step, y0)) {
+      maxX = x0 + step;
+    } else {
+      break;
+    }
+  }
+  const midX = clamp((minX + maxX) / 2, x0 - 1, x0 + 1);
+
+  let minY = y0;
+  let maxY = y0;
+  for (let step = 0.25; step <= 6; step += 0.25) {
+    if (inside(midX, y0 - step)) {
+      minY = y0 - step;
+    } else {
+      break;
+    }
+  }
+  for (let step = 0.25; step <= 6; step += 0.25) {
+    if (inside(midX, y0 + step)) {
+      maxY = y0 + step;
+    } else {
+      break;
+    }
+  }
+  const midY = clamp((minY + maxY) / 2, y0 - 1, y0 + 1);
+  return inside(midX, midY) ? { x: midX, y: midY } : { x: x0, y: y0 };
+}
+
+function flattenSvgPath(d: string): PolygonList {
+  const tokens = d.match(/[MLCQHVZ]|-?\d+(?:\.\d+)?/gi) ?? [];
+  let index = 0;
+  let cx = 0;
+  let cy = 0;
+  let sx = 0;
+  let sy = 0;
+  const polys: Array<Array<readonly [number, number]>> = [];
+  let current: Array<readonly [number, number]> = [];
+  while (index < tokens.length) {
+    const command = tokens[index++]!;
+    if (command === "M") {
+      if (current.length > 0) {
+        polys.push(current);
+      }
+      cx = sx = Number(tokens[index++]);
+      cy = sy = Number(tokens[index++]);
+      current = [[cx, cy]];
+    } else if (command === "L") {
+      cx = Number(tokens[index++]);
+      cy = Number(tokens[index++]);
+      current.push([cx, cy]);
+    } else if (command === "H") {
+      cx = Number(tokens[index++]);
+      current.push([cx, cy]);
+    } else if (command === "V") {
+      cy = Number(tokens[index++]);
+      current.push([cx, cy]);
+    } else if (command === "Q") {
+      const x1 = Number(tokens[index++]);
+      const y1 = Number(tokens[index++]);
+      const x = Number(tokens[index++]);
+      const y = Number(tokens[index++]);
+      for (let step = 1; step <= 10; step += 1) {
+        const t = step / 10;
+        const mt = 1 - t;
+        current.push([
+          mt * mt * cx + 2 * mt * t * x1 + t * t * x,
+          mt * mt * cy + 2 * mt * t * y1 + t * t * y,
+        ]);
+      }
+      cx = x;
+      cy = y;
+    } else if (command === "C") {
+      const x1 = Number(tokens[index++]);
+      const y1 = Number(tokens[index++]);
+      const x2 = Number(tokens[index++]);
+      const y2 = Number(tokens[index++]);
+      const x = Number(tokens[index++]);
+      const y = Number(tokens[index++]);
+      for (let step = 1; step <= 12; step += 1) {
+        const t = step / 12;
+        const mt = 1 - t;
+        current.push([
+          mt * mt * mt * cx +
+            3 * mt * mt * t * x1 +
+            3 * mt * t * t * x2 +
+            t * t * t * x,
+          mt * mt * mt * cy +
+            3 * mt * mt * t * y1 +
+            3 * mt * t * t * y2 +
+            t * t * t * y,
+        ]);
+      }
+      cx = x;
+      cy = y;
+    } else if (command === "Z") {
+      current.push([sx, sy]);
+      polys.push(current);
+      current = [];
+    }
+  }
+  if (current.length > 0) {
+    polys.push(current);
+  }
+  return polys;
+}
+
+function pointInSinglePolygonList(
+  px: number,
+  py: number,
+  polys: PolygonList,
+): boolean {
+  let inside = false;
+  for (const poly of polys) {
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i]!;
+      const [xj, yj] = poly[j]!;
+      if (
+        yi > py !== yj > py &&
+        px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-12) + xi
+      ) {
+        inside = !inside;
+      }
+    }
+  }
+  return inside;
+}
+
+function pointInPolygonUnion(
+  px: number,
+  py: number,
+  groups: readonly PolygonList[],
+): boolean {
+  for (const group of groups) {
+    if (pointInSinglePolygonList(px, py, group)) {
+      return true;
+    }
+  }
+  return false;
 }

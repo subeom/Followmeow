@@ -163,6 +163,28 @@ export type CatLabelPreference = Readonly<{
   minimumPointSize: number;
 }>;
 
+export type CatGlyphInkMetrics = Readonly<{
+  inkWidthPerEm: number;
+  inkHeightPerEm: number;
+  centralBaselineOffsetPerEm: number;
+}>;
+
+export function catGlyphInkMetrics(
+  glyph: Exclude<LanguageGlyph, "hidden">,
+): CatGlyphInkMetrics {
+  return glyph === "한"
+    ? {
+        inkWidthPerEm: 0.831,
+        inkHeightPerEm: 0.867,
+        centralBaselineOffsetPerEm: 0.0185,
+      }
+    : {
+        inkWidthPerEm: 0.646,
+        inkHeightPerEm: 0.705,
+        centralBaselineOffsetPerEm: -0.0256,
+      };
+}
+
 export function catLabelPreference(
   glyph: Exclude<LanguageGlyph, "hidden">,
   motion: MotionState,

@@ -77,6 +77,7 @@ window.followmeow.onFrame((frame) => {
     model.idleNearPath,
     model.movingOpacity,
     model.idleOpacity,
+    model.bodyStroke,
     model.bridgePath,
     model.transitionEdgePath,
     model.bodyColor,
@@ -91,6 +92,8 @@ window.followmeow.onFrame((frame) => {
     model.glyphs.currentOpacity,
     model.glyphs.previousFontSize,
     model.glyphs.currentFontSize,
+    model.glyphs.previousBaselineY,
+    model.glyphs.currentBaselineY,
     model.glyphs.centerX,
     model.glyphs.centerY,
     model.glyphs.width,
@@ -127,6 +130,9 @@ window.followmeow.onFrame((frame) => {
     setAttribute(edge!, "d", model.transitionEdgePath);
   }
   setAttribute(halo, "d", model.haloPath);
+  for (const path of [movingFar, movingNear, idleFar, idleNear, bridge]) {
+    setAttribute(path, "stroke", model.bodyStroke);
+  }
   for (const path of [movingNear, idleNear, bridge]) {
     setAttribute(path, "fill", model.bodyColor);
   }
@@ -155,7 +161,7 @@ window.followmeow.onFrame((frame) => {
     model.glyphs.previousFontSize,
     model.glyphs.previousColor,
     model.glyphs.centerX,
-    model.glyphs.centerY,
+    model.glyphs.previousBaselineY,
   );
   renderGlyph(
     glyphCurrent,
@@ -164,7 +170,7 @@ window.followmeow.onFrame((frame) => {
     model.glyphs.currentFontSize,
     model.glyphs.currentColor,
     model.glyphs.centerX,
-    model.glyphs.centerY,
+    model.glyphs.currentBaselineY,
   );
 });
 

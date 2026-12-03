@@ -1,0 +1,803 @@
+// SPDX-FileCopyrightText: 2026 subeomlee
+// SPDX-License-Identifier: GPL-2.0-only
+
+import { deflateSync } from "node:zlib";
+import {
+  CAT_BODY_COLORS,
+  type CatArtworkName,
+  type CatPathCommand,
+} from "../domain/cat-artwork";
+import type { CatIdleLookBackFrame } from "../domain/cat-idle";
+import {
+  catBodyColor,
+  catFarBodyColor,
+  catGlyphColor,
+  catPose,
+  catRenderedPathData,
+  catRenderPoint,
+} from "../domain/cat-render";
+import type { CatStartleFrame } from "../domain/cat-startle";
+import type {
+  AppSettings,
+  LanguageGlyph,
+  PlatformName,
+  Point,
+  RenderFrame,
+} from "../domain/types";
+import { catPointToSvg, toViewModel } from "../renderer/view-model";
+
+export type TrayLookBackDirection = "none" | "left" | "right";
+
+export type TrayCatIconState = Readonly<{
+  enabled: boolean;
+  artworkName: CatArtworkName;
+  facesRight: boolean;
+  glyph: LanguageGlyph;
+  lookBackDirection: TrayLookBackDirection;
+}>;
+
+export type TrayPngPair = Readonly<{
+  png1x: Buffer;
+  png2x: Buffer;
+}>;
+
+const REST_STARTLE: CatStartleFrame = Object.freeze({
+  active: false,
+  progress: 0,
+  recoilOffsetX: 0,
+  horizontalScale: 1,
+  dorsalLift: 0,
+  haloScale: 1,
+  haloAlpha: 0,
+});
+
+const LATIN_A_VECTOR: readonly CatPathCommand[] = Object.freeze([
+  { type: "move", x: -0.3227, y: 0.3523 },
+  { type: "line", x: -0.0707, y: -0.3523 },
+  { type: "line", x: 0.0355, y: -0.3523 },
+  { type: "line", x: 0.0355, y: -0.227 },
+  { type: "line", x: -0.0012, y: -0.227 },
+  { type: "line", x: -0.1907, y: 0.3523 },
+  { type: "close" },
+  { type: "move", x: -0.1949, y: 0.1701 },
+  { type: "line", x: -0.1612, y: 0.0728 },
+  { type: "line", x: 0.1615, y: 0.0728 },
+  { type: "line", x: 0.1951, y: 0.1701 },
+  { type: "close" },
+  { type: "move", x: 0.1906, y: 0.3523 },
+  { type: "line", x: 0.0014, y: -0.227 },
+  { type: "line", x: 0.0014, y: -0.3523 },
+  { type: "line", x: 0.0709, y: -0.3523 },
+  { type: "line", x: 0.3226, y: 0.3523 },
+  { type: "close" },
+]);
+
+const KOREAN_HAN_VECTOR: readonly CatPathCommand[] = Object.freeze([
+  { type: "move", x: 0.1005, y: -0.1955 },
+  { type: "line", x: 0.1005, y: -0.2765 },
+  { type: "line", x: -0.4155, y: -0.2765 },
+  { type: "line", x: -0.4155, y: -0.1955 },
+  { type: "close" },
+  { type: "move", x: 0.0535, y: -0.0065 },
+  {
+    type: "cubic",
+    x1: 0.0535,
+    y1: -0.0985,
+    x2: -0.0365,
+    y2: -0.1615,
+    x: -0.1555,
+    y: -0.1615,
+  },
+  {
+    type: "cubic",
+    x1: -0.2765,
+    y1: -0.1615,
+    x2: -0.3665,
+    y2: -0.0985,
+    x: -0.3665,
+    y: -0.0065,
+  },
+  {
+    type: "cubic",
+    x1: -0.3665,
+    y1: 0.0875,
+    x2: -0.2755,
+    y2: 0.1485,
+    x: -0.1555,
+    y: 0.1485,
+  },
+  {
+    type: "cubic",
+    x1: -0.0365,
+    y1: 0.1485,
+    x2: 0.0535,
+    y2: 0.0875,
+    x: 0.0535,
+    y: -0.0065,
+  },
+  { type: "close" },
+  { type: "move", x: -0.0445, y: -0.0065 },
+  {
+    type: "cubic",
+    x1: -0.0445,
+    y1: 0.0415,
+    x2: -0.0955,
+    y2: 0.0695,
+    x: -0.1555,
+    y: 0.0695,
+  },
+  {
+    type: "cubic",
+    x1: -0.2185,
+    y1: 0.0695,
+    x2: -0.2685,
+    y2: 0.0415,
+    x: -0.2685,
+    y: -0.0065,
+  },
+  {
+    type: "cubic",
+    x1: -0.2685,
+    y1: -0.0535,
+    x2: -0.2185,
+    y2: -0.0835,
+    x: -0.1555,
+    y: -0.0835,
+  },
+  {
+    type: "cubic",
+    x1: -0.0955,
+    y1: -0.0835,
+    x2: -0.0445,
+    y2: -0.0535,
+    x: -0.0445,
+    y: -0.0065,
+  },
+  { type: "close" },
+  { type: "move", x: -0.2865, y: -0.3315 },
+  { type: "line", x: -0.0255, y: -0.3315 },
+  { type: "line", x: -0.0255, y: -0.4135 },
+  { type: "line", x: -0.2865, y: -0.4135 },
+  { type: "close" },
+  { type: "move", x: 0.2835, y: -0.4335 },
+  { type: "line", x: 0.1805, y: -0.4335 },
+  { type: "line", x: 0.1805, y: 0.2255 },
+  { type: "line", x: 0.2835, y: 0.2255 },
+  { type: "line", x: 0.2835, y: -0.0695 },
+  { type: "line", x: 0.4155, y: -0.0695 },
+  { type: "line", x: 0.4155, y: -0.1545 },
+  { type: "line", x: 0.2835, y: -0.1545 },
+  { type: "close" },
+  { type: "move", x: 0.3095, y: 0.4335 },
+  { type: "line", x: 0.3095, y: 0.3515 },
+  { type: "line", x: -0.1835, y: 0.3515 },
+  { type: "line", x: -0.1835, y: 0.1945 },
+  { type: "line", x: -0.2865, y: 0.1945 },
+  { type: "line", x: -0.2865, y: 0.4335 },
+  { type: "close" },
+]);
+
+export function trayIconStateFromSettings(
+  settings: AppSettings,
+  current?: TrayCatIconState,
+): TrayCatIconState {
+  if (!settings.enabled) {
+    return {
+      enabled: false,
+      artworkName: "idleNeutral",
+      facesRight: true,
+      glyph: "hidden",
+      lookBackDirection: "none",
+    };
+  }
+  const fallbackGlyph: LanguageGlyph =
+    settings.languageMode === "A" || settings.languageMode === "한"
+      ? settings.languageMode
+      : settings.languageMode === "hidden"
+        ? "hidden"
+        : current?.enabled
+          ? current.glyph
+          : "hidden";
+  return {
+    enabled: true,
+    artworkName: current?.enabled ? current.artworkName : "idleNeutral",
+    facesRight: current?.enabled ? current.facesRight : true,
+    glyph: fallbackGlyph,
+    lookBackDirection: current?.enabled ? current.lookBackDirection : "none",
+  };
+}
+
+export function trayIconStateFromFrame(
+  frame: RenderFrame,
+  settings: AppSettings,
+  current?: TrayCatIconState,
+): TrayCatIconState {
+  if (!settings.enabled) {
+    return trayIconStateFromSettings(settings);
+  }
+  if (frame.kind === "hide") {
+    const preserved = trayIconStateFromSettings(settings, current);
+    return {
+      ...preserved,
+      artworkName: "idleNeutral",
+      lookBackDirection: "none",
+    };
+  }
+  const pose = catPose(frame.motion, frame.phaseMs, frame.cat.reducedMotion);
+  const lookBackDirection: TrayLookBackDirection =
+    pose.artworkName === "idleNeutral" && frame.cat.lookBack.amount >= 0.55
+      ? frame.cat.lookBack.directionRight
+        ? "right"
+        : "left"
+      : "none";
+  return {
+    enabled: true,
+    artworkName: pose.artworkName,
+    facesRight: frame.facesRight,
+    glyph: frame.glyph,
+    lookBackDirection,
+  };
+}
+
+export function trayIconKey(
+  platform: PlatformName,
+  state: TrayCatIconState,
+): string {
+  return [
+    platform,
+    state.enabled ? "1" : "0",
+    state.artworkName,
+    state.lookBackDirection,
+    state.facesRight ? "R" : "L",
+    state.glyph,
+  ].join(":");
+}
+
+export class TrayIconCache<TImage> {
+  private readonly cache = new Map<string, TImage>();
+
+  constructor(
+    private readonly platform: PlatformName,
+    private readonly buildImage: (pair: TrayPngPair) => TImage,
+  ) {}
+
+  get(state: TrayCatIconState): TImage {
+    const key = trayIconKey(this.platform, state);
+    const cached = this.cache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const built = this.buildImage(renderTrayCatPngPair(this.platform, state));
+    this.cache.set(key, built);
+    return built;
+  }
+}
+
+export function renderTrayCatPngPair(
+  platform: PlatformName,
+  state: TrayCatIconState,
+): TrayPngPair {
+  const baseWidth = platform === "darwin" ? 22 : 16;
+  const baseHeight = platform === "darwin" ? 20 : 16;
+  return {
+    png1x: encodePng(
+      rasterizeTrayCatRgba(baseWidth, baseHeight, state),
+      baseWidth,
+      baseHeight,
+    ),
+    png2x: encodePng(
+      rasterizeTrayCatRgba(baseWidth * 2, baseHeight * 2, state),
+      baseWidth * 2,
+      baseHeight * 2,
+    ),
+  };
+}
+
+function artworkMotionAndPhase(
+  artworkName: CatArtworkName,
+): Readonly<{ motion: "idle" | "walk" | "run"; phaseMs: number }> {
+  switch (artworkName) {
+    case "idleRise":
+    case "idleNeutral":
+    case "idleFall":
+      return { motion: "idle", phaseMs: 0 };
+    case "walkReach":
+      return { motion: "walk", phaseMs: 0 };
+    case "walkPass":
+      return { motion: "walk", phaseMs: 250 };
+    case "walkPush":
+      return { motion: "walk", phaseMs: 500 };
+    case "runCoil":
+      return { motion: "run", phaseMs: 0 };
+    case "runAir":
+      return { motion: "run", phaseMs: 250 };
+    case "runLand":
+      return { motion: "run", phaseMs: 500 };
+  }
+}
+
+function lookBackForState(
+  direction: TrayLookBackDirection,
+): CatIdleLookBackFrame {
+  if (direction === "none") {
+    return {
+      phase: "rearHold",
+      progress: 0,
+      amount: 0,
+      headTilt: 0,
+      tailSway: 0,
+      directionRight: true,
+      active: false,
+      tailActive: false,
+    };
+  }
+  return {
+    phase: "glanceHold",
+    progress: 0.5,
+    amount: 1,
+    headTilt: 0.6,
+    tailSway: 0.35,
+    directionRight: direction === "right",
+    active: true,
+    tailActive: true,
+  };
+}
+
+type RgbaColor = readonly [number, number, number, number];
+type Poly = ReadonlyArray<readonly [number, number]>;
+
+export function rasterizeTrayCatRgba(
+  width: number,
+  height: number,
+  state: TrayCatIconState,
+): Buffer {
+  const { motion, phaseMs } = artworkMotionAndPhase(state.artworkName);
+  const pose = catPose(motion, phaseMs, false);
+  const lookBack = lookBackForState(state.lookBackDirection);
+  const activeGlyph: LanguageGlyph = state.enabled ? state.glyph : "hidden";
+  const bodyHex =
+    activeGlyph === "A" ? CAT_BODY_COLORS.latin : CAT_BODY_COLORS.korean;
+  const farHex = catFarBodyColor(bodyHex);
+  const edgeHex = CAT_BODY_COLORS.edge;
+  const alphaScale = state.enabled ? 1 : 0.45;
+
+  const farSvg = catRenderedPathData(pose.artwork.far, (point) =>
+    catPointToSvg(
+      catRenderPoint(point, pose, {
+        part: "far",
+        facingRight: state.facesRight,
+        facingScaleX: 1,
+        headingRadians: 0,
+        lookBack,
+        tail: null,
+        startle: REST_STARTLE,
+      }),
+    ),
+  );
+  const nearSvg = catRenderedPathData(pose.artwork.near, (point) =>
+    catPointToSvg(
+      catRenderPoint(point, pose, {
+        part: "near",
+        facingRight: state.facesRight,
+        facingScaleX: 1,
+        headingRadians: 0,
+        lookBack,
+        tail: null,
+        startle: REST_STARTLE,
+      }),
+    ),
+  );
+
+  const farPolysSvg = flattenPath(farSvg);
+  const nearPolysSvg = flattenPath(nearSvg);
+  const bounds = polygonBounds([...farPolysSvg, ...nearPolysSvg]);
+  const marginPx = Math.max(1.1, Math.min(width, height) * 0.065);
+  const spanX = Math.max(22.4, bounds.maxX - bounds.minX);
+  const spanY = Math.max(17.6, bounds.maxY - bounds.minY);
+  const scale = Math.min(
+    (width - marginPx * 2) / spanX,
+    (height - marginPx * 2) / spanY,
+  );
+  const midX = (bounds.minX + bounds.maxX) / 2;
+  const midY = (bounds.minY + bounds.maxY) / 2;
+  const mapPoint = (x: number, y: number): readonly [number, number] => [
+    width / 2 + (x - midX) * scale,
+    height / 2 + (y - midY) * scale,
+  ];
+  const mapPolys = (polys: readonly Poly[]): Poly[] =>
+    polys.map((poly) => poly.map(([x, y]) => mapPoint(x, y)));
+
+  const farPolys = mapPolys(farPolysSvg);
+  const nearPolys = mapPolys(nearPolysSvg);
+
+  const sub = 4;
+  const subW = width * sub;
+  const subH = height * sub;
+  const subPixels = new Float32Array(subW * subH * 4);
+  const mask = new Uint8Array(subW * subH);
+
+  const bodyRgba = hexToRgba(bodyHex, alphaScale);
+  const farRgba = hexToRgba(farHex, alphaScale);
+  const edgeRgba = hexToRgba(edgeHex, alphaScale);
+  const strokeHalfPx = Math.max(0.55, 0.42 * scale);
+
+  paintFilledPolygons(mask, subW, subH, sub, farPolys);
+  compositeMask(subPixels, mask, farRgba);
+  paintStrokedPolygons(mask, subW, subH, sub, farPolys, strokeHalfPx);
+  compositeMask(subPixels, mask, edgeRgba);
+
+  paintFilledPolygons(mask, subW, subH, sub, nearPolys);
+  compositeMask(subPixels, mask, bodyRgba);
+
+  if (activeGlyph === "A" || activeGlyph === "한") {
+    const viewModel = toViewModel({
+      kind: "show",
+      sequence: 1,
+      observedAtMs: 0,
+      bounds: { x: 0, y: 0, width: 66, height: 62 },
+      catSizePercent: 100,
+      opacityPercent: 100,
+      motion,
+      facesRight: state.facesRight,
+      glyph: activeGlyph,
+      phaseMs,
+      cat: {
+        bodyColor: catBodyColor(activeGlyph, 1, activeGlyph),
+        farBodyColor: farHex,
+        haloColor: catGlyphColor(activeGlyph),
+        previousGlyph: activeGlyph,
+        startleGlyph: activeGlyph,
+        sourceTransitionProgress: 1,
+        bodyHeadingRadians: 0,
+        facingScaleX: 1,
+        reducedMotion: false,
+        lookBack,
+        tail: null,
+        transition: {
+          active: false,
+          progress: 1,
+          idleWeight: motion === "idle" ? 1 : 0,
+          movingState: motion === "idle" ? "walk" : motion,
+          movingPhase: 0,
+          targetIdle: motion === "idle",
+          idleLookBack: lookBack,
+          idleTail: null,
+          micro: {
+            canonicalProgress: 0,
+            localProgress: 0,
+            pawHaunch: 0,
+            upperTurn: 0,
+            headAlign: 0,
+            quarter: 0,
+            subphase: 0,
+            active: false,
+          },
+        },
+        startle: REST_STARTLE,
+      },
+    });
+    const glyphCommands =
+      activeGlyph === "A" ? LATIN_A_VECTOR : KOREAN_HAN_VECTOR;
+    const glyphScaleFactor = motion === "idle" ? 0.98 : 0.88;
+    const glyphEm = viewModel.glyphs.currentFontSize * glyphScaleFactor;
+    const glyphSvg = catRenderedPathData(glyphCommands, (point: Point) => ({
+      x: viewModel.glyphs.centerX + point.x * glyphEm,
+      y: viewModel.glyphs.centerY + point.y * glyphEm,
+    }));
+    const glyphPolys = mapPolys(flattenPath(glyphSvg));
+    const clipMask = new Uint8Array(subW * subH);
+    paintFilledPolygons(clipMask, subW, subH, sub, nearPolys);
+    paintFilledPolygons(mask, subW, subH, sub, glyphPolys);
+    for (let i = 0; i < mask.length; i += 1) {
+      mask[i] = mask[i]! & clipMask[i]!;
+    }
+    compositeMask(
+      subPixels,
+      mask,
+      hexToRgba(catGlyphColor(activeGlyph), alphaScale),
+    );
+  }
+
+  paintStrokedPolygons(mask, subW, subH, sub, nearPolys, strokeHalfPx);
+  compositeMask(subPixels, mask, edgeRgba);
+
+  const out = Buffer.alloc(width * height * 4);
+  const invSamples = 1 / (sub * sub);
+  for (let py = 0; py < height; py += 1) {
+    for (let px = 0; px < width; px += 1) {
+      let pr = 0;
+      let pg = 0;
+      let pb = 0;
+      let pa = 0;
+      for (let oy = 0; oy < sub; oy += 1) {
+        const rowOffset = ((py * sub + oy) * subW + px * sub) * 4;
+        for (let ox = 0; ox < sub; ox += 1) {
+          const idx = rowOffset + ox * 4;
+          pr += subPixels[idx]!;
+          pg += subPixels[idx + 1]!;
+          pb += subPixels[idx + 2]!;
+          pa += subPixels[idx + 3]!;
+        }
+      }
+      pr *= invSamples;
+      pg *= invSamples;
+      pb *= invSamples;
+      pa *= invSamples;
+      const outIdx = (py * width + px) * 4;
+      if (pa <= 1e-4) {
+        out[outIdx] = 0;
+        out[outIdx + 1] = 0;
+        out[outIdx + 2] = 0;
+        out[outIdx + 3] = 0;
+      } else {
+        out[outIdx] = Math.min(255, Math.round((pr / pa) * 255));
+        out[outIdx + 1] = Math.min(255, Math.round((pg / pa) * 255));
+        out[outIdx + 2] = Math.min(255, Math.round((pb / pa) * 255));
+        out[outIdx + 3] = Math.min(255, Math.round(pa * 255));
+      }
+    }
+  }
+  return out;
+}
+
+function paintFilledPolygons(
+  mask: Uint8Array,
+  subW: number,
+  subH: number,
+  sub: number,
+  polys: readonly Poly[],
+): void {
+  mask.fill(0);
+  const crossings: Array<{ x: number; dir: number }> = [];
+  for (let sy = 0; sy < subH; sy += 1) {
+    const y = (sy + 0.5) / sub;
+    crossings.length = 0;
+    for (const poly of polys) {
+      for (let i = 0; i < poly.length - 1; i += 1) {
+        const [x0, y0] = poly[i]!;
+        const [x1, y1] = poly[i + 1]!;
+        if ((y0 <= y && y1 > y) || (y1 <= y && y0 > y)) {
+          const x = x0 + ((y - y0) * (x1 - x0)) / (y1 - y0);
+          crossings.push({ x, dir: y1 > y0 ? 1 : -1 });
+        }
+      }
+    }
+    if (crossings.length < 2) {
+      continue;
+    }
+    crossings.sort((a, b) => a.x - b.x);
+    let winding = 0;
+    const rowStart = sy * subW;
+    for (let i = 0; i < crossings.length - 1; i += 1) {
+      winding += crossings[i]!.dir;
+      if (winding !== 0) {
+        const startX = Math.max(
+          0,
+          Math.ceil(crossings[i]!.x * sub - 0.5),
+        );
+        const endX = Math.min(
+          subW - 1,
+          Math.floor(crossings[i + 1]!.x * sub - 0.5),
+        );
+        for (let sx = startX; sx <= endX; sx += 1) {
+          mask[rowStart + sx] = 1;
+        }
+      }
+    }
+  }
+}
+
+function paintStrokedPolygons(
+  mask: Uint8Array,
+  subW: number,
+  subH: number,
+  sub: number,
+  polys: readonly Poly[],
+  halfWidthPx: number,
+): void {
+  mask.fill(0);
+  const radiusSub = halfWidthPx * sub;
+  const radiusSq = radiusSub * radiusSub;
+  for (const poly of polys) {
+    for (let i = 0; i < poly.length - 1; i += 1) {
+      const ax = poly[i]![0] * sub;
+      const ay = poly[i]![1] * sub;
+      const bx = poly[i + 1]![0] * sub;
+      const by = poly[i + 1]![1] * sub;
+      const minSx = Math.max(0, Math.floor(Math.min(ax, bx) - radiusSub));
+      const maxSx = Math.min(
+        subW - 1,
+        Math.ceil(Math.max(ax, bx) + radiusSub),
+      );
+      const minSy = Math.max(0, Math.floor(Math.min(ay, by) - radiusSub));
+      const maxSy = Math.min(
+        subH - 1,
+        Math.ceil(Math.max(ay, by) + radiusSub),
+      );
+      const dx = bx - ax;
+      const dy = by - ay;
+      const lenSq = dx * dx + dy * dy;
+      for (let sy = minSy; sy <= maxSy; sy += 1) {
+        const py = sy + 0.5;
+        const rowStart = sy * subW;
+        for (let sx = minSx; sx <= maxSx; sx += 1) {
+          if (mask[rowStart + sx] === 1) {
+            continue;
+          }
+          const px = sx + 0.5;
+          const t =
+            lenSq > 1e-9
+              ? Math.max(
+                  0,
+                  Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq),
+                )
+              : 0;
+          const distX = px - (ax + t * dx);
+          const distY = py - (ay + t * dy);
+          if (distX * distX + distY * distY <= radiusSq) {
+            mask[rowStart + sx] = 1;
+          }
+        }
+      }
+    }
+  }
+}
+
+function compositeMask(
+  subPixels: Float32Array,
+  mask: Uint8Array,
+  color: RgbaColor,
+): void {
+  const [r, g, b, a] = color;
+  const pr = r * a;
+  const pg = g * a;
+  const pb = b * a;
+  const invA = 1 - a;
+  for (let i = 0; i < mask.length; i += 1) {
+    if (mask[i] === 0) {
+      continue;
+    }
+    const idx = i * 4;
+    subPixels[idx] = pr + subPixels[idx]! * invA;
+    subPixels[idx + 1] = pg + subPixels[idx + 1]! * invA;
+    subPixels[idx + 2] = pb + subPixels[idx + 2]! * invA;
+    subPixels[idx + 3] = a + subPixels[idx + 3]! * invA;
+  }
+}
+
+function hexToRgba(hex: string, alpha: number): RgbaColor {
+  return [
+    Number.parseInt(hex.slice(1, 3), 16) / 255,
+    Number.parseInt(hex.slice(3, 5), 16) / 255,
+    Number.parseInt(hex.slice(5, 7), 16) / 255,
+    alpha,
+  ];
+}
+
+function flattenPath(d: string): Poly[] {
+  const tokens = d.match(/[MLCZ]|-?\d+(?:\.\d+)?/gi) ?? [];
+  let index = 0;
+  let cx = 0;
+  let cy = 0;
+  let sx = 0;
+  let sy = 0;
+  const polys: Array<Array<readonly [number, number]>> = [];
+  let current: Array<readonly [number, number]> = [];
+  while (index < tokens.length) {
+    const command = tokens[index++]!;
+    if (command === "M") {
+      if (current.length > 0) {
+        polys.push(current);
+      }
+      cx = sx = Number(tokens[index++]);
+      cy = sy = Number(tokens[index++]);
+      current = [[cx, cy]];
+    } else if (command === "L") {
+      cx = Number(tokens[index++]);
+      cy = Number(tokens[index++]);
+      current.push([cx, cy]);
+    } else if (command === "C") {
+      const x1 = Number(tokens[index++]);
+      const y1 = Number(tokens[index++]);
+      const x2 = Number(tokens[index++]);
+      const y2 = Number(tokens[index++]);
+      const x = Number(tokens[index++]);
+      const y = Number(tokens[index++]);
+      for (let step = 1; step <= 14; step += 1) {
+        const t = step / 14;
+        const mt = 1 - t;
+        current.push([
+          mt * mt * mt * cx +
+            3 * mt * mt * t * x1 +
+            3 * mt * t * t * x2 +
+            t * t * t * x,
+          mt * mt * mt * cy +
+            3 * mt * mt * t * y1 +
+            3 * mt * t * t * y2 +
+            t * t * t * y,
+        ]);
+      }
+      cx = x;
+      cy = y;
+    } else if (command === "Z") {
+      current.push([sx, sy]);
+      polys.push(current);
+      current = [];
+    }
+  }
+  if (current.length > 0) {
+    polys.push(current);
+  }
+  return polys;
+}
+
+function polygonBounds(polys: readonly Poly[]): Readonly<{
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}> {
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const poly of polys) {
+    for (const [x, y] of poly) {
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  return { minX, maxX, minY, maxY };
+}
+
+const CRC_TABLE = Array.from({ length: 256 }, (_, index) => {
+  let value = index;
+  for (let bit = 0; bit < 8; bit += 1) {
+    value = (value & 1) === 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
+  }
+  return value >>> 0;
+});
+
+function crc32(buffer: Buffer): number {
+  let crc = 0xffffffff;
+  for (const byte of buffer) {
+    crc = CRC_TABLE[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Buffer): Buffer {
+  const name = Buffer.from(type);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const payload = Buffer.concat([name, data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(payload));
+  return Buffer.concat([length, payload, crc]);
+}
+
+export function encodePng(
+  rgba: Buffer,
+  width: number,
+  height: number,
+): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 6;
+  const scanlines = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    const target = y * (width * 4 + 1);
+    scanlines[target] = 0;
+    rgba.copy(scanlines, target + 1, y * width * 4, (y + 1) * width * 4);
+  }
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk("IHDR", header),
+    pngChunk("IDAT", deflateSync(scanlines)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}

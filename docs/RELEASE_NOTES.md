@@ -1,6 +1,19 @@
-# Followmeow 0.4.3
+# Followmeow 0.4.4
 
-## Deskflow motion and glyph parity
+## Torso glyph containment and live Cat tray icon
+
+- Render intermediate 320 ms moving-to-idle pose transitions as a solid opaque
+  Deskflow body union with outer silhouette border only, eliminating ghosting
+  and internal bridge strokes.
+- Keep `A` and `한` glyph centers locked to rendered torso deformations (startle
+  recoil/lift and transition endpoints), apply Semibold optical baseline
+  centering, and fit glyph ink strictly inside the rendered torso interior
+  across all poses, leans, turns, and transitions.
+- Replace the static menu bar / system tray icon with crisp `@1x` and `@2x`
+  Retina Deskflow Cat icons cached and synchronized live to the active pose,
+  facing direction, source body tint, and `A` / `한` torso glyph.
+
+## 0.4.3 Deskflow motion and glyph parity
 
 - Replace spring/arc/tilt state with Deskflow's exact 8 ms bounded pursuit:
   120 pt/s Walk, 720 pt/s Run, 48/12 Run gates, 260 pt/s target-speed gate,

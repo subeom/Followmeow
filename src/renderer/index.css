@@ -58,18 +58,20 @@ body {
 #cat-moving-far,
 #cat-moving-near,
 #cat-idle-far,
-#cat-idle-near,
-#cat-bridge {
-  stroke: #44505f;
+#cat-idle-near {
   stroke-width: 0.55;
   stroke-linejoin: round;
   stroke-linecap: round;
 }
 
+#cat-bridge {
+  stroke: none;
+}
+
 #cat-glyph-previous,
 #cat-glyph-current {
   font-family:
-    "SF Pro Text", "Segoe UI", sans-serif;
-  font-weight: 700;
+    "SF Pro Text", "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif;
+  font-weight: 600;
   user-select: none;
 }

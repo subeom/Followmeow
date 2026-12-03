@@ -28,7 +28,18 @@ import { OverlayWindow } from "./overlay-window";
 import { SettingsStore } from "./settings-store";
 import { SettingsWindow } from "./settings-window";
 import { buildTrayMenuModel, type TrayMenuEntry } from "./tray";
-import type { AppSettings, DisplaySnapshot } from "../domain/types";
+import {
+  TrayIconCache,
+  trayIconKey,
+  trayIconStateFromFrame,
+  trayIconStateFromSettings,
+  type TrayCatIconState,
+} from "./tray-icon";
+import type {
+  AppSettings,
+  DisplaySnapshot,
+  RenderFrame,
+} from "../domain/types";
 
 const INSTANCE_LOCK = app.requestSingleInstanceLock();
 if (!INSTANCE_LOCK) {
@@ -109,23 +120,37 @@ async function bootstrap(): Promise<void> {
     shouldRenderRichAnimation = false;
   }
   const systemReducedMotion = !shouldRenderRichAnimation;
-  const controller = new FollowController(
-    store.value,
-    store.value.motionPolicy === "reduced" || systemReducedMotion,
-    (frame) => overlay.apply(frame),
-  );
-
   let overlay: OverlayWindow;
-  const normalTrayImage = nativeImage
-    .createFromPath(join(__dirname, "assets", "tray.png"))
-    .resize({ width: 18, height: 18 });
-  const disabledTrayImage = nativeImage
-    .createFromPath(join(__dirname, "assets", "tray-disabled.png"))
-    .resize({ width: 18, height: 18 });
-  if (normalTrayImage.isEmpty() || disabledTrayImage.isEmpty()) {
+  const trayIcons = new TrayIconCache(platform, (pair) => {
+    const image = nativeImage.createEmpty();
+    image.addRepresentation({
+      scaleFactor: 1,
+      dataURL: `data:image/png;base64,${pair.png1x.toString("base64")}`,
+    });
+    image.addRepresentation({
+      scaleFactor: 2,
+      dataURL: `data:image/png;base64,${pair.png2x.toString("base64")}`,
+    });
+    return image;
+  });
+  let currentTrayIconState: TrayCatIconState = trayIconStateFromSettings(
+    store.value,
+  );
+  let currentTrayIconKey = trayIconKey(platform, currentTrayIconState);
+  const initialTrayImage = trayIcons.get(currentTrayIconState);
+  if (initialTrayImage.isEmpty()) {
     throw new Error("tray-icon-unavailable");
   }
-  const nativeTray = new Tray(normalTrayImage);
+  const nativeTray = new Tray(initialTrayImage);
+  const applyTrayIconState = (nextState: TrayCatIconState) => {
+    currentTrayIconState = nextState;
+    const nextKey = trayIconKey(platform, nextState);
+    if (nextKey === currentTrayIconKey) {
+      return;
+    }
+    currentTrayIconKey = nextKey;
+    nativeTray.setImage(trayIcons.get(nextState));
+  };
   const trayPort = {
     update(settings: AppSettings) {
       nativeTray.setContextMenu(
@@ -135,8 +160,15 @@ async function bootstrap(): Promise<void> {
           ),
         ),
       );
-      nativeTray.setImage(settings.enabled ? normalTrayImage : disabledTrayImage);
+      applyTrayIconState(
+        trayIconStateFromSettings(settings, currentTrayIconState),
+      );
       nativeTray.setToolTip("Followmeow");
+    },
+    syncFrame(frame: RenderFrame, settings: AppSettings) {
+      applyTrayIconState(
+        trayIconStateFromFrame(frame, settings, currentTrayIconState),
+      );
     },
     showError(reason: string) {
       nativeTray.setToolTip(`Followmeow: ${reason}`);
@@ -146,6 +178,14 @@ async function bootstrap(): Promise<void> {
       nativeTray.destroy();
     },
   };
+  const controller = new FollowController(
+    store.value,
+    store.value.motionPolicy === "reduced" || systemReducedMotion,
+    (frame) => {
+      overlay.apply(frame);
+      trayPort.syncFrame(frame, store.value);
+    },
+  );
 
   const sampler = new CursorSampler(
     {
