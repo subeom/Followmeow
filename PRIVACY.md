@@ -17,7 +17,9 @@ The app reads only:
   after computing a non-reversible digest and bounded prop/weight enum; concealed
   password-manager formats short-circuit before reading text);
 - settings selected by the user;
-- operating-system launch-at-login state.
+- operating-system launch-at-login state (a user-scoped LaunchAgent plist at
+  `~/Library/LaunchAgents/com.subeom.Followmeow.plist` on macOS, or Electron's
+  user login-item entry on Windows, managed only when enabled in packaged apps).
 
 Automatic A/한 is based only on the layout and IME signals above. The user can
 choose a manual override: Hidden, `A`, or `한`. Malformed, timed-out, unknown,

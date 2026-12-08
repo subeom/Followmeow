@@ -27,6 +27,7 @@ import {
   spawnLineStream,
 } from "./language-provider";
 import { AppLifecycle } from "./lifecycle";
+import { createLoginItemApplier } from "./login-item";
 import { OverlayWindow } from "./overlay-window";
 import { SettingsStore } from "./settings-store";
 import { SettingsWindow } from "./settings-window";
@@ -333,6 +334,14 @@ async function bootstrap(): Promise<void> {
     (options) => new BrowserWindow(options),
     join(__dirname, "../settings/index.html"),
   );
+  const setLoginItem = createLoginItemApplier({
+    platform,
+    isPackaged: app.isPackaged,
+    executablePath: app.getPath("exe"),
+    setElectronLoginItem(enabled) {
+      app.setLoginItemSettings({ openAtLogin: enabled });
+    },
+  });
   lifecycle = new AppLifecycle({
     store,
     controller,
@@ -344,9 +353,7 @@ async function bootstrap(): Promise<void> {
     settingsWindow,
     platform,
     systemReducedMotion,
-    setLoginItem(enabled) {
-      app.setLoginItemSettings({ openAtLogin: enabled });
-    },
+    setLoginItem,
     now: () => performance.now(),
     openAbout() {
       void shell.openPath(join(process.resourcesPath, "THIRD_PARTY_NOTICES.md"));

@@ -294,4 +294,78 @@ describe("display geometry", () => {
       ),
     ).toBeNull();
   });
+
+  it("never detours to the monitor edge or spikes vertically around the cursor", () => {
+    const size = { width: 33, height: 31 };
+    const gap = 7;
+    const scenarios = [
+      {
+        cursor: { x: 194.4, y: 299.9 },
+        start: { x: 199.9, y: 255.7 },
+        target: { x: 201.4, y: 284.4 },
+      },
+      {
+        cursor: { x: 1171.6, y: 785.6 },
+        start: { x: 1178.8, y: 749.0 },
+        target: { x: 1131.6, y: 770.1 },
+      },
+      {
+        cursor: { x: 960, y: 500 },
+        start: { x: 910, y: 450 },
+        target: { x: 975, y: 465 },
+      },
+      {
+        cursor: { x: 200, y: 200 },
+        start: { x: 159, y: 217 },
+        target: { x: 183.5, y: 161 },
+      },
+    ];
+
+    for (const { cursor, start, target } of scenarios) {
+      const route = planCursorAvoidanceRoute(
+        start,
+        target,
+        cursor,
+        primary,
+        size,
+        gap,
+      );
+      expect(route.kind).not.toBe("unavailable");
+      if (route.kind === "waypoint") {
+        const direct = Math.hypot(target.x - start.x, target.y - start.y);
+        const chain = [start, ...route.waypoints, target];
+        let total = 0;
+        for (let i = 0; i < chain.length - 1; i += 1) {
+          total += Math.hypot(
+            chain[i + 1]!.x - chain[i]!.x,
+            chain[i + 1]!.y - chain[i]!.y,
+          );
+        }
+        expect(total).toBeLessThanOrEqual(direct + 110);
+        for (const wp of route.waypoints) {
+          expect(Math.abs(wp.x - cursor.x)).toBeLessThanOrEqual(80);
+          expect(Math.abs(wp.y - cursor.y)).toBeLessThanOrEqual(80);
+        }
+      }
+    }
+  });
+
+  it("routes cleanly across a multi-monitor seam when cursor stops near the new display edge", () => {
+    const size = { width: 33, height: 31 };
+    const route = planCursorAvoidanceRoute(
+      { x: -100, y: 484.5 },
+      { x: 27, y: 484.5 },
+      { x: 20, y: 500 },
+      primary,
+      size,
+      7,
+    );
+    expect(route.kind).toBe("waypoint");
+    if (route.kind === "waypoint") {
+      for (const wp of route.waypoints) {
+        expect(Math.abs(wp.x - 20)).toBeLessThanOrEqual(80);
+        expect(Math.abs(wp.y - 500)).toBeLessThanOrEqual(80);
+      }
+    }
+  });
 });

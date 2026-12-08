@@ -1,6 +1,18 @@
-# Followmeow 0.6.1
+# Followmeow 0.6.2
 
-## Persistent overloaded clipboard comedy
+## Shortest-path cursor avoidance and reliable macOS launch at login
+
+- Replace the horizontal grid scan in `planCursorAvoidanceRoute` with an exact
+  obstacle-perimeter visibility graph (1- or 2-corner shortest paths strictly
+  hugging the cursor clearance box). Fixes occasional bugs where the Cat
+  detoured past the cursor to the monitor edge (`x = 7` / `maxX`) or spiked
+  vertically before returning.
+- Fix macOS `Launch at login` for unsigned/ad-hoc builds by managing a
+  user-scoped `~/Library/LaunchAgents/com.subeom.Followmeow.plist` atomically
+  on packaged macOS apps and ad-hoc signing the packaged macOS bundle with
+  `--identifier com.subeom.Followmeow` in `afterPack`.
+
+## 0.6.1 Persistent overloaded clipboard comedy
 
 - Keep `medium` and `heavy` overloaded clipboard gags (furoshiki bundle,
   2-tier parcel tower, sweat drop, pancake squish, and plodding speed cap)

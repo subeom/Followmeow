@@ -1112,4 +1112,101 @@ describe("follow controller", () => {
       },
     });
   });
+
+  it("never runs past the cursor to the monitor edge across random move-and-stop trajectories", () => {
+    const display = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
+    let rng = 12345;
+    const rand = () => {
+      rng = (Math.imul(rng, 1664525) + 1013904223) >>> 0;
+      return rng / 4294967296;
+    };
+
+    for (let trial = 0; trial < 80; trial += 1) {
+      const frames: RenderFrame[] = [];
+      const controller = new FollowController(
+        defaultSettings("darwin"),
+        false,
+        (frame) => frames.push(frame),
+      );
+      controller.rendererReady();
+      let cx = 300 + rand() * 1300;
+      let cy = 150 + rand() * 750;
+      let vx = (rand() - 0.5) * 20;
+      let vy = (rand() - 0.5) * 20;
+      let t = 1_000;
+      for (let i = 0; i < 180; i += 1) {
+        if (i < 40) {
+          if (i % 15 === 0) {
+            vx = (rand() - 0.5) * 25;
+            vy = (rand() - 0.5) * 25;
+          }
+          cx = Math.max(100, Math.min(1820, cx + vx));
+          cy = Math.max(100, Math.min(980, cy + vy));
+        }
+        t += 16;
+        controller.tick(
+          {
+            cursor: { x: cx, y: cy },
+            displays: [display],
+            displayGeneration: 0,
+            observedAtMs: t,
+            sequence: i + 1,
+          },
+          t,
+        );
+        const last = frames.at(-1);
+        if (last?.kind === "show" && i >= 40) {
+          const dist = Math.hypot(
+            last.bounds.x + last.bounds.width / 2 - cx,
+            last.bounds.y + last.bounds.height / 2 - cy,
+          );
+          expect(
+            dist,
+            `trial ${trial} step ${i} drifted ${dist.toFixed(1)}px from cursor`,
+          ).toBeLessThan(180);
+        }
+      }
+    }
+  });
+
+  it("crosses cleanly into a neighboring monitor seam without getting stuck hidden", () => {
+    const displays = [
+      { id: 2, bounds: { x: -1920, y: 0, width: 1920, height: 1080 } },
+      { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } },
+    ];
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(
+      {
+        cursor: { x: -100, y: 500 },
+        displays,
+        displayGeneration: 0,
+        observedAtMs: 1_000,
+        sequence: 1,
+      },
+      1_000,
+    );
+    for (let i = 1; i <= 40; i += 1) {
+      controller.tick(
+        {
+          cursor: { x: 20, y: 500 },
+          displays,
+          displayGeneration: 0,
+          observedAtMs: 1_000 + i * 16,
+          sequence: i + 1,
+        },
+        1_000 + i * 16,
+      );
+    }
+    const last = frames.at(-1);
+    expect(last?.kind).toBe("show");
+    if (last?.kind === "show") {
+      expect(last.bounds.x).toBeGreaterThanOrEqual(27);
+    }
+  });
 });

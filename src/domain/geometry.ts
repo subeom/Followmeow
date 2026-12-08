@@ -18,6 +18,7 @@ export type CursorAvoidanceRoute =
   | Readonly<{
       kind: "waypoint";
       waypoint: Point;
+      waypoints: readonly Point[];
       side: "above" | "below";
     }>
   | Readonly<{ kind: "unavailable" }>;
@@ -358,60 +359,148 @@ export function planCursorAvoidanceRoute(
 
   const aboveRoom = originObstacle.top - minimum.y;
   const belowRoom = maximum.y - originObstacle.bottom;
-  const sides: readonly CursorCorridorSide[] =
-    aboveRoom >= belowRoom
-      ? ["above", "below"]
-      : ["below", "above"];
-  for (const side of sides) {
-    const room = side === "above" ? aboveRoom : belowRoom;
-    if (room < CURSOR_CORRIDOR_EPSILON) {
+  const preferredSide: CursorCorridorSide =
+    aboveRoom >= belowRoom ? "above" : "below";
+
+  const routeMinX = Math.min(minimum.x, start.x);
+  const routeMaxX = Math.max(maximum.x, start.x);
+  const routeMinY = Math.min(minimum.y, start.y);
+  const routeMaxY = Math.max(maximum.y, start.y);
+
+  const clampX = (x: number) => Math.min(routeMaxX, Math.max(routeMinX, x));
+  const clampY = (y: number) => Math.min(routeMaxY, Math.max(routeMinY, y));
+  const inScreen = (point: Point) =>
+    point.x >= routeMinX - 1e-9 &&
+    point.x <= routeMaxX + 1e-9 &&
+    point.y >= routeMinY - 1e-9 &&
+    point.y <= routeMaxY + 1e-9;
+
+  const leftX = clampX(originObstacle.left - CURSOR_CORRIDOR_EPSILON);
+  const rightX = clampX(originObstacle.right + CURSOR_CORRIDOR_EPSILON);
+  const topY = clampY(originObstacle.top - CURSOR_CORRIDOR_EPSILON);
+  const bottomY = clampY(originObstacle.bottom + CURSOR_CORRIDOR_EPSILON);
+
+  const clampBandX = (x: number) =>
+    clampX(Math.min(rightX, Math.max(leftX, x)));
+  const clampBandY = (y: number) =>
+    clampY(Math.min(bottomY, Math.max(topY, y)));
+
+  const rawCandidates: Point[] = [
+    { x: leftX, y: topY },
+    { x: rightX, y: topY },
+    { x: leftX, y: bottomY },
+    { x: rightX, y: bottomY },
+    { x: clampBandX(target.x), y: topY },
+    { x: clampBandX(target.x), y: bottomY },
+    { x: clampBandX(start.x), y: topY },
+    { x: clampBandX(start.x), y: bottomY },
+    { x: leftX, y: clampBandY(target.y) },
+    { x: rightX, y: clampBandY(target.y) },
+    { x: leftX, y: clampBandY(start.y) },
+    { x: rightX, y: clampBandY(start.y) },
+  ];
+
+  const nodes: Point[] = [];
+  for (const candidate of rawCandidates) {
+    if (!inScreen(candidate) || !clearOfCursorOrigin(candidate, originObstacle)) {
       continue;
     }
-    const maximumSteps = Math.ceil(room / 0.25);
-    const xCandidates = [
-      (start.x + target.x) / 2,
-      start.x,
-      target.x,
-      cursor.x - size.width / 2,
-      minimum.x,
-      maximum.x,
-    ]
-      .map((x) => Math.min(maximum.x, Math.max(minimum.x, x)))
-      .filter(
-        (x, index, values) =>
-          values.findIndex(
-            (candidate) => Math.abs(candidate - x) < 0.25,
-          ) === index,
-      );
-    for (let index = 0; index <= maximumSteps; index += 1) {
-      const clearance =
-        index === 0
-          ? CURSOR_CORRIDOR_EPSILON
-          : Math.min(room, index * 0.25);
-      const waypointY =
-        side === "above"
-          ? originObstacle.top - clearance
-          : originObstacle.bottom + clearance;
-      for (const x of xCandidates) {
-        const waypoint = { x, y: waypointY };
-        if (
-          (side === "above"
-            ? waypoint.y <= originObstacle.top
-            : waypoint.y >= originObstacle.bottom) &&
-          (!startIsClear ||
-            segmentClearOfOriginObstacle(
-              start,
-              waypoint,
-              originObstacle,
-            )) &&
-          segmentClearOfOriginObstacle(waypoint, target, originObstacle)
-        ) {
-          return { kind: "waypoint", waypoint, side };
-        }
+    if (
+      nodes.some(
+        (existing) =>
+          Math.hypot(existing.x - candidate.x, existing.y - candidate.y) < 0.05,
+      )
+    ) {
+      continue;
+    }
+    nodes.push(candidate);
+  }
+
+  const corridorSideFor = (point: Point): CursorCorridorSide =>
+    point.y <= originObstacle.top
+      ? "above"
+      : point.y >= originObstacle.bottom
+        ? "below"
+        : point.y <= (originObstacle.top + originObstacle.bottom) / 2
+          ? "above"
+          : "below";
+
+  const canEnterFromStart = (node: Point): boolean => {
+    if (startIsClear) {
+      return segmentClearOfOriginObstacle(start, node, originObstacle);
+    }
+    return node.y <= originObstacle.top || node.y >= originObstacle.bottom;
+  };
+
+  type RouteCandidate = Readonly<{
+    waypoints: readonly Point[];
+    side: CursorCorridorSide;
+    length: number;
+  }>;
+  let best: RouteCandidate | null = null;
+  const consider = (waypoints: readonly Point[]) => {
+    let length = 0;
+    let previous = start;
+    for (const waypoint of waypoints) {
+      length += Math.hypot(waypoint.x - previous.x, waypoint.y - previous.y);
+      previous = waypoint;
+    }
+    length += Math.hypot(target.x - previous.x, target.y - previous.y);
+    const side = corridorSideFor(waypoints[0]!);
+    if (best === null) {
+      best = { waypoints, side, length };
+      return;
+    }
+    if (length < best.length - 0.5) {
+      best = { waypoints, side, length };
+      return;
+    }
+    if (Math.abs(length - best.length) <= 0.5) {
+      if (waypoints.length < best.waypoints.length) {
+        best = { waypoints, side, length };
+        return;
+      }
+      if (
+        waypoints.length === best.waypoints.length &&
+        side === preferredSide &&
+        best.side !== preferredSide
+      ) {
+        best = { waypoints, side, length };
+      }
+    }
+  };
+
+  for (const first of nodes) {
+    if (!canEnterFromStart(first)) {
+      continue;
+    }
+    if (segmentClearOfOriginObstacle(first, target, originObstacle)) {
+      consider([first]);
+      continue;
+    }
+    for (const second of nodes) {
+      if (second === first) {
+        continue;
+      }
+      if (
+        segmentClearOfOriginObstacle(first, second, originObstacle) &&
+        segmentClearOfOriginObstacle(second, target, originObstacle)
+      ) {
+        consider([first, second]);
       }
     }
   }
-  return { kind: "unavailable" };
+
+  if (best === null) {
+    return { kind: "unavailable" };
+  }
+  const chosen: RouteCandidate = best;
+  return {
+    kind: "waypoint",
+    waypoint: chosen.waypoints[0]!,
+    waypoints: chosen.waypoints,
+    side: chosen.side,
+  };
 }
 
 export function overlayOriginClearsCursor(

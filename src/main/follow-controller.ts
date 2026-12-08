@@ -81,7 +81,7 @@ type CachedPursuitRoute = {
   displayGeneration: number;
   size: Readonly<{ width: number; height: number }>;
   gap: number;
-  waypoint: Point | null;
+  waypoints: readonly Point[];
 };
 
 export class FollowController {
@@ -421,10 +421,13 @@ export class FollowController {
       if (
         step.reached &&
         this.pursuitRoute !== null &&
-        this.pursuitRoute.waypoint !== null &&
-        pointsEqual(pursuitTarget, this.pursuitRoute.waypoint)
+        this.pursuitRoute.waypoints.length > 0 &&
+        pointsEqual(pursuitTarget, this.pursuitRoute.waypoints[0]!)
       ) {
-        this.pursuitRoute = { ...this.pursuitRoute, waypoint: null };
+        this.pursuitRoute = {
+          ...this.pursuitRoute,
+          waypoints: this.pursuitRoute.waypoints.slice(1),
+        };
       }
       this.catLeanHeadingRadians = advanceCatLean(
         this.catLeanHeadingRadians,
@@ -572,27 +575,26 @@ export class FollowController {
       displayGeneration: sample.displayGeneration,
       size: { ...size },
       gap: this.settings.cursorGapDip,
-      waypoint: plan.kind === "waypoint" ? { ...plan.waypoint } : null,
+      waypoints:
+        plan.kind === "waypoint"
+          ? plan.waypoints.map((point) => ({ ...point }))
+          : [],
     };
     return this.activePursuitTarget(position, target);
   }
 
   private activePursuitTarget(position: Point, target: Point): Point {
-    if (this.pursuitRoute === null) {
-      return target;
-    }
-    const waypoint = this.pursuitRoute.waypoint;
-    if (
-      waypoint !== null &&
-      Math.hypot(
-        waypoint.x - position.x,
-        waypoint.y - position.y,
-      ) <= 0.25
+    while (
+      this.pursuitRoute !== null &&
+      this.pursuitRoute.waypoints.length > 0 &&
+      pointsEqual(this.pursuitRoute.waypoints[0]!, position)
     ) {
-      this.pursuitRoute = { ...this.pursuitRoute, waypoint: null };
-      return target;
+      this.pursuitRoute = {
+        ...this.pursuitRoute,
+        waypoints: this.pursuitRoute.waypoints.slice(1),
+      };
     }
-    return waypoint ?? target;
+    return this.pursuitRoute?.waypoints[0] ?? target;
   }
 
   private targetOrigin(
