@@ -1,5 +1,25 @@
 # Followmeow 0.6.5
 
+## Preview & Animations
+
+### Live cursor following, `한`/`A` startle, and clipboard comedy
+
+![Followmeow live cursor following, IME switch, and clipboard comedy demo](https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-cursor-demo.gif)
+
+### Menu bar Cat: 12-frame geometric turn & pose morph (Dark & Light)
+
+![Followmeow v0.6.5 menu bar 12-frame geometric turn and pose morph animation](https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-menubar-turn.gif)
+
+### 9 Cat coat colors & Clipboard comedy props
+
+![Followmeow 9 Cat coat colors and clipboard comedy props](https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-features-showcase.png)
+
+### Settings window
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-settings.png" alt="Followmeow Settings window" width="380" />
+</p>
+
 ## Geometric turn and pose-morph animation for the menu bar Cat
 
 - Replace flat RGBA crossfades during left/right menu bar direction turns with

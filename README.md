@@ -8,6 +8,20 @@ Deskflow native runtime or external artwork is loaded. The Release app icon
 uses an original 1024 x 1024 metaphysical cat/orbit composition; source and
 license provenance are preserved under `artwork/icon/`.
 
+![Followmeow live cursor following, IME switch, and clipboard comedy demo](docs/media/followmeow-cursor-demo.gif)
+
+### Live menu bar Cat turn & pose morph
+
+![Followmeow live menu bar 12-frame geometric turn and pose morph animation](docs/media/followmeow-menubar-turn.gif)
+
+### Coat colors, clipboard comedy, and Settings
+
+![Followmeow 9 Cat coat colors and clipboard comedy props](docs/media/followmeow-features-showcase.png)
+
+<p align="center">
+  <img src="docs/media/followmeow-settings.png" alt="Followmeow Settings window" width="380" />
+</p>
+
 ## Torso language label
 
 The cat shows `A` or `한` from a read-only operating-system layout/IME provider
@@ -23,10 +37,10 @@ Screen Recording permission and makes no network request.
 ## Controls
 
 The menu bar / system tray icon renders the live Deskflow Cat artwork at `@1x`
-and `@2x` DPI inside a unified ground-anchored frame—mirroring pose (idle, walk,
-run, lookback), facing direction, coat color, `A` / `한` torso glyph, and
-clipboard props/parcels—with 160 ms motion-blip debouncing and smooth 260 ms
-crossfades. Use the tray icon to:
+and `@2x` DPI inside a unified ground-anchored frame, mirroring pose (idle,
+walk, run, lookback), facing direction, coat color, `A` / `한` torso glyph, and
+clipboard props/parcels, with 160 ms motion-blip debouncing, 12-frame (360 ms)
+geometric direction turns, and 10-frame (320 ms) pose morphs. Use the tray icon to:
 
 - enable or disable the cat;
 - choose automatic or manual torso labeling;
