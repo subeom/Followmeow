@@ -34,10 +34,10 @@ import { SettingsWindow } from "./settings-window";
 import { buildTrayMenuModel, type TrayMenuEntry } from "./tray";
 import {
   TrayIconCache,
-  trayIconKey,
+  TrayIconTransitioner,
   trayIconStateFromFrame,
   trayIconStateFromSettings,
-  type TrayCatIconState,
+  type TrayPngPair,
 } from "./tray-icon";
 import type {
   AppSettings,
@@ -125,7 +125,7 @@ async function bootstrap(): Promise<void> {
   }
   const systemReducedMotion = !shouldRenderRichAnimation;
   let overlay: OverlayWindow;
-  const trayIcons = new TrayIconCache(platform, (pair) => {
+  const buildTrayImage = (pair: TrayPngPair) => {
     const image = nativeImage.createEmpty();
     image.addRepresentation({
       scaleFactor: 1,
@@ -136,25 +136,23 @@ async function bootstrap(): Promise<void> {
       dataURL: `data:image/png;base64,${pair.png2x.toString("base64")}`,
     });
     return image;
-  });
-  let currentTrayIconState: TrayCatIconState = trayIconStateFromSettings(
-    store.value,
-  );
-  let currentTrayIconKey = trayIconKey(platform, currentTrayIconState);
-  const initialTrayImage = trayIcons.get(currentTrayIconState);
+  };
+  const trayIcons = new TrayIconCache(platform, buildTrayImage);
+  const initialTrayState = trayIconStateFromSettings(store.value);
+  const initialTrayImage = trayIcons.get(initialTrayState);
   if (initialTrayImage.isEmpty()) {
     throw new Error("tray-icon-unavailable");
   }
   const nativeTray = new Tray(initialTrayImage);
-  const applyTrayIconState = (nextState: TrayCatIconState) => {
-    currentTrayIconState = nextState;
-    const nextKey = trayIconKey(platform, nextState);
-    if (nextKey === currentTrayIconKey) {
-      return;
-    }
-    currentTrayIconKey = nextKey;
-    nativeTray.setImage(trayIcons.get(nextState));
-  };
+  const trayTransitioner = new TrayIconTransitioner(
+    platform,
+    trayIcons,
+    buildTrayImage,
+    (image) => nativeTray.setImage(image),
+    initialTrayState,
+  );
+  const trayReducedMotion = (settings: AppSettings) =>
+    settings.motionPolicy === "reduced" || systemReducedMotion;
   let trayHasError = false;
   const trayPort = {
     update(settings: AppSettings) {
@@ -165,15 +163,17 @@ async function bootstrap(): Promise<void> {
           ),
         ),
       );
-      applyTrayIconState(
-        trayIconStateFromSettings(settings, currentTrayIconState),
+      trayTransitioner.transitionTo(
+        trayIconStateFromSettings(settings, trayTransitioner.state),
+        trayReducedMotion(settings),
       );
       trayHasError = false;
       nativeTray.setToolTip("Followmeow");
     },
     syncFrame(frame: RenderFrame, settings: AppSettings) {
-      applyTrayIconState(
-        trayIconStateFromFrame(frame, settings, currentTrayIconState),
+      trayTransitioner.transitionTo(
+        trayIconStateFromFrame(frame, settings, trayTransitioner.state),
+        trayReducedMotion(settings),
       );
     },
     clearProviderError() {
@@ -188,6 +188,7 @@ async function bootstrap(): Promise<void> {
       console.error(`[followmeow] ${reason}`);
     },
     destroy() {
+      trayTransitioner.destroy();
       nativeTray.destroy();
     },
   };

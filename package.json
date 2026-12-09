@@ -1,6 +1,6 @@
 {
   "name": "followmeow",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "description": "A cursor-following desktop cat for macOS and Windows.",
   "main": "dist/main/index.js",
   "scripts": {

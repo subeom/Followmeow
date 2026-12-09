@@ -1,6 +1,18 @@
-# Followmeow 0.6.2
+# Followmeow 0.6.3
 
-## Shortest-path cursor avoidance and reliable macOS launch at login
+## Calm, smooth menu bar icon transitions
+
+- Keep the menu bar / system tray Cat calmly seated (`idleNeutral`) without
+  walk/run pose jumps, left/right direction flips, 6.2 s lookback twitches, or
+  transient hide flickers in peripheral vision.
+- Lock the seated tray Cat to a fixed camera frame so the body size and paw
+  baseline never jump or shrink when `한`/`A`, coat colors, or clipboard
+  props/parcels change.
+- Smoothly crossfade tray icon state changes over 220 ms using premultiplied
+  RGBA blending (6 smoothstep steps, zero CPU once settled, instant snap under
+  Reduced Motion).
+
+## 0.6.2 Shortest-path cursor avoidance and reliable macOS launch at login
 
 - Replace the horizontal grid scan in `planCursorAvoidanceRoute` with an exact
   obstacle-perimeter visibility graph (1- or 2-corner shortest paths strictly

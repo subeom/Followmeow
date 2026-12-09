@@ -56,6 +56,21 @@ export type TrayPngPair = Readonly<{
   png2x: Buffer;
 }>;
 
+export type TrayRgbaPair = Readonly<{
+  width1x: number;
+  height1x: number;
+  rgba1x: Buffer;
+  width2x: number;
+  height2x: number;
+  rgba2x: Buffer;
+}>;
+
+export const TRAY_TRANSITION_DURATION_MS = 220;
+const TRAY_TRANSITION_STEPS = 6;
+const TRAY_TRANSITION_STEP_MS = Math.round(
+  TRAY_TRANSITION_DURATION_MS / TRAY_TRANSITION_STEPS,
+);
+
 const REST_STARTLE: CatStartleFrame = Object.freeze({
   active: false,
   progress: 0,
@@ -214,13 +229,24 @@ export function trayIconStateFromSettings(
         : current?.enabled
           ? current.glyph
           : "hidden";
+  const preserveClipboard =
+    settings.clipboardReaction &&
+    current?.enabled === true &&
+    current.clipboardProp !== undefined &&
+    current.clipboardWeight !== undefined;
   return {
     enabled: true,
-    artworkName: current?.enabled ? current.artworkName : "idleNeutral",
-    facesRight: current?.enabled ? current.facesRight : true,
+    artworkName: "idleNeutral",
+    facesRight: true,
     glyph: fallbackGlyph,
-    lookBackDirection: current?.enabled ? current.lookBackDirection : "none",
+    lookBackDirection: "none",
     ...(settings.catColor === "auto" ? {} : { catColor: settings.catColor }),
+    ...(preserveClipboard
+      ? {
+          clipboardProp: current.clipboardProp,
+          clipboardWeight: current.clipboardWeight,
+        }
+      : {}),
   };
 }
 
@@ -233,37 +259,21 @@ export function trayIconStateFromFrame(
     return trayIconStateFromSettings(settings);
   }
   if (frame.kind === "hide") {
-    const preserved = trayIconStateFromSettings(settings, current);
-    return {
-      ...preserved,
-      artworkName: "idleNeutral",
-      lookBackDirection: "none",
-    };
+    return trayIconStateFromSettings(settings, current);
   }
-  const canonicalMotion = frame.cat.reducedMotion ? "idle" : frame.motion;
-  const canonicalArtwork: CatArtworkName =
-    canonicalMotion === "idle"
-      ? "idleNeutral"
-      : canonicalMotion === "walk"
-        ? "walkReach"
-        : "runAir";
-  const lookBackDirection: TrayLookBackDirection =
-    canonicalArtwork === "idleNeutral" && frame.cat.lookBack.amount >= 0.55
-      ? frame.cat.lookBack.directionRight
-        ? "right"
-        : "left"
-      : "none";
+  const hadClipboard =
+    current?.enabled === true && current.clipboardProp !== undefined;
   const hasClipboard =
     settings.clipboardReaction &&
     frame.cat.clipboard.prop !== "none" &&
     frame.cat.clipboard.weightTier !== "none" &&
-    frame.cat.clipboard.envelope >= 0.2;
+    frame.cat.clipboard.envelope >= (hadClipboard ? 0.05 : 0.2);
   return {
     enabled: true,
-    artworkName: canonicalArtwork,
-    facesRight: frame.facesRight,
+    artworkName: "idleNeutral",
+    facesRight: true,
     glyph: frame.glyph,
-    lookBackDirection,
+    lookBackDirection: "none",
     ...(settings.catColor === "auto" ? {} : { catColor: settings.catColor }),
     ...(hasClipboard
       ? {
@@ -307,43 +317,191 @@ export function trayIconKey(
 }
 
 export class TrayIconCache<TImage> {
-  private readonly cache = new Map<string, TImage>();
+  private readonly imageCache = new Map<string, TImage>();
+  private readonly rgbaCache = new Map<string, TrayRgbaPair>();
 
   constructor(
     private readonly platform: PlatformName,
     private readonly buildImage: (pair: TrayPngPair) => TImage,
   ) {}
 
-  get(state: TrayCatIconState): TImage {
+  getRgbaPair(state: TrayCatIconState): TrayRgbaPair {
     const key = trayIconKey(this.platform, state);
-    const cached = this.cache.get(key);
+    const cached = this.rgbaCache.get(key);
     if (cached !== undefined) {
       return cached;
     }
-    const built = this.buildImage(renderTrayCatPngPair(this.platform, state));
-    this.cache.set(key, built);
+    const built = renderTrayCatRgbaPair(this.platform, state);
+    this.rgbaCache.set(key, built);
     return built;
   }
+
+  get(state: TrayCatIconState): TImage {
+    const key = trayIconKey(this.platform, state);
+    const cached = this.imageCache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const rgba = this.getRgbaPair(state);
+    const built = this.buildImage(encodeTrayPngPair(rgba));
+    this.imageCache.set(key, built);
+    return built;
+  }
+}
+
+export class TrayIconTransitioner<TImage> {
+  private currentState: TrayCatIconState;
+  private targetKey: string;
+  private displayedRgba: TrayRgbaPair;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private destroyed = false;
+
+  constructor(
+    private readonly platform: PlatformName,
+    private readonly cache: TrayIconCache<TImage>,
+    private readonly buildImage: (pair: TrayPngPair) => TImage,
+    private readonly applyImage: (image: TImage) => void,
+    initialState: TrayCatIconState,
+  ) {
+    this.currentState = initialState;
+    this.targetKey = trayIconKey(platform, initialState);
+    this.displayedRgba = cache.getRgbaPair(initialState);
+  }
+
+  get state(): TrayCatIconState {
+    return this.currentState;
+  }
+
+  transitionTo(nextState: TrayCatIconState, reducedMotion: boolean): void {
+    if (this.destroyed) {
+      return;
+    }
+    const nextKey = trayIconKey(this.platform, nextState);
+    this.currentState = nextState;
+    if (nextKey === this.targetKey) {
+      return;
+    }
+    this.stopTimer();
+    this.targetKey = nextKey;
+
+    const targetRgba = this.cache.getRgbaPair(nextState);
+    if (reducedMotion) {
+      this.displayedRgba = targetRgba;
+      this.applyImage(this.cache.get(nextState));
+      return;
+    }
+
+    const fromRgba = this.displayedRgba;
+    let step = 0;
+    this.timer = setInterval(() => {
+      if (this.destroyed) {
+        this.stopTimer();
+        return;
+      }
+      step += 1;
+      if (step >= TRAY_TRANSITION_STEPS) {
+        this.stopTimer();
+        this.displayedRgba = targetRgba;
+        this.applyImage(this.cache.get(nextState));
+        return;
+      }
+      const progress = step / TRAY_TRANSITION_STEPS;
+      const eased = progress * progress * (3 - 2 * progress);
+      const blended: TrayRgbaPair = {
+        width1x: targetRgba.width1x,
+        height1x: targetRgba.height1x,
+        rgba1x: blendTrayRgba(fromRgba.rgba1x, targetRgba.rgba1x, eased),
+        width2x: targetRgba.width2x,
+        height2x: targetRgba.height2x,
+        rgba2x: blendTrayRgba(fromRgba.rgba2x, targetRgba.rgba2x, eased),
+      };
+      this.displayedRgba = blended;
+      this.applyImage(this.buildImage(encodeTrayPngPair(blended)));
+    }, TRAY_TRANSITION_STEP_MS);
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    this.stopTimer();
+  }
+
+  private stopTimer(): void {
+    if (this.timer !== null) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+  }
+}
+
+export function blendTrayRgba(
+  from: Buffer,
+  to: Buffer,
+  progress: number,
+): Buffer {
+  const t = Math.min(1, Math.max(0, progress));
+  const invT = 1 - t;
+  const length = Math.min(from.length, to.length);
+  const out = Buffer.alloc(length);
+  for (let i = 0; i < length; i += 4) {
+    const a0 = from[i + 3]! / 255;
+    const a1 = to[i + 3]! / 255;
+    const w0 = a0 * invT;
+    const w1 = a1 * t;
+    const outA = w0 + w1;
+    if (outA <= 1e-4) {
+      out[i] = 0;
+      out[i + 1] = 0;
+      out[i + 2] = 0;
+      out[i + 3] = 0;
+    } else {
+      out[i] = Math.min(
+        255,
+        Math.round((from[i]! * w0 + to[i]! * w1) / outA),
+      );
+      out[i + 1] = Math.min(
+        255,
+        Math.round((from[i + 1]! * w0 + to[i + 1]! * w1) / outA),
+      );
+      out[i + 2] = Math.min(
+        255,
+        Math.round((from[i + 2]! * w0 + to[i + 2]! * w1) / outA),
+      );
+      out[i + 3] = Math.min(255, Math.round(outA * 255));
+    }
+  }
+  return out;
+}
+
+export function renderTrayCatRgbaPair(
+  platform: PlatformName,
+  state: TrayCatIconState,
+): TrayRgbaPair {
+  const width1x = platform === "darwin" ? 22 : 16;
+  const height1x = platform === "darwin" ? 20 : 16;
+  const width2x = width1x * 2;
+  const height2x = height1x * 2;
+  return {
+    width1x,
+    height1x,
+    rgba1x: rasterizeTrayCatRgba(width1x, height1x, state),
+    width2x,
+    height2x,
+    rgba2x: rasterizeTrayCatRgba(width2x, height2x, state),
+  };
+}
+
+export function encodeTrayPngPair(pair: TrayRgbaPair): TrayPngPair {
+  return {
+    png1x: encodePng(pair.rgba1x, pair.width1x, pair.height1x),
+    png2x: encodePng(pair.rgba2x, pair.width2x, pair.height2x),
+  };
 }
 
 export function renderTrayCatPngPair(
   platform: PlatformName,
   state: TrayCatIconState,
 ): TrayPngPair {
-  const baseWidth = platform === "darwin" ? 22 : 16;
-  const baseHeight = platform === "darwin" ? 20 : 16;
-  return {
-    png1x: encodePng(
-      rasterizeTrayCatRgba(baseWidth, baseHeight, state),
-      baseWidth,
-      baseHeight,
-    ),
-    png2x: encodePng(
-      rasterizeTrayCatRgba(baseWidth * 2, baseHeight * 2, state),
-      baseWidth * 2,
-      baseHeight * 2,
-    ),
-  };
+  return encodeTrayPngPair(renderTrayCatRgbaPair(platform, state));
 }
 
 function artworkMotionAndPhase(
@@ -498,15 +656,25 @@ export function rasterizeTrayCatRgba(
   const primaryPolysSvg = propsModel.primaryPath
     ? flattenPath(propsModel.primaryPath)
     : [];
-  const bounds = polygonBounds([
-    ...farPolysSvg,
-    ...nearPolysSvg,
-    ...parcelPolysSvg,
-    ...primaryPolysSvg,
-  ]);
-  const marginPx = Math.max(1.1, Math.min(width, height) * 0.065);
-  const spanX = Math.max(22.4, bounds.maxX - bounds.minX);
-  const spanY = Math.max(17.6, bounds.maxY - bounds.minY);
+  const useFixedSeatedFrame =
+    motion === "idle" && state.facesRight && state.lookBackDirection === "none";
+  const bounds = useFixedSeatedFrame
+    ? { minX: 0.9, maxX: 26.5, minY: 3.3, maxY: 24.9 }
+    : polygonBounds([
+        ...farPolysSvg,
+        ...nearPolysSvg,
+        ...parcelPolysSvg,
+        ...primaryPolysSvg,
+      ]);
+  const marginPx = useFixedSeatedFrame
+    ? Math.max(0.8, Math.min(width, height) * 0.04)
+    : Math.max(1.1, Math.min(width, height) * 0.065);
+  const spanX = useFixedSeatedFrame
+    ? bounds.maxX - bounds.minX
+    : Math.max(22.4, bounds.maxX - bounds.minX);
+  const spanY = useFixedSeatedFrame
+    ? bounds.maxY - bounds.minY
+    : Math.max(17.6, bounds.maxY - bounds.minY);
   const scale = Math.min(
     (width - marginPx * 2) / spanX,
     (height - marginPx * 2) / spanY,
