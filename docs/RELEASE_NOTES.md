@@ -1,6 +1,18 @@
-# Followmeow 0.6.3
+# Followmeow 0.6.4
 
-## Calm, smooth menu bar icon transitions
+## Smooth live menu bar Cat transitions
+
+- Restore live menu bar Cat pose, facing direction, and idle lookback mirroring
+  alongside coat color, `한`/`A` glyph, and clipboard props/parcels.
+- Unify camera scale and paw ground alignment across all poses (`idleNeutral`,
+  `walkReach`, `runAir`, left/right, heavy parcels) so pose and direction
+  changes never zoom or jump vertically.
+- Add a 160 ms motion dwell filter to suppress fleeting cursor-nudge flickers
+  and 8-step 260 ms premultiplied RGBA crossfades for silky transitions
+  (intentional `한`/`A`, color, and clipboard changes crossfade immediately;
+  Reduced Motion snaps cleanly with zero timers).
+
+## 0.6.3 Calm, smooth menu bar icon transitions
 
 - Keep the menu bar / system tray Cat calmly seated (`idleNeutral`) without
   walk/run pose jumps, left/right direction flips, 6.2 s lookback twitches, or

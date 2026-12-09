@@ -65,8 +65,9 @@ export type TrayRgbaPair = Readonly<{
   rgba2x: Buffer;
 }>;
 
-export const TRAY_TRANSITION_DURATION_MS = 220;
-const TRAY_TRANSITION_STEPS = 6;
+export const TRAY_MOTION_DWELL_MS = 160;
+export const TRAY_TRANSITION_DURATION_MS = 260;
+const TRAY_TRANSITION_STEPS = 8;
 const TRAY_TRANSITION_STEP_MS = Math.round(
   TRAY_TRANSITION_DURATION_MS / TRAY_TRANSITION_STEPS,
 );
@@ -234,12 +235,15 @@ export function trayIconStateFromSettings(
     current?.enabled === true &&
     current.clipboardProp !== undefined &&
     current.clipboardWeight !== undefined;
+  const reduced = settings.motionPolicy === "reduced";
   return {
     enabled: true,
-    artworkName: "idleNeutral",
-    facesRight: true,
+    artworkName:
+      !reduced && current?.enabled ? current.artworkName : "idleNeutral",
+    facesRight: current?.enabled ? current.facesRight : true,
     glyph: fallbackGlyph,
-    lookBackDirection: "none",
+    lookBackDirection:
+      !reduced && current?.enabled ? current.lookBackDirection : "none",
     ...(settings.catColor === "auto" ? {} : { catColor: settings.catColor }),
     ...(preserveClipboard
       ? {
@@ -261,6 +265,19 @@ export function trayIconStateFromFrame(
   if (frame.kind === "hide") {
     return trayIconStateFromSettings(settings, current);
   }
+  const canonicalMotion = frame.cat.reducedMotion ? "idle" : frame.motion;
+  const canonicalArtwork: CatArtworkName =
+    canonicalMotion === "idle"
+      ? "idleNeutral"
+      : canonicalMotion === "walk"
+        ? "walkReach"
+        : "runAir";
+  const lookBackDirection: TrayLookBackDirection =
+    canonicalArtwork === "idleNeutral" && frame.cat.lookBack.amount >= 0.55
+      ? frame.cat.lookBack.directionRight
+        ? "right"
+        : "left"
+      : "none";
   const hadClipboard =
     current?.enabled === true && current.clipboardProp !== undefined;
   const hasClipboard =
@@ -270,10 +287,10 @@ export function trayIconStateFromFrame(
     frame.cat.clipboard.envelope >= (hadClipboard ? 0.05 : 0.2);
   return {
     enabled: true,
-    artworkName: "idleNeutral",
-    facesRight: true,
+    artworkName: canonicalArtwork,
+    facesRight: frame.facesRight,
     glyph: frame.glyph,
-    lookBackDirection: "none",
+    lookBackDirection,
     ...(settings.catColor === "auto" ? {} : { catColor: settings.catColor }),
     ...(hasClipboard
       ? {
@@ -350,10 +367,13 @@ export class TrayIconCache<TImage> {
 }
 
 export class TrayIconTransitioner<TImage> {
-  private currentState: TrayCatIconState;
-  private targetKey: string;
+  private latestState: TrayCatIconState;
+  private committedState: TrayCatIconState;
+  private committedKey: string;
+  private pendingKey: string | null = null;
   private displayedRgba: TrayRgbaPair;
-  private timer: ReturnType<typeof setInterval> | null = null;
+  private dwellTimer: ReturnType<typeof setTimeout> | null = null;
+  private fadeTimer: ReturnType<typeof setInterval> | null = null;
   private destroyed = false;
 
   constructor(
@@ -363,44 +383,85 @@ export class TrayIconTransitioner<TImage> {
     private readonly applyImage: (image: TImage) => void,
     initialState: TrayCatIconState,
   ) {
-    this.currentState = initialState;
-    this.targetKey = trayIconKey(platform, initialState);
+    this.latestState = initialState;
+    this.committedState = initialState;
+    this.committedKey = trayIconKey(platform, initialState);
     this.displayedRgba = cache.getRgbaPair(initialState);
   }
 
   get state(): TrayCatIconState {
-    return this.currentState;
+    return this.latestState;
   }
 
   transitionTo(nextState: TrayCatIconState, reducedMotion: boolean): void {
     if (this.destroyed) {
       return;
     }
+    this.latestState = nextState;
     const nextKey = trayIconKey(this.platform, nextState);
-    this.currentState = nextState;
-    if (nextKey === this.targetKey) {
+    if (nextKey === this.committedKey) {
+      this.stopDwellTimer();
+      if (reducedMotion && this.fadeTimer !== null) {
+        this.stopFadeTimer();
+        this.displayedRgba = this.cache.getRgbaPair(nextState);
+        this.applyImage(this.cache.get(nextState));
+      }
       return;
     }
-    this.stopTimer();
-    this.targetKey = nextKey;
 
-    const targetRgba = this.cache.getRgbaPair(nextState);
     if (reducedMotion) {
-      this.displayedRgba = targetRgba;
+      this.stopDwellTimer();
+      this.stopFadeTimer();
+      this.committedState = nextState;
+      this.committedKey = nextKey;
+      this.displayedRgba = this.cache.getRgbaPair(nextState);
       this.applyImage(this.cache.get(nextState));
       return;
     }
 
+    if (isImmediateTrayChange(this.committedState, nextState)) {
+      this.stopDwellTimer();
+      this.startCrossfade(nextState, nextKey);
+      return;
+    }
+
+    if (nextKey === this.pendingKey) {
+      return;
+    }
+    this.stopDwellTimer();
+    this.pendingKey = nextKey;
+    this.dwellTimer = setTimeout(() => {
+      this.dwellTimer = null;
+      this.pendingKey = null;
+      if (this.destroyed) {
+        return;
+      }
+      this.startCrossfade(nextState, nextKey);
+    }, TRAY_MOTION_DWELL_MS);
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    this.stopDwellTimer();
+    this.stopFadeTimer();
+  }
+
+  private startCrossfade(nextState: TrayCatIconState, nextKey: string): void {
+    this.stopFadeTimer();
+    this.committedState = nextState;
+    this.committedKey = nextKey;
+
+    const targetRgba = this.cache.getRgbaPair(nextState);
     const fromRgba = this.displayedRgba;
     let step = 0;
-    this.timer = setInterval(() => {
+    this.fadeTimer = setInterval(() => {
       if (this.destroyed) {
-        this.stopTimer();
+        this.stopFadeTimer();
         return;
       }
       step += 1;
       if (step >= TRAY_TRANSITION_STEPS) {
-        this.stopTimer();
+        this.stopFadeTimer();
         this.displayedRgba = targetRgba;
         this.applyImage(this.cache.get(nextState));
         return;
@@ -420,17 +481,33 @@ export class TrayIconTransitioner<TImage> {
     }, TRAY_TRANSITION_STEP_MS);
   }
 
-  destroy(): void {
-    this.destroyed = true;
-    this.stopTimer();
-  }
-
-  private stopTimer(): void {
-    if (this.timer !== null) {
-      clearInterval(this.timer);
-      this.timer = null;
+  private stopDwellTimer(): void {
+    this.pendingKey = null;
+    if (this.dwellTimer !== null) {
+      clearTimeout(this.dwellTimer);
+      this.dwellTimer = null;
     }
   }
+
+  private stopFadeTimer(): void {
+    if (this.fadeTimer !== null) {
+      clearInterval(this.fadeTimer);
+      this.fadeTimer = null;
+    }
+  }
+}
+
+function isImmediateTrayChange(
+  previous: TrayCatIconState,
+  next: TrayCatIconState,
+): boolean {
+  return (
+    previous.enabled !== next.enabled ||
+    previous.glyph !== next.glyph ||
+    (previous.catColor ?? "auto") !== (next.catColor ?? "auto") ||
+    previous.clipboardProp !== next.clipboardProp ||
+    previous.clipboardWeight !== next.clipboardWeight
+  );
 }
 
 export function blendTrayRgba(
@@ -591,6 +668,7 @@ export function rasterizeTrayCatRgba(
         }
       : REST_CLIPBOARD_COMEDY_FRAME;
 
+  const headingRadians = state.facesRight ? 0 : Math.PI;
   const farSvg = catRenderedPathData(pose.artwork.far, (point) =>
     catPointToSvg(
       applyClipboardLoadPoint(
@@ -598,7 +676,7 @@ export function rasterizeTrayCatRgba(
           part: "far",
           facingRight: state.facesRight,
           facingScaleX: 1,
-          headingRadians: 0,
+          headingRadians,
           lookBack,
           tail: null,
           startle: REST_STARTLE,
@@ -614,7 +692,7 @@ export function rasterizeTrayCatRgba(
           part: "near",
           facingRight: state.facesRight,
           facingScaleX: 1,
-          headingRadians: 0,
+          headingRadians,
           lookBack,
           tail: null,
           startle: REST_STARTLE,
@@ -632,7 +710,7 @@ export function rasterizeTrayCatRgba(
           part: "near",
           facingRight: state.facesRight,
           facingScaleX: 1,
-          headingRadians: 0,
+          headingRadians,
           lookBack,
           tail: null,
           startle: REST_STARTLE,
@@ -656,25 +734,26 @@ export function rasterizeTrayCatRgba(
   const primaryPolysSvg = propsModel.primaryPath
     ? flattenPath(propsModel.primaryPath)
     : [];
-  const useFixedSeatedFrame =
-    motion === "idle" && state.facesRight && state.lookBackDirection === "none";
-  const bounds = useFixedSeatedFrame
-    ? { minX: 0.9, maxX: 26.5, minY: 3.3, maxY: 24.9 }
-    : polygonBounds([
-        ...farPolysSvg,
-        ...nearPolysSvg,
-        ...parcelPolysSvg,
-        ...primaryPolysSvg,
-      ]);
-  const marginPx = useFixedSeatedFrame
-    ? Math.max(0.8, Math.min(width, height) * 0.04)
-    : Math.max(1.1, Math.min(width, height) * 0.065);
-  const spanX = useFixedSeatedFrame
-    ? bounds.maxX - bounds.minX
-    : Math.max(22.4, bounds.maxX - bounds.minX);
-  const spanY = useFixedSeatedFrame
-    ? bounds.maxY - bounds.minY
-    : Math.max(17.6, bounds.maxY - bounds.minY);
+  const rawBounds = polygonBounds([
+    ...farPolysSvg,
+    ...nearPolysSvg,
+    ...parcelPolysSvg,
+    ...primaryPolysSvg,
+  ]);
+  const maxHalfX = Math.max(
+    14.8,
+    15 - rawBounds.minX + 0.6,
+    rawBounds.maxX - 15 + 0.6,
+  );
+  const bounds = {
+    minX: 15 - maxHalfX,
+    maxX: 15 + maxHalfX,
+    minY: Math.min(3.2, rawBounds.minY - 0.5),
+    maxY: Math.max(25.0, rawBounds.maxY + 0.5),
+  };
+  const marginPx = Math.max(0.8, Math.min(width, height) * 0.04);
+  const spanX = bounds.maxX - bounds.minX;
+  const spanY = bounds.maxY - bounds.minY;
   const scale = Math.min(
     (width - marginPx * 2) / spanX,
     (height - marginPx * 2) / spanY,
@@ -729,7 +808,7 @@ export function rasterizeTrayCatRgba(
         previousGlyph: activeGlyph,
         startleGlyph: activeGlyph,
         sourceTransitionProgress: 1,
-        bodyHeadingRadians: 0,
+        bodyHeadingRadians: headingRadians,
         facingScaleX: 1,
         reducedMotion: false,
         lookBack,

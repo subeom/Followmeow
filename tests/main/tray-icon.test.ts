@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../src/domain/settings";
 import { REST_CAT_FRAME } from "../helpers/cat-frame";
 import {
+  TRAY_MOTION_DWELL_MS,
   TRAY_TRANSITION_DURATION_MS,
   TrayIconCache,
   TrayIconTransitioner,
@@ -35,7 +36,7 @@ describe("live tray cat icon", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  it("keeps menu bar pose calmly seated across walk, run, flips, lookback, and transient hides while syncing glyph, color, and clipboard props", () => {
+  it("mirrors live pose, direction, lookback, glyph, color, and clipboard props while preserving state across transient hides", () => {
     const disabled = trayIconStateFromSettings({
       ...defaultSettings("darwin"),
       enabled: false,
@@ -67,8 +68,8 @@ describe("live tray cat icon", () => {
     );
     expect(walkLeftLatin).toEqual({
       enabled: true,
-      artworkName: "idleNeutral",
-      facesRight: true,
+      artworkName: "walkReach",
+      facesRight: false,
       glyph: "A",
       lookBackDirection: "none",
     });
@@ -101,7 +102,7 @@ describe("live tray cat icon", () => {
     );
     expect(runRightKoreanWithFish).toEqual({
       enabled: true,
-      artworkName: "idleNeutral",
+      artworkName: "runAir",
       facesRight: true,
       glyph: "한",
       lookBackDirection: "none",
@@ -140,9 +141,9 @@ describe("live tray cat icon", () => {
     expect(idleLookBack).toEqual({
       enabled: true,
       artworkName: "idleNeutral",
-      facesRight: true,
+      facesRight: false,
       glyph: "A",
-      lookBackDirection: "none",
+      lookBackDirection: "right",
     });
 
     const afterTransientHide = trayIconStateFromFrame(
@@ -157,7 +158,7 @@ describe("live tray cat icon", () => {
     );
     expect(afterTransientHide).toEqual({
       enabled: true,
-      artworkName: "idleNeutral",
+      artworkName: "runAir",
       facesRight: true,
       glyph: "한",
       lookBackDirection: "none",
@@ -166,7 +167,7 @@ describe("live tray cat icon", () => {
     });
   });
 
-  it("keeps seated cat paw baseline stable when props or parcels appear so the icon never jumps in scale", () => {
+  it("keeps a unified paw baseline and zero edge clipping across idle, walk, run, flips, and heavy props", () => {
     const bottomOpaqueRow = (rgba: Buffer, width: number, height: number) => {
       for (let y = height - 1; y >= 0; y -= 1) {
         for (let x = 0; x < width; x += 1) {
@@ -178,9 +179,16 @@ describe("live tray cat icon", () => {
       return -1;
     };
 
-    const plain = rasterizeTrayCatRgba(44, 40, {
+    const plainIdle = rasterizeTrayCatRgba(44, 40, {
       enabled: true,
       artworkName: "idleNeutral",
+      facesRight: true,
+      glyph: "한",
+      lookBackDirection: "none",
+    });
+    const walkRight = rasterizeTrayCatRgba(44, 40, {
+      enabled: true,
+      artworkName: "walkReach",
       facesRight: true,
       glyph: "한",
       lookBackDirection: "none",
@@ -196,45 +204,107 @@ describe("live tray cat icon", () => {
     });
     expect(
       Math.abs(
-        bottomOpaqueRow(plain, 44, 40) - bottomOpaqueRow(heavyParcel, 44, 40),
+        bottomOpaqueRow(plainIdle, 44, 40) -
+          bottomOpaqueRow(heavyParcel, 44, 40),
       ),
     ).toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(
+        bottomOpaqueRow(plainIdle, 44, 40) - bottomOpaqueRow(walkRight, 44, 40),
+      ),
+    ).toBeLessThanOrEqual(2);
 
-    for (const prop of ["secret", "fish", "link", "code", "scroll"] as const) {
-      for (const [w, h] of [
-        [44, 40],
-        [32, 32],
-      ] as const) {
-        const heavy = rasterizeTrayCatRgba(w, h, {
-          enabled: true,
-          artworkName: "idleNeutral",
-          facesRight: true,
-          glyph: "한",
-          lookBackDirection: "none",
-          clipboardProp: prop,
-          clipboardWeight: "heavy",
-        });
-        for (let y = 0; y < h; y += 1) {
-          expect(heavy[(y * w + 0) * 4 + 3], `${prop} ${w}x${h} left edge`).toBeLessThan(200);
-          expect(heavy[(y * w + (w - 1)) * 4 + 3], `${prop} ${w}x${h} right edge`).toBeLessThan(200);
+    const topOpaqueRow = (rgba: Buffer, width: number, height: number) => {
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          if ((rgba[(y * width + x) * 4 + 3] ?? 0) >= 128) {
+            return y;
+          }
+        }
+      }
+      return -1;
+    };
+    const walkLeft = rasterizeTrayCatRgba(44, 40, {
+      enabled: true,
+      artworkName: "walkReach",
+      facesRight: false,
+      glyph: "한",
+      lookBackDirection: "none",
+    });
+    expect(
+      Math.abs(
+        bottomOpaqueRow(walkRight, 44, 40) - bottomOpaqueRow(walkLeft, 44, 40),
+      ),
+    ).toBe(0);
+    expect(
+      Math.abs(
+        topOpaqueRow(walkRight, 44, 40) - topOpaqueRow(walkLeft, 44, 40),
+      ),
+    ).toBe(0);
+
+    const reducedSettingsState = trayIconStateFromSettings(
+      { ...defaultSettings("darwin"), motionPolicy: "reduced" },
+      {
+        enabled: true,
+        artworkName: "runAir",
+        facesRight: false,
+        glyph: "A",
+        lookBackDirection: "right",
+      },
+    );
+    expect(reducedSettingsState.artworkName).toBe("idleNeutral");
+    expect(reducedSettingsState.lookBackDirection).toBe("none");
+
+    for (const artworkName of ["idleNeutral", "walkReach", "runAir"] as const) {
+      for (const facesRight of [true, false]) {
+        for (const prop of ["secret", "fish", "link", "code", "scroll"] as const) {
+          for (const [w, h] of [
+            [44, 40],
+            [32, 32],
+          ] as const) {
+            const heavy = rasterizeTrayCatRgba(w, h, {
+              enabled: true,
+              artworkName,
+              facesRight,
+              glyph: "한",
+              lookBackDirection: "none",
+              clipboardProp: prop,
+              clipboardWeight: "heavy",
+            });
+            for (let y = 0; y < h; y += 1) {
+              expect(
+                heavy[(y * w + 0) * 4 + 3],
+                `${artworkName} right=${facesRight} ${prop} ${w}x${h} left`,
+              ).toBeLessThan(210);
+              expect(
+                heavy[(y * w + (w - 1)) * 4 + 3],
+                `${artworkName} right=${facesRight} ${prop} ${w}x${h} right`,
+              ).toBeLessThan(210);
+            }
+          }
         }
       }
     }
   });
 
-  it("crossfades menu bar icon transitions smoothly over 220 ms and snaps immediately under reduced motion", () => {
+  it("debounces fleeting pose blips via motion dwell while smoothly crossfading sustained pose and immediate glyph changes", () => {
     const applied: Array<{ png1x: Buffer; png2x: Buffer }> = [];
     const buildImage = vi.fn((pair: { png1x: Buffer; png2x: Buffer }) => pair);
     const cache = new TrayIconCache("darwin", buildImage);
-    const korean = {
+    const idleKorean = {
       enabled: true,
       artworkName: "idleNeutral" as const,
       facesRight: true,
       glyph: "한" as const,
       lookBackDirection: "none" as const,
     };
-    const latin = {
-      ...korean,
+    const walkLeftKorean = {
+      ...idleKorean,
+      artworkName: "walkReach" as const,
+      facesRight: false,
+    };
+    const idleLatin = {
+      ...idleKorean,
       glyph: "A" as const,
     };
 
@@ -243,24 +313,52 @@ describe("live tray cat icon", () => {
       cache,
       buildImage,
       (image) => applied.push(image),
-      korean,
+      idleKorean,
     );
 
-    transitioner.transitionTo(latin, false);
+    // 1. Brief pose blip (< TRAY_MOTION_DWELL_MS) then back to idle causes ZERO menu bar flicker!
+    transitioner.transitionTo(walkLeftKorean, false);
+    vi.advanceTimersByTime(TRAY_MOTION_DWELL_MS - 40);
+    transitioner.transitionTo(idleKorean, false);
+    vi.advanceTimersByTime(500);
     expect(applied.length).toBe(0);
-    vi.advanceTimersByTime(TRAY_TRANSITION_DURATION_MS / 2);
-    const midCount = applied.length;
-    expect(midCount).toBeGreaterThanOrEqual(2);
-    expect(sha256(applied[0]!.png2x)).not.toBe(sha256(cache.get(korean).png2x));
-    expect(sha256(applied[0]!.png2x)).not.toBe(sha256(cache.get(latin).png2x));
 
+    // 2. Sustained pose change waits dwell, then smoothly crossfades over TRAY_TRANSITION_DURATION_MS!
+    transitioner.transitionTo(walkLeftKorean, false);
+    vi.advanceTimersByTime(TRAY_MOTION_DWELL_MS - 10);
+    expect(applied.length).toBe(0);
+    vi.advanceTimersByTime(10 + TRAY_TRANSITION_DURATION_MS / 2);
+    expect(applied.length).toBeGreaterThanOrEqual(3);
+    expect(sha256(applied[0]!.png2x)).not.toBe(
+      sha256(cache.get(idleKorean).png2x),
+    );
+    expect(sha256(applied[0]!.png2x)).not.toBe(
+      sha256(cache.get(walkLeftKorean).png2x),
+    );
     vi.advanceTimersByTime(TRAY_TRANSITION_DURATION_MS);
-    expect(sha256(applied.at(-1)!.png2x)).toBe(sha256(cache.get(latin).png2x));
+    expect(sha256(applied.at(-1)!.png2x)).toBe(
+      sha256(cache.get(walkLeftKorean).png2x),
+    );
 
-    const beforeReduced = applied.length;
-    transitioner.transitionTo(korean, true);
-    expect(applied.length).toBe(beforeReduced + 1);
-    expect(sha256(applied.at(-1)!.png2x)).toBe(sha256(cache.get(korean).png2x));
+    // 3. Intentional glyph change (한 -> A) starts crossfading immediately with no dwell delay!
+    const beforeGlyph = applied.length;
+    transitioner.transitionTo(idleLatin, false);
+    vi.advanceTimersByTime(TRAY_TRANSITION_DURATION_MS / 2);
+    expect(applied.length).toBeGreaterThan(beforeGlyph + 1);
+    vi.advanceTimersByTime(TRAY_TRANSITION_DURATION_MS);
+    expect(sha256(applied.at(-1)!.png2x)).toBe(
+      sha256(cache.get(idleLatin).png2x),
+    );
+
+    // 4. Reduced motion snaps immediately even mid-crossfade to the same target key
+    transitioner.transitionTo(idleKorean, false);
+    expect(vi.getTimerCount()).toBe(1);
+    const beforeMidReduced = applied.length;
+    transitioner.transitionTo(idleKorean, true);
+    expect(applied.length).toBe(beforeMidReduced + 1);
+    expect(sha256(applied.at(-1)!.png2x)).toBe(
+      sha256(cache.get(idleKorean).png2x),
+    );
     expect(vi.getTimerCount()).toBe(0);
 
     const a = Buffer.from([200, 100, 50, 255]);

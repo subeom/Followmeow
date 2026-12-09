@@ -22,10 +22,11 @@ Screen Recording permission and makes no network request.
 
 ## Controls
 
-The menu bar / system tray icon renders the calm seated Deskflow Cat artwork at
-`@1x` and `@2x` DPI in a fixed frame and smoothly crossfades (220 ms) to match
-the active coat color, `A` / `한` torso glyph, clipboard props/parcels, and
-enabled state without flickering on cursor motion. Use the tray icon to:
+The menu bar / system tray icon renders the live Deskflow Cat artwork at `@1x`
+and `@2x` DPI inside a unified ground-anchored frame—mirroring pose (idle, walk,
+run, lookback), facing direction, coat color, `A` / `한` torso glyph, and
+clipboard props/parcels—with 160 ms motion-blip debouncing and smooth 260 ms
+crossfades. Use the tray icon to:
 
 - enable or disable the cat;
 - choose automatic or manual torso labeling;
