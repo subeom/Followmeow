@@ -3,12 +3,12 @@
 
 import { deflateSync } from "node:zlib";
 import {
-  CAT_BODY_COLORS,
   type CatArtworkName,
   type CatPathCommand,
 } from "../domain/cat-artwork";
 import {
   REST_CLIPBOARD_COMEDY_FRAME,
+  type ClipboardComedyFrame,
   type ClipboardProp,
   type ClipboardWeightTier,
 } from "../domain/clipboard-comedy";
@@ -28,6 +28,11 @@ import {
   catRenderPoint,
 } from "../domain/cat-render";
 import type { CatStartleFrame } from "../domain/cat-startle";
+import {
+  applyCatTransitionPoint,
+  type CatMovingState,
+  type CatTransitionFrame,
+} from "../domain/cat-transition";
 import type {
   AppSettings,
   CatColorPreset,
@@ -67,10 +72,59 @@ export type TrayRgbaPair = Readonly<{
 
 export const TRAY_MOTION_DWELL_MS = 160;
 export const TRAY_TRANSITION_DURATION_MS = 260;
-const TRAY_TRANSITION_STEPS = 8;
-const TRAY_TRANSITION_STEP_MS = Math.round(
-  TRAY_TRANSITION_DURATION_MS / TRAY_TRANSITION_STEPS,
-);
+export const TRAY_POSE_MORPH_DURATION_MS = 320;
+export const TRAY_TURN_DURATION_MS = 360;
+const TRAY_FADE_STEPS = 8;
+const TRAY_POSE_MORPH_STEPS = 10;
+const TRAY_TURN_STEPS = 12;
+const MAX_TRANSITION_FRAME_CACHE = 160;
+
+export type TrayTransitionKind = "turn" | "morph" | "fade";
+
+export function classifyTrayTransition(
+  from: TrayCatIconState,
+  to: TrayCatIconState,
+): TrayTransitionKind {
+  if (!from.enabled || !to.enabled) {
+    return "fade";
+  }
+  if (from.facesRight !== to.facesRight) {
+    return "turn";
+  }
+  const fromMotion = artworkMotionAndPhase(from.artworkName).motion;
+  const toMotion = artworkMotionAndPhase(to.artworkName).motion;
+  if (
+    (fromMotion === "idle") !== (toMotion === "idle") ||
+    (fromMotion === "idle" &&
+      toMotion === "idle" &&
+      from.lookBackDirection !== to.lookBackDirection)
+  ) {
+    return "morph";
+  }
+  return "fade";
+}
+
+function transitionTimingForKind(kind: TrayTransitionKind): Readonly<{
+  steps: number;
+  stepMs: number;
+}> {
+  if (kind === "turn") {
+    return {
+      steps: TRAY_TURN_STEPS,
+      stepMs: Math.round(TRAY_TURN_DURATION_MS / TRAY_TURN_STEPS),
+    };
+  }
+  if (kind === "morph") {
+    return {
+      steps: TRAY_POSE_MORPH_STEPS,
+      stepMs: Math.round(TRAY_POSE_MORPH_DURATION_MS / TRAY_POSE_MORPH_STEPS),
+    };
+  }
+  return {
+    steps: TRAY_FADE_STEPS,
+    stepMs: Math.round(TRAY_TRANSITION_DURATION_MS / TRAY_FADE_STEPS),
+  };
+}
 
 const REST_STARTLE: CatStartleFrame = Object.freeze({
   active: false,
@@ -366,12 +420,26 @@ export class TrayIconCache<TImage> {
   }
 }
 
+type ActiveTrayAnimation = {
+  fromState: TrayCatIconState;
+  fromKey: string;
+  toState: TrayCatIconState;
+  toKey: string;
+  kind: TrayTransitionKind;
+  progress: number;
+};
+
 export class TrayIconTransitioner<TImage> {
   private latestState: TrayCatIconState;
   private committedState: TrayCatIconState;
   private committedKey: string;
   private pendingKey: string | null = null;
   private displayedRgba: TrayRgbaPair;
+  private activeAnim: ActiveTrayAnimation | null = null;
+  private readonly transitionFrameCache = new Map<
+    string,
+    Readonly<{ image: TImage; rgba: TrayRgbaPair }>
+  >();
   private dwellTimer: ReturnType<typeof setTimeout> | null = null;
   private fadeTimer: ReturnType<typeof setInterval> | null = null;
   private destroyed = false;
@@ -421,7 +489,7 @@ export class TrayIconTransitioner<TImage> {
 
     if (isImmediateTrayChange(this.committedState, nextState)) {
       this.stopDwellTimer();
-      this.startCrossfade(nextState, nextKey);
+      this.startTransition(nextState, nextKey);
       return;
     }
 
@@ -436,7 +504,7 @@ export class TrayIconTransitioner<TImage> {
       if (this.destroyed) {
         return;
       }
-      this.startCrossfade(nextState, nextKey);
+      this.startTransition(nextState, nextKey);
     }, TRAY_MOTION_DWELL_MS);
   }
 
@@ -444,15 +512,134 @@ export class TrayIconTransitioner<TImage> {
     this.destroyed = true;
     this.stopDwellTimer();
     this.stopFadeTimer();
+    this.transitionFrameCache.clear();
   }
 
-  private startCrossfade(nextState: TrayCatIconState, nextKey: string): void {
+  private getOrBuildTransitionFrame(
+    fromState: TrayCatIconState,
+    fromKey: string,
+    toState: TrayCatIconState,
+    toKey: string,
+    step: number,
+    totalSteps: number,
+  ): Readonly<{ image: TImage; rgba: TrayRgbaPair }> {
+    const cacheKey = `${this.platform}|${fromKey}|${toKey}|${step}/${totalSteps}`;
+    const cached = this.transitionFrameCache.get(cacheKey);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const rgba = renderTrayTransitionRgbaPair(
+      this.platform,
+      fromState,
+      toState,
+      step / totalSteps,
+    );
+    const entry = {
+      image: this.buildImage(encodeTrayPngPair(rgba)),
+      rgba,
+    };
+    if (this.transitionFrameCache.size >= MAX_TRANSITION_FRAME_CACHE) {
+      const oldestKey = this.transitionFrameCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.transitionFrameCache.delete(oldestKey);
+      }
+    }
+    this.transitionFrameCache.set(cacheKey, entry);
+    return entry;
+  }
+
+  private startTransition(nextState: TrayCatIconState, nextKey: string): void {
+    const previousAnim = this.activeAnim;
+    const startRgba = this.displayedRgba;
+    const targetRgba = this.cache.getRgbaPair(nextState);
     this.stopFadeTimer();
+
+    // Direct reversal before anything changed visually: cancel cleanly with zero flicker.
+    if (
+      previousAnim !== null &&
+      previousAnim.fromKey === nextKey &&
+      previousAnim.progress === 0 &&
+      startRgba === targetRgba
+    ) {
+      this.committedState = nextState;
+      this.committedKey = nextKey;
+      return;
+    }
+
+    // If interrupting an early unreached animation, classify from the pose actually visible on screen.
+    const fromState =
+      previousAnim !== null && previousAnim.progress < 0.5
+        ? previousAnim.fromState
+        : this.committedState;
+    const fromKey =
+      previousAnim !== null && previousAnim.progress < 0.5
+        ? previousAnim.fromKey
+        : this.committedKey;
+
     this.committedState = nextState;
     this.committedKey = nextKey;
 
-    const targetRgba = this.cache.getRgbaPair(nextState);
-    const fromRgba = this.displayedRgba;
+    // Direct mid-turn/mid-morph reversal: unwind smoothly along the exact same geometric path!
+    if (
+      previousAnim !== null &&
+      previousAnim.kind !== "fade" &&
+      previousAnim.fromKey === nextKey &&
+      previousAnim.progress > 0 &&
+      previousAnim.progress < 1
+    ) {
+      const { steps: fullSteps, stepMs } = transitionTimingForKind(
+        previousAnim.kind,
+      );
+      const startProgress = previousAnim.progress;
+      const rewindSteps = Math.max(2, Math.round(fullSteps * startProgress));
+      const anim: ActiveTrayAnimation = {
+        fromState: previousAnim.toState,
+        fromKey: previousAnim.toKey,
+        toState: nextState,
+        toKey: nextKey,
+        kind: previousAnim.kind,
+        progress: 1 - startProgress,
+      };
+      this.activeAnim = anim;
+      let step = 0;
+      this.fadeTimer = setInterval(() => {
+        if (this.destroyed) {
+          this.stopFadeTimer();
+          return;
+        }
+        step += 1;
+        if (step >= rewindSteps) {
+          this.stopFadeTimer();
+          this.displayedRgba = targetRgba;
+          this.applyImage(this.cache.get(nextState));
+          return;
+        }
+        const origProgress = startProgress * (1 - step / rewindSteps);
+        anim.progress = 1 - origProgress;
+        const rgba = renderTrayTransitionRgbaPair(
+          this.platform,
+          previousAnim.fromState,
+          previousAnim.toState,
+          origProgress,
+        );
+        this.displayedRgba = rgba;
+        this.applyImage(this.buildImage(encodeTrayPngPair(rgba)));
+      }, stepMs);
+      return;
+    }
+
+    const kind = classifyTrayTransition(fromState, nextState);
+    const { steps: totalSteps, stepMs } = transitionTimingForKind(kind);
+    const interruptedMidAnim = previousAnim !== null;
+    const anim: ActiveTrayAnimation = {
+      fromState,
+      fromKey,
+      toState: nextState,
+      toKey: nextKey,
+      kind,
+      progress: 0,
+    };
+    this.activeAnim = anim;
     let step = 0;
     this.fadeTimer = setInterval(() => {
       if (this.destroyed) {
@@ -460,25 +647,62 @@ export class TrayIconTransitioner<TImage> {
         return;
       }
       step += 1;
-      if (step >= TRAY_TRANSITION_STEPS) {
+      if (step >= totalSteps) {
         this.stopFadeTimer();
         this.displayedRgba = targetRgba;
         this.applyImage(this.cache.get(nextState));
         return;
       }
-      const progress = step / TRAY_TRANSITION_STEPS;
-      const eased = progress * progress * (3 - 2 * progress);
-      const blended: TrayRgbaPair = {
-        width1x: targetRgba.width1x,
-        height1x: targetRgba.height1x,
-        rgba1x: blendTrayRgba(fromRgba.rgba1x, targetRgba.rgba1x, eased),
-        width2x: targetRgba.width2x,
-        height2x: targetRgba.height2x,
-        rgba2x: blendTrayRgba(fromRgba.rgba2x, targetRgba.rgba2x, eased),
-      };
-      this.displayedRgba = blended;
-      this.applyImage(this.buildImage(encodeTrayPngPair(blended)));
-    }, TRAY_TRANSITION_STEP_MS);
+      const progress = step / totalSteps;
+      anim.progress = progress;
+      if (kind === "fade") {
+        const eased = smoothstep(progress);
+        const blended: TrayRgbaPair = {
+          width1x: targetRgba.width1x,
+          height1x: targetRgba.height1x,
+          rgba1x: blendTrayRgba(startRgba.rgba1x, targetRgba.rgba1x, eased),
+          width2x: targetRgba.width2x,
+          height2x: targetRgba.height2x,
+          rgba2x: blendTrayRgba(startRgba.rgba2x, targetRgba.rgba2x, eased),
+        };
+        this.displayedRgba = blended;
+        this.applyImage(this.buildImage(encodeTrayPngPair(blended)));
+        return;
+      }
+
+      const cachedFrame = this.getOrBuildTransitionFrame(
+        fromState,
+        fromKey,
+        nextState,
+        nextKey,
+        step,
+        totalSteps,
+      );
+      if (interruptedMidAnim && step <= 2) {
+        const intro = step / 3;
+        const smoothed: TrayRgbaPair = {
+          width1x: targetRgba.width1x,
+          height1x: targetRgba.height1x,
+          rgba1x: blendTrayRgba(
+            startRgba.rgba1x,
+            cachedFrame.rgba.rgba1x,
+            intro,
+          ),
+          width2x: targetRgba.width2x,
+          height2x: targetRgba.height2x,
+          rgba2x: blendTrayRgba(
+            startRgba.rgba2x,
+            cachedFrame.rgba.rgba2x,
+            intro,
+          ),
+        };
+        this.displayedRgba = smoothed;
+        this.applyImage(this.buildImage(encodeTrayPngPair(smoothed)));
+        return;
+      }
+      this.displayedRgba = cachedFrame.rgba;
+      this.applyImage(cachedFrame.image);
+    }, stepMs);
   }
 
   private stopDwellTimer(): void {
@@ -490,6 +714,7 @@ export class TrayIconTransitioner<TImage> {
   }
 
   private stopFadeTimer(): void {
+    this.activeAnim = null;
     if (this.fadeTimer !== null) {
       clearInterval(this.fadeTimer);
       this.fadeTimer = null;
@@ -567,6 +792,26 @@ export function renderTrayCatRgbaPair(
   };
 }
 
+export function renderTrayTransitionRgbaPair(
+  platform: PlatformName,
+  from: TrayCatIconState,
+  to: TrayCatIconState,
+  progress: number,
+): TrayRgbaPair {
+  const width1x = platform === "darwin" ? 22 : 16;
+  const height1x = platform === "darwin" ? 20 : 16;
+  const width2x = width1x * 2;
+  const height2x = height1x * 2;
+  return {
+    width1x,
+    height1x,
+    rgba1x: rasterizeTrayTransitionRgba(width1x, height1x, from, to, progress),
+    width2x,
+    height2x,
+    rgba2x: rasterizeTrayTransitionRgba(width2x, height2x, from, to, progress),
+  };
+}
+
 export function encodeTrayPngPair(pair: TrayRgbaPair): TrayPngPair {
   return {
     png1x: encodePng(pair.rgba1x, pair.width1x, pair.height1x),
@@ -633,6 +878,820 @@ function lookBackForState(
 
 type RgbaColor = readonly [number, number, number, number];
 type Poly = ReadonlyArray<readonly [number, number]>;
+type TrayGlyphMetrics = Readonly<{
+  centerX: number;
+  centerY: number;
+  em: number;
+}>;
+
+const glyphMetricsCache = new Map<string, TrayGlyphMetrics>();
+
+function smoothstep(t: number): number {
+  const clamped = Math.min(1, Math.max(0, t));
+  return clamped * clamped * (3 - 2 * clamped);
+}
+
+function makeLookBackFrame(
+  amount: number,
+  directionRight: boolean,
+): CatIdleLookBackFrame {
+  const clamped = Math.min(1, Math.max(0, amount));
+  if (clamped <= 0.02) {
+    return lookBackForState("none");
+  }
+  return {
+    phase: "glanceHold",
+    progress: 0.5,
+    amount: clamped,
+    headTilt: 0.6 * clamped,
+    tailSway: 0.35 * clamped,
+    directionRight,
+    active: true,
+    tailActive: true,
+  };
+}
+
+// catRenderPoint applies lookBack in source space before catBodyPoint mirrors X when facingRight === false.
+function makeScreenLookBackFrame(
+  screenSigned: number,
+  idleFacesRight: boolean,
+): CatIdleLookBackFrame {
+  const localSigned = screenSigned * (idleFacesRight ? 1 : -1);
+  return makeLookBackFrame(Math.abs(localSigned), localSigned >= 0);
+}
+
+function signedLookBack(direction: TrayLookBackDirection): number {
+  if (direction === "right") {
+    return 1;
+  }
+  if (direction === "left") {
+    return -1;
+  }
+  return 0;
+}
+
+function squishForWeight(weight?: Exclude<ClipboardWeightTier, "none">): number {
+  if (weight === "heavy") {
+    return 1;
+  }
+  if (weight === "medium") {
+    return 0.45;
+  }
+  return 0;
+}
+
+function clipboardFrameForState(state: TrayCatIconState): ClipboardComedyFrame {
+  if (
+    state.enabled &&
+    state.clipboardProp !== undefined &&
+    state.clipboardWeight !== undefined
+  ) {
+    return {
+      prop: state.clipboardProp,
+      weightTier: state.clipboardWeight,
+      envelope: 1,
+      squish: squishForWeight(state.clipboardWeight),
+      bounce: 0,
+      wobble: 0,
+    };
+  }
+  return REST_CLIPBOARD_COMEDY_FRAME;
+}
+
+function splitIdleNearCommands(commands: readonly CatPathCommand[]): Readonly<{
+  tail: readonly CatPathCommand[];
+  body: readonly CatPathCommand[];
+}> {
+  const firstClose = commands.findIndex((cmd) => cmd.type === "close");
+  if (firstClose < 0) {
+    return { tail: [], body: commands };
+  }
+  return {
+    tail: commands.slice(0, firstClose + 1),
+    body: commands.slice(firstClose + 1),
+  };
+}
+
+function lerpHexColor(fromHex: string, toHex: string, t: number): string {
+  const k = Math.min(1, Math.max(0, t));
+  const r0 = Number.parseInt(fromHex.slice(1, 3), 16);
+  const g0 = Number.parseInt(fromHex.slice(3, 5), 16);
+  const b0 = Number.parseInt(fromHex.slice(5, 7), 16);
+  const r1 = Number.parseInt(toHex.slice(1, 3), 16);
+  const g1 = Number.parseInt(toHex.slice(3, 5), 16);
+  const b1 = Number.parseInt(toHex.slice(5, 7), 16);
+  const toByte = (v: number) =>
+    Math.min(255, Math.max(0, Math.round(v)))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${toByte(r0 + (r1 - r0) * k)}${toByte(g0 + (g1 - g0) * k)}${toByte(b0 + (b1 - b0) * k)}`;
+}
+
+function glyphMetricsForTrayState(
+  artworkName: CatArtworkName,
+  facesRight: boolean,
+  glyph: "A" | "한",
+  lookBackDirection: TrayLookBackDirection,
+  clipboardWeight?: Exclude<ClipboardWeightTier, "none">,
+): TrayGlyphMetrics {
+  const key = `${artworkName}:${facesRight ? "R" : "L"}:${glyph}:${lookBackDirection}:${clipboardWeight ?? "none"}`;
+  const cached = glyphMetricsCache.get(key);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const { motion, phaseMs } = artworkMotionAndPhase(artworkName);
+  const lookBack = lookBackForState(lookBackDirection);
+  const headingRadians = facesRight ? 0 : Math.PI;
+  const bodyHex = catCoatHex(glyph, "auto");
+  const farHex = catFarBodyColor(bodyHex);
+  const clipboardFrame: ClipboardComedyFrame =
+    clipboardWeight !== undefined
+      ? {
+          prop: "scroll",
+          weightTier: clipboardWeight,
+          envelope: 1,
+          squish: squishForWeight(clipboardWeight),
+          bounce: 0,
+          wobble: 0,
+        }
+      : REST_CLIPBOARD_COMEDY_FRAME;
+  const viewModel = toViewModel({
+    kind: "show",
+    sequence: 1,
+    observedAtMs: 0,
+    bounds: { x: 0, y: 0, width: 66, height: 62 },
+    catSizePercent: 100,
+    opacityPercent: 100,
+    motion,
+    facesRight,
+    glyph,
+    phaseMs,
+    cat: {
+      bodyColor: bodyHex,
+      farBodyColor: farHex,
+      haloColor: catGlyphColorForBody(glyph, bodyHex),
+      previousGlyph: glyph,
+      startleGlyph: glyph,
+      sourceTransitionProgress: 1,
+      bodyHeadingRadians: headingRadians,
+      facingScaleX: 1,
+      reducedMotion: false,
+      lookBack,
+      tail: null,
+      transition: {
+        active: false,
+        progress: 1,
+        idleWeight: motion === "idle" ? 1 : 0,
+        movingState: motion === "idle" ? "walk" : motion,
+        movingPhase: 0,
+        targetIdle: motion === "idle",
+        idleLookBack: lookBack,
+        idleTail: null,
+        micro: {
+          canonicalProgress: 0,
+          localProgress: 0,
+          pawHaunch: 0,
+          upperTurn: 0,
+          headAlign: 0,
+          quarter: 0,
+          subphase: 0,
+          active: false,
+        },
+      },
+      startle: REST_STARTLE,
+      clipboard: clipboardFrame,
+    },
+  });
+  const glyphScaleFactor = motion === "idle" ? 0.98 : 0.88;
+  const metrics: TrayGlyphMetrics = {
+    centerX: viewModel.glyphs.centerX,
+    centerY: viewModel.glyphs.centerY,
+    em: viewModel.glyphs.currentFontSize * glyphScaleFactor,
+  };
+  glyphMetricsCache.set(key, metrics);
+  return metrics;
+}
+
+export function rasterizeTrayTransitionRgba(
+  width: number,
+  height: number,
+  from: TrayCatIconState,
+  to: TrayCatIconState,
+  progress: number,
+): Buffer {
+  const clamped = Math.min(1, Math.max(0, progress));
+  if (clamped <= 0) {
+    return rasterizeTrayCatRgba(width, height, from);
+  }
+  if (clamped >= 1) {
+    return rasterizeTrayCatRgba(width, height, to);
+  }
+  const kind = classifyTrayTransition(from, to);
+  if (kind === "fade") {
+    return blendTrayRgba(
+      rasterizeTrayCatRgba(width, height, from),
+      rasterizeTrayCatRgba(width, height, to),
+      smoothstep(clamped),
+    );
+  }
+
+  const e = smoothstep(clamped);
+  const fromMotion = artworkMotionAndPhase(from.artworkName);
+  const toMotion = artworkMotionAndPhase(to.artworkName);
+  const idlePose = catPose("idle", 0, false);
+  const { tail: idleTailCommands, body: idleBodyCommands } =
+    splitIdleNearCommands(idlePose.artwork.near);
+
+  let movingMotion: CatMovingState | null = null;
+  let movingPhaseMs = 0;
+  let movingFacesRight = to.facesRight;
+  let movingWeight = 0;
+  let idleWeight = 1;
+  let idleFacesRight = to.facesRight;
+  let idleScaleX = 1;
+  let tailScaleX = 1;
+  let idleLookBack = lookBackForState("none");
+  let activeMovingStateForGlyph: TrayCatIconState | null = null;
+
+  if (
+    fromMotion.motion !== "idle" &&
+    toMotion.motion !== "idle" &&
+    from.facesRight !== to.facesRight
+  ) {
+    // Moving L <-> Moving R: smooth turn-through-centered-upright silhouette!
+    idleWeight = Math.pow(Math.sin(e * Math.PI), 1.85);
+    movingWeight = 1 - idleWeight;
+    const firstHalf = e < 0.5;
+    const active = firstHalf ? fromMotion : toMotion;
+    movingMotion = active.motion as CatMovingState;
+    movingPhaseMs = active.phaseMs;
+    movingFacesRight = firstHalf ? from.facesRight : to.facesRight;
+    idleFacesRight = movingFacesRight;
+    idleScaleX = 0.94 + 0.06 * (1 - idleWeight);
+    tailScaleX = 0;
+    const screenSigned =
+      (from.facesRight ? 1 : -1) * Math.cos(e * Math.PI) * 0.7;
+    idleLookBack = makeScreenLookBackFrame(screenSigned, idleFacesRight);
+    activeMovingStateForGlyph = firstHalf ? from : to;
+  } else if (fromMotion.motion === "idle" && toMotion.motion === "idle") {
+    idleWeight = 1;
+    movingWeight = 0;
+    if (from.facesRight !== to.facesRight) {
+      // Idle L <-> Idle R: tail sweeps cleanly behind body while shoulders & head swivel smoothly across center!
+      const firstHalf = e < 0.5;
+      idleFacesRight = firstHalf ? from.facesRight : to.facesRight;
+      tailScaleX = Math.abs(Math.cos(e * Math.PI));
+      idleScaleX = 1 - 0.14 * Math.sin(e * Math.PI);
+      const fromScreen =
+        signedLookBack(from.lookBackDirection) * (from.facesRight ? 1 : -1);
+      const toScreen =
+        signedLookBack(to.lookBackDirection) * (to.facesRight ? 1 : -1);
+      const baseScreen = fromScreen * (1 - e) + toScreen * e;
+      const swivel =
+        (from.facesRight ? 1 : -1) * Math.sin(e * 2 * Math.PI) * 0.35;
+      const screenSigned = Math.max(
+        -1,
+        Math.min(1, baseScreen + swivel * (1 - Math.abs(baseScreen))),
+      );
+      idleLookBack = makeScreenLookBackFrame(screenSigned, idleFacesRight);
+    } else {
+      // Same-direction idle look-back sweep
+      idleFacesRight = to.facesRight;
+      tailScaleX = 1;
+      idleScaleX = 1;
+      const signed =
+        signedLookBack(from.lookBackDirection) * (1 - e) +
+        signedLookBack(to.lookBackDirection) * e;
+      idleLookBack = makeLookBackFrame(Math.abs(signed), signed >= 0);
+    }
+  } else if (fromMotion.motion === "idle") {
+    // Idle -> Moving (same or opposite direction)
+    idleWeight = 1 - e;
+    movingWeight = e;
+    movingMotion = toMotion.motion as CatMovingState;
+    movingPhaseMs = toMotion.phaseMs;
+    movingFacesRight = to.facesRight;
+    idleFacesRight = from.facesRight;
+    idleScaleX = 1;
+    tailScaleX =
+      from.facesRight !== to.facesRight
+        ? Math.max(0, 1 - e / 0.45)
+        : idleWeight;
+    idleLookBack = makeLookBackFrame(
+      lookBackForState(from.lookBackDirection).amount * Math.max(0, 1 - e * 2),
+      from.lookBackDirection === "right",
+    );
+    activeMovingStateForGlyph = to;
+  } else {
+    // Moving -> Idle (same or opposite direction)
+    idleWeight = e;
+    movingWeight = 1 - e;
+    movingMotion = fromMotion.motion as CatMovingState;
+    movingPhaseMs = fromMotion.phaseMs;
+    movingFacesRight = from.facesRight;
+    idleFacesRight = to.facesRight;
+    idleScaleX = 1;
+    tailScaleX =
+      from.facesRight !== to.facesRight
+        ? Math.max(0, (e - 0.55) / 0.45)
+        : idleWeight;
+    idleLookBack = makeLookBackFrame(
+      lookBackForState(to.lookBackDirection).amount * Math.max(0, (e - 0.5) * 2),
+      to.lookBackDirection === "right",
+    );
+    activeMovingStateForGlyph = from;
+  }
+
+  const movingPose =
+    movingMotion !== null ? catPose(movingMotion, movingPhaseMs, false) : null;
+
+  const sameProp =
+    from.clipboardProp !== undefined &&
+    from.clipboardProp === to.clipboardProp &&
+    from.clipboardWeight !== undefined &&
+    from.clipboardWeight === to.clipboardWeight;
+  const fromSquish = squishForWeight(from.clipboardWeight);
+  const toSquish = squishForWeight(to.clipboardWeight);
+  const blendedSquish = fromSquish + (toSquish - fromSquish) * e;
+  let clipboardFrame: ClipboardComedyFrame = {
+    ...REST_CLIPBOARD_COMEDY_FRAME,
+    squish: blendedSquish,
+  };
+  if (
+    sameProp &&
+    from.clipboardProp !== undefined &&
+    from.clipboardWeight !== undefined
+  ) {
+    clipboardFrame = {
+      prop: from.clipboardProp,
+      weightTier: from.clipboardWeight,
+      envelope: 1,
+      squish: blendedSquish,
+      bounce: 0,
+      wobble: 0,
+    };
+  } else if (
+    from.clipboardProp !== undefined &&
+    from.clipboardWeight !== undefined &&
+    to.clipboardProp === undefined
+  ) {
+    // Prop -> none: fade out smoothly over the full transition instead of disappearing abruptly at e = 0.5.
+    clipboardFrame = {
+      prop: from.clipboardProp,
+      weightTier: from.clipboardWeight,
+      envelope: Math.max(0, 1 - e),
+      squish: blendedSquish,
+      bounce: 0,
+      wobble: 0,
+    };
+  } else if (
+    from.clipboardProp === undefined &&
+    to.clipboardProp !== undefined &&
+    to.clipboardWeight !== undefined
+  ) {
+    // None -> prop: fade in smoothly over the full transition.
+    clipboardFrame = {
+      prop: to.clipboardProp,
+      weightTier: to.clipboardWeight,
+      envelope: Math.max(0, e),
+      squish: blendedSquish,
+      bounce: 0,
+      wobble: 0,
+    };
+  } else if (
+    e < 0.5 &&
+    from.clipboardProp !== undefined &&
+    from.clipboardWeight !== undefined
+  ) {
+    clipboardFrame = {
+      prop: from.clipboardProp,
+      weightTier: from.clipboardWeight,
+      envelope: Math.max(0, 1 - e * 2),
+      squish: blendedSquish,
+      bounce: 0,
+      wobble: 0,
+    };
+  } else if (
+    e >= 0.5 &&
+    to.clipboardProp !== undefined &&
+    to.clipboardWeight !== undefined
+  ) {
+    clipboardFrame = {
+      prop: to.clipboardProp,
+      weightTier: to.clipboardWeight,
+      envelope: Math.max(0, (e - 0.5) * 2),
+      squish: blendedSquish,
+      bounce: 0,
+      wobble: 0,
+    };
+  }
+
+  const trFrame: CatTransitionFrame | null =
+    idleWeight > 0.001 && movingWeight > 0.001 && movingMotion !== null
+      ? {
+          active: true,
+          progress: idleWeight,
+          idleWeight,
+          movingState: movingMotion,
+          movingPhase: 0,
+          targetIdle: true,
+          idleLookBack,
+          idleTail: null,
+          micro: {
+            canonicalProgress: 0,
+            localProgress: 0,
+            pawHaunch: 0,
+            upperTurn: 0,
+            headAlign: 0,
+            quarter: 0,
+            subphase: 0,
+            active: false,
+          },
+        }
+      : null;
+
+  const farSvgLayers: Poly[][] = [];
+  const nearSvgLayers: Poly[][] = [];
+
+  if (movingWeight > 0.001 && movingPose !== null) {
+    const movHeading = movingFacesRight ? 0 : Math.PI;
+    const mapMov = (part: "far" | "near") => (pt: Point): Point => {
+      let rendered = catRenderPoint(pt, movingPose, {
+        part,
+        facingRight: movingFacesRight,
+        facingScaleX: 1,
+        headingRadians: movHeading,
+        lookBack: lookBackForState("none"),
+        tail: null,
+        startle: REST_STARTLE,
+      });
+      if (trFrame !== null) {
+        rendered = applyCatTransitionPoint(rendered, trFrame, false);
+      }
+      return catPointToSvg(applyClipboardLoadPoint(rendered, clipboardFrame));
+    };
+    farSvgLayers.push(
+      flattenPath(catRenderedPathData(movingPose.artwork.far, mapMov("far"))),
+    );
+    nearSvgLayers.push(
+      flattenPath(catRenderedPathData(movingPose.artwork.near, mapMov("near"))),
+    );
+  }
+
+  if (idleWeight > 0.001) {
+    const idleHeading = idleFacesRight ? 0 : Math.PI;
+    const mapIdle = (part: "far" | "near") => (pt: Point): Point => {
+      let rendered = catRenderPoint(pt, idlePose, {
+        part,
+        facingRight: idleFacesRight,
+        facingScaleX: idleScaleX,
+        headingRadians: idleHeading,
+        lookBack: idleLookBack,
+        tail: null,
+        startle: REST_STARTLE,
+      });
+      if (trFrame !== null) {
+        rendered = applyCatTransitionPoint(rendered, trFrame, true);
+      }
+      return catPointToSvg(applyClipboardLoadPoint(rendered, clipboardFrame));
+    };
+    farSvgLayers.push(
+      flattenPath(catRenderedPathData(idlePose.artwork.far, mapIdle("far"))),
+    );
+    nearSvgLayers.push(
+      flattenPath(catRenderedPathData(idleBodyCommands, mapIdle("near"))),
+    );
+    if (tailScaleX > 0.04 && idleTailCommands.length > 0) {
+      nearSvgLayers.push(
+        flattenPath(
+          catRenderedPathData(idleTailCommands, (pt: Point): Point => {
+            const tuckedPt: Point = {
+              x: 15 + (pt.x - 15) * tailScaleX,
+              y: pt.y,
+            };
+            let rendered = catRenderPoint(tuckedPt, idlePose, {
+              part: "near",
+              facingRight: idleFacesRight,
+              facingScaleX: idleScaleX,
+              headingRadians: idleHeading,
+              lookBack: idleLookBack,
+              tail: null,
+              startle: REST_STARTLE,
+            });
+            if (trFrame !== null) {
+              rendered = applyCatTransitionPoint(rendered, trFrame, true);
+            }
+            return catPointToSvg(
+              applyClipboardLoadPoint(rendered, clipboardFrame),
+            );
+          }),
+        ),
+      );
+    }
+  }
+
+  // Anchor clipboard props cleanly onto the dominant pose (centered idle torso at midpoint!)
+  const useIdleForProps = idleWeight >= 0.52 || movingPose === null;
+  const propPose = useIdleForProps ? idlePose : movingPose;
+  const propFacesRight = useIdleForProps ? idleFacesRight : movingFacesRight;
+  const propHeading = propFacesRight ? 0 : Math.PI;
+  const rawPropAnchors = sourcePropAnchorsForPose(propPose);
+  const mapPropAnchor = (pt: Point): Point => {
+    let rendered = catRenderPoint(pt, propPose, {
+      part: "near",
+      facingRight: propFacesRight,
+      facingScaleX: useIdleForProps ? idleScaleX : 1,
+      headingRadians: propHeading,
+      lookBack: useIdleForProps ? idleLookBack : lookBackForState("none"),
+      tail: null,
+      startle: REST_STARTLE,
+    });
+    if (trFrame !== null) {
+      rendered = applyCatTransitionPoint(rendered, trFrame, useIdleForProps);
+    }
+    return catPointToSvg(applyClipboardLoadPoint(rendered, clipboardFrame));
+  };
+  const propsModel = buildClipboardPropsModel(clipboardFrame, {
+    mouth: mapPropAnchor(rawPropAnchors.mouth),
+    faceBridge: mapPropAnchor(rawPropAnchors.faceBridge),
+    saddle: mapPropAnchor(rawPropAnchors.saddle),
+    facesRight: propFacesRight,
+    isIdle: useIdleForProps,
+  });
+
+  const parcelPolysSvg = propsModel.parcelPath
+    ? flattenPath(propsModel.parcelPath)
+    : [];
+  const primaryPolysSvg = propsModel.primaryPath
+    ? flattenPath(propsModel.primaryPath)
+    : [];
+  const rawBounds = polygonBounds([
+    ...farSvgLayers.flat(),
+    ...nearSvgLayers.flat(),
+    ...parcelPolysSvg,
+    ...primaryPolysSvg,
+  ]);
+  const maxHalfX = Math.max(
+    14.8,
+    15 - rawBounds.minX + 0.6,
+    rawBounds.maxX - 15 + 0.6,
+  );
+  const bounds = {
+    minX: 15 - maxHalfX,
+    maxX: 15 + maxHalfX,
+    minY: Math.min(3.2, rawBounds.minY - 0.5),
+    maxY: Math.max(25.0, rawBounds.maxY + 0.5),
+  };
+  const marginPx = Math.max(0.8, Math.min(width, height) * 0.04);
+  const spanX = bounds.maxX - bounds.minX;
+  const spanY = bounds.maxY - bounds.minY;
+  const scale = Math.min(
+    (width - marginPx * 2) / spanX,
+    (height - marginPx * 2) / spanY,
+  );
+  const midX = (bounds.minX + bounds.maxX) / 2;
+  const midY = (bounds.minY + bounds.maxY) / 2;
+  const mapPoint = (x: number, y: number): readonly [number, number] => [
+    width / 2 + (x - midX) * scale,
+    height / 2 + (y - midY) * scale,
+  ];
+  const mapPolys = (polys: readonly Poly[]): Poly[] =>
+    polys.map((poly) => poly.map(([x, y]) => mapPoint(x, y)));
+
+  const farLayersPx = farSvgLayers.map(mapPolys);
+  const nearLayersPx = nearSvgLayers.map(mapPolys);
+  const allPolysPx = [...farLayersPx.flat(), ...nearLayersPx.flat()];
+
+  const sub = 4;
+  const subW = width * sub;
+  const subH = height * sub;
+  const subPixels = new Float32Array(subW * subH * 4);
+  const strokeMask = new Uint8Array(subW * subH);
+  const farMask = new Uint8Array(subW * subH);
+  const nearMask = new Uint8Array(subW * subH);
+  const glyphMask = new Uint8Array(subW * subH);
+
+  const fromBodyHex = catCoatHex(from.glyph, from.catColor ?? "auto");
+  const toBodyHex = catCoatHex(to.glyph, to.catColor ?? "auto");
+  const bodyHex = lerpHexColor(fromBodyHex, toBodyHex, e);
+  const farHex = catFarBodyColor(bodyHex);
+  const edgeHex = catEdgeColorForBody(bodyHex);
+  const strokeHalfPx = Math.max(0.65, 0.52 * scale);
+
+  // Outer silhouette border underneath opaque union fills -> crisp border, zero internal seams!
+  paintStrokedPolygons(strokeMask, subW, subH, sub, allPolysPx, strokeHalfPx);
+  compositeMask(subPixels, strokeMask, hexToRgba(edgeHex, 1));
+
+  for (const layer of farLayersPx) {
+    paintUnionPolygonsOr(farMask, subW, subH, sub, layer);
+  }
+  compositeMask(subPixels, farMask, hexToRgba(farHex, 1));
+
+  for (const layer of nearLayersPx) {
+    paintUnionPolygonsOr(nearMask, subW, subH, sub, layer);
+  }
+  compositeMask(subPixels, nearMask, hexToRgba(bodyHex, 1));
+
+  // Crisp upright glyph smoothly gliding along the torso center, clipped strictly to nearMask!
+  const drawGlyph = (glyph: "A" | "한", alpha: number): void => {
+    if (alpha <= 0.02) {
+      return;
+    }
+    const resolveBlendedMetrics = (
+      artworkName: CatArtworkName,
+      facesRight: boolean,
+    ): TrayGlyphMetrics => {
+      if (from.clipboardWeight === to.clipboardWeight) {
+        return glyphMetricsForTrayState(
+          artworkName,
+          facesRight,
+          glyph,
+          "none",
+          from.clipboardWeight,
+        );
+      }
+      const fromM = glyphMetricsForTrayState(
+        artworkName,
+        facesRight,
+        glyph,
+        "none",
+        from.clipboardWeight,
+      );
+      const toM = glyphMetricsForTrayState(
+        artworkName,
+        facesRight,
+        glyph,
+        "none",
+        to.clipboardWeight,
+      );
+      return {
+        centerX: fromM.centerX + (toM.centerX - fromM.centerX) * e,
+        centerY: fromM.centerY + (toM.centerY - fromM.centerY) * e,
+        em: fromM.em + (toM.em - fromM.em) * e,
+      };
+    };
+    const idleMetrics = resolveBlendedMetrics("idleNeutral", idleFacesRight);
+    let centerX = idleMetrics.centerX;
+    let centerY = idleMetrics.centerY;
+    let em = idleMetrics.em;
+    if (activeMovingStateForGlyph !== null && movingWeight > 0.001) {
+      const movMetrics = resolveBlendedMetrics(
+        activeMovingStateForGlyph.artworkName,
+        movingFacesRight,
+      );
+      centerX = movMetrics.centerX * movingWeight + idleMetrics.centerX * idleWeight;
+      centerY = movMetrics.centerY * movingWeight + idleMetrics.centerY * idleWeight;
+      em = movMetrics.em * movingWeight + idleMetrics.em * idleWeight;
+    }
+    const glyphCommands = glyph === "A" ? LATIN_A_VECTOR : KOREAN_HAN_VECTOR;
+    const glyphSvg = catRenderedPathData(glyphCommands, (point: Point) => ({
+      x: centerX + point.x * em,
+      y: centerY + point.y * em,
+    }));
+    const glyphPolys = mapPolys(flattenPath(glyphSvg));
+    glyphMask.fill(0);
+    paintFilledPolygonsOr(glyphMask, subW, subH, sub, glyphPolys);
+    for (let i = 0; i < glyphMask.length; i += 1) {
+      glyphMask[i] = glyphMask[i]! & nearMask[i]!;
+    }
+    compositeMask(
+      subPixels,
+      glyphMask,
+      hexToRgba(catGlyphColorForBody(glyph, bodyHex), alpha),
+    );
+  };
+
+  if (from.glyph === to.glyph) {
+    if (from.glyph === "A" || from.glyph === "한") {
+      drawGlyph(from.glyph, 1);
+    }
+  } else {
+    if (e < 0.5 && (from.glyph === "A" || from.glyph === "한")) {
+      drawGlyph(from.glyph, 1 - e * 2);
+    } else if (e >= 0.5 && (to.glyph === "A" || to.glyph === "한")) {
+      drawGlyph(to.glyph, (e - 0.5) * 2);
+    }
+  }
+
+  if (propsModel.opacity > 0.02) {
+    const propAlpha = Math.min(1, Math.max(0, propsModel.opacity));
+    const propEdgeRgba = hexToRgba("#2B3442", propAlpha);
+    const propMask = strokeMask;
+    if (propsModel.parcelPath) {
+      const parcelPolys = mapPolys(parcelPolysSvg);
+      paintFilledPolygons(propMask, subW, subH, sub, parcelPolys);
+      compositeMask(
+        subPixels,
+        propMask,
+        hexToRgba(propsModel.parcelFill, propAlpha),
+      );
+      if (propsModel.parcelDetailPath) {
+        paintFilledPolygons(
+          propMask,
+          subW,
+          subH,
+          sub,
+          mapPolys(flattenPath(propsModel.parcelDetailPath)),
+        );
+        compositeMask(
+          subPixels,
+          propMask,
+          hexToRgba(propsModel.parcelDetailFill, propAlpha),
+        );
+      }
+      paintStrokedPolygons(
+        propMask,
+        subW,
+        subH,
+        sub,
+        parcelPolys,
+        strokeHalfPx * 0.85,
+      );
+      compositeMask(subPixels, propMask, propEdgeRgba);
+    }
+    if (propsModel.primaryPath) {
+      const primaryPolys = mapPolys(primaryPolysSvg);
+      paintFilledPolygons(propMask, subW, subH, sub, primaryPolys);
+      compositeMask(
+        subPixels,
+        propMask,
+        hexToRgba(propsModel.primaryFill, propAlpha),
+      );
+      if (propsModel.detailPath) {
+        paintFilledPolygons(
+          propMask,
+          subW,
+          subH,
+          sub,
+          mapPolys(flattenPath(propsModel.detailPath)),
+        );
+        compositeMask(
+          subPixels,
+          propMask,
+          hexToRgba(propsModel.detailFill, propAlpha),
+        );
+      }
+      paintStrokedPolygons(
+        propMask,
+        subW,
+        subH,
+        sub,
+        primaryPolys,
+        strokeHalfPx * 0.75,
+      );
+      compositeMask(subPixels, propMask, propEdgeRgba);
+    }
+  }
+
+  return downsampleSubPixels(subPixels, width, height, sub);
+}
+
+function downsampleSubPixels(
+  subPixels: Float32Array,
+  width: number,
+  height: number,
+  sub: number,
+  alphaScale = 1,
+): Buffer {
+  const subW = width * sub;
+  const out = Buffer.alloc(width * height * 4);
+  const invSamples = 1 / (sub * sub);
+  for (let py = 0; py < height; py += 1) {
+    for (let px = 0; px < width; px += 1) {
+      let pr = 0;
+      let pg = 0;
+      let pb = 0;
+      let pa = 0;
+      for (let oy = 0; oy < sub; oy += 1) {
+        const rowOffset = ((py * sub + oy) * subW + px * sub) * 4;
+        for (let ox = 0; ox < sub; ox += 1) {
+          const idx = rowOffset + ox * 4;
+          pr += subPixels[idx]!;
+          pg += subPixels[idx + 1]!;
+          pb += subPixels[idx + 2]!;
+          pa += subPixels[idx + 3]!;
+        }
+      }
+      pr *= invSamples;
+      pg *= invSamples;
+      pb *= invSamples;
+      pa *= invSamples;
+      const outIdx = (py * width + px) * 4;
+      if (pa <= 1e-4) {
+        out[outIdx] = 0;
+        out[outIdx + 1] = 0;
+        out[outIdx + 2] = 0;
+        out[outIdx + 3] = 0;
+      } else {
+        out[outIdx] = Math.min(255, Math.round((pr / pa) * 255));
+        out[outIdx + 1] = Math.min(255, Math.round((pg / pa) * 255));
+        out[outIdx + 2] = Math.min(255, Math.round((pb / pa) * 255));
+        out[outIdx + 3] = Math.min(255, Math.round(pa * alphaScale * 255));
+      }
+    }
+  }
+  return out;
+}
 
 export function rasterizeTrayCatRgba(
   width: number,
@@ -649,24 +1708,7 @@ export function rasterizeTrayCatRgba(
   const edgeHex = catEdgeColorForBody(bodyHex);
   const alphaScale = state.enabled ? 1 : 0.45;
 
-  const clipboardFrame =
-    state.enabled &&
-    state.clipboardProp !== undefined &&
-    state.clipboardWeight !== undefined
-      ? {
-          prop: state.clipboardProp,
-          weightTier: state.clipboardWeight,
-          envelope: 1,
-          squish:
-            state.clipboardWeight === "heavy"
-              ? 1
-              : state.clipboardWeight === "medium"
-                ? 0.45
-                : 0,
-          bounce: 0,
-          wobble: 0,
-        }
-      : REST_CLIPBOARD_COMEDY_FRAME;
+  const clipboardFrame = clipboardFrameForState(state);
 
   const headingRadians = state.facesRight ? 0 : Math.PI;
   const farSvg = catRenderedPathData(pose.artwork.far, (point) =>
@@ -776,101 +1818,67 @@ export function rasterizeTrayCatRgba(
   const subPixels = new Float32Array(subW * subH * 4);
   const mask = new Uint8Array(subW * subH);
 
-  const bodyRgba = hexToRgba(bodyHex, alphaScale);
-  const farRgba = hexToRgba(farHex, alphaScale);
-  const edgeRgba = hexToRgba(edgeHex, alphaScale);
-  const strokeHalfPx = Math.max(0.55, 0.42 * scale);
+  // Composite all layers at full opacity so opaque fills mask inner stroke halves cleanly,
+  // then apply alphaScale uniformly on final downsample (avoids dark alpha-compounded rings when disabled).
+  const bodyRgba = hexToRgba(bodyHex, 1);
+  const farRgba = hexToRgba(farHex, 1);
+  const edgeRgba = hexToRgba(edgeHex, 1);
+  const strokeHalfPx = Math.max(0.65, 0.52 * scale);
 
-  paintFilledPolygons(mask, subW, subH, sub, farPolys);
-  compositeMask(subPixels, mask, farRgba);
-  paintStrokedPolygons(mask, subW, subH, sub, farPolys, strokeHalfPx);
+  // Outer silhouette border underneath opaque body fills — matches desktop renderer and transition frames with zero end-of-turn flash!
+  paintStrokedPolygons(
+    mask,
+    subW,
+    subH,
+    sub,
+    [...farPolys, ...nearPolys],
+    strokeHalfPx,
+  );
   compositeMask(subPixels, mask, edgeRgba);
 
-  paintFilledPolygons(mask, subW, subH, sub, nearPolys);
-  compositeMask(subPixels, mask, bodyRgba);
+  mask.fill(0);
+  paintUnionPolygonsOr(mask, subW, subH, sub, farPolys);
+  compositeMask(subPixels, mask, farRgba);
+
+  const nearMask = new Uint8Array(subW * subH);
+  paintUnionPolygonsOr(nearMask, subW, subH, sub, nearPolys);
+  compositeMask(subPixels, nearMask, bodyRgba);
 
   if (activeGlyph === "A" || activeGlyph === "한") {
-    const viewModel = toViewModel({
-      kind: "show",
-      sequence: 1,
-      observedAtMs: 0,
-      bounds: { x: 0, y: 0, width: 66, height: 62 },
-      catSizePercent: 100,
-      opacityPercent: 100,
-      motion,
-      facesRight: state.facesRight,
-      glyph: activeGlyph,
-      phaseMs,
-      cat: {
-        bodyColor: bodyHex,
-        farBodyColor: farHex,
-        haloColor: catGlyphColorForBody(activeGlyph, bodyHex),
-        previousGlyph: activeGlyph,
-        startleGlyph: activeGlyph,
-        sourceTransitionProgress: 1,
-        bodyHeadingRadians: headingRadians,
-        facingScaleX: 1,
-        reducedMotion: false,
-        lookBack,
-        tail: null,
-        transition: {
-          active: false,
-          progress: 1,
-          idleWeight: motion === "idle" ? 1 : 0,
-          movingState: motion === "idle" ? "walk" : motion,
-          movingPhase: 0,
-          targetIdle: motion === "idle",
-          idleLookBack: lookBack,
-          idleTail: null,
-          micro: {
-            canonicalProgress: 0,
-            localProgress: 0,
-            pawHaunch: 0,
-            upperTurn: 0,
-            headAlign: 0,
-            quarter: 0,
-            subphase: 0,
-            active: false,
-          },
-        },
-        startle: REST_STARTLE,
-        clipboard: clipboardFrame,
-      },
-    });
+    const metrics = glyphMetricsForTrayState(
+      state.artworkName,
+      state.facesRight,
+      activeGlyph,
+      state.lookBackDirection,
+      state.enabled ? state.clipboardWeight : undefined,
+    );
     const glyphCommands =
       activeGlyph === "A" ? LATIN_A_VECTOR : KOREAN_HAN_VECTOR;
-    const glyphScaleFactor = motion === "idle" ? 0.98 : 0.88;
-    const glyphEm = viewModel.glyphs.currentFontSize * glyphScaleFactor;
     const glyphSvg = catRenderedPathData(glyphCommands, (point: Point) => ({
-      x: viewModel.glyphs.centerX + point.x * glyphEm,
-      y: viewModel.glyphs.centerY + point.y * glyphEm,
+      x: metrics.centerX + point.x * metrics.em,
+      y: metrics.centerY + point.y * metrics.em,
     }));
     const glyphPolys = mapPolys(flattenPath(glyphSvg));
-    const clipMask = new Uint8Array(subW * subH);
-    paintFilledPolygons(clipMask, subW, subH, sub, nearPolys);
     paintFilledPolygons(mask, subW, subH, sub, glyphPolys);
     for (let i = 0; i < mask.length; i += 1) {
-      mask[i] = mask[i]! & clipMask[i]!;
+      mask[i] = mask[i]! & nearMask[i]!;
     }
     compositeMask(
       subPixels,
       mask,
-      hexToRgba(catGlyphColorForBody(activeGlyph, bodyHex), alphaScale),
+      hexToRgba(catGlyphColorForBody(activeGlyph, bodyHex), 1),
     );
   }
 
-  paintStrokedPolygons(mask, subW, subH, sub, nearPolys, strokeHalfPx);
-  compositeMask(subPixels, mask, edgeRgba);
-
   if (propsModel.opacity > 0) {
-    const propEdgeRgba = hexToRgba("#2B3442", alphaScale);
+    const propEdgeRgba = hexToRgba("#2B3442", 1);
     if (propsModel.parcelPath) {
       const parcelPolys = mapPolys(parcelPolysSvg);
       paintFilledPolygons(mask, subW, subH, sub, parcelPolys);
       compositeMask(
         subPixels,
         mask,
-        hexToRgba(propsModel.parcelFill, alphaScale),
+        hexToRgba(propsModel.parcelFill, 1),
       );
       if (propsModel.parcelDetailPath) {
         paintFilledPolygons(
@@ -883,7 +1891,7 @@ export function rasterizeTrayCatRgba(
         compositeMask(
           subPixels,
           mask,
-          hexToRgba(propsModel.parcelDetailFill, alphaScale),
+          hexToRgba(propsModel.parcelDetailFill, 1),
         );
       }
       paintStrokedPolygons(
@@ -902,7 +1910,7 @@ export function rasterizeTrayCatRgba(
       compositeMask(
         subPixels,
         mask,
-        hexToRgba(propsModel.primaryFill, alphaScale),
+        hexToRgba(propsModel.primaryFill, 1),
       );
       if (propsModel.detailPath) {
         paintFilledPolygons(
@@ -915,7 +1923,7 @@ export function rasterizeTrayCatRgba(
         compositeMask(
           subPixels,
           mask,
-          hexToRgba(propsModel.detailFill, alphaScale),
+          hexToRgba(propsModel.detailFill, 1),
         );
       }
       paintStrokedPolygons(
@@ -930,43 +1938,19 @@ export function rasterizeTrayCatRgba(
     }
   }
 
-  const out = Buffer.alloc(width * height * 4);
-  const invSamples = 1 / (sub * sub);
-  for (let py = 0; py < height; py += 1) {
-    for (let px = 0; px < width; px += 1) {
-      let pr = 0;
-      let pg = 0;
-      let pb = 0;
-      let pa = 0;
-      for (let oy = 0; oy < sub; oy += 1) {
-        const rowOffset = ((py * sub + oy) * subW + px * sub) * 4;
-        for (let ox = 0; ox < sub; ox += 1) {
-          const idx = rowOffset + ox * 4;
-          pr += subPixels[idx]!;
-          pg += subPixels[idx + 1]!;
-          pb += subPixels[idx + 2]!;
-          pa += subPixels[idx + 3]!;
-        }
-      }
-      pr *= invSamples;
-      pg *= invSamples;
-      pb *= invSamples;
-      pa *= invSamples;
-      const outIdx = (py * width + px) * 4;
-      if (pa <= 1e-4) {
-        out[outIdx] = 0;
-        out[outIdx + 1] = 0;
-        out[outIdx + 2] = 0;
-        out[outIdx + 3] = 0;
-      } else {
-        out[outIdx] = Math.min(255, Math.round((pr / pa) * 255));
-        out[outIdx + 1] = Math.min(255, Math.round((pg / pa) * 255));
-        out[outIdx + 2] = Math.min(255, Math.round((pb / pa) * 255));
-        out[outIdx + 3] = Math.min(255, Math.round(pa * 255));
-      }
-    }
+  return downsampleSubPixels(subPixels, width, height, sub, alphaScale);
+}
+
+function paintUnionPolygonsOr(
+  mask: Uint8Array,
+  subW: number,
+  subH: number,
+  sub: number,
+  polys: readonly Poly[],
+): void {
+  for (const poly of polys) {
+    paintFilledPolygonsOr(mask, subW, subH, sub, [poly]);
   }
-  return out;
 }
 
 function paintFilledPolygons(
@@ -977,6 +1961,16 @@ function paintFilledPolygons(
   polys: readonly Poly[],
 ): void {
   mask.fill(0);
+  paintFilledPolygonsOr(mask, subW, subH, sub, polys);
+}
+
+function paintFilledPolygonsOr(
+  mask: Uint8Array,
+  subW: number,
+  subH: number,
+  sub: number,
+  polys: readonly Poly[],
+): void {
   const crossings: Array<{ x: number; dir: number }> = [];
   for (let sy = 0; sy < subH; sy += 1) {
     const y = (sy + 0.5) / sub;

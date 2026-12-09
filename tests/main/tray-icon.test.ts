@@ -7,11 +7,15 @@ import { defaultSettings } from "../../src/domain/settings";
 import { REST_CAT_FRAME } from "../helpers/cat-frame";
 import {
   TRAY_MOTION_DWELL_MS,
+  TRAY_POSE_MORPH_DURATION_MS,
   TRAY_TRANSITION_DURATION_MS,
+  TRAY_TURN_DURATION_MS,
   TrayIconCache,
   TrayIconTransitioner,
   blendTrayRgba,
+  classifyTrayTransition,
   rasterizeTrayCatRgba,
+  rasterizeTrayTransitionRgba,
   renderTrayCatPngPair,
   trayIconKey,
   trayIconStateFromFrame,
@@ -460,5 +464,280 @@ describe("live tray cat icon", () => {
     expect(trayIconKey("darwin", state)).toBe(
       "darwin:1:idleNeutral:none:R:한",
     );
+  });
+
+  it("renders solid geometric intermediate turn frames (no ghost crossfade, no winding holes, no clipping) and caches repeated turns", () => {
+    const walkLeft = {
+      enabled: true,
+      artworkName: "walkReach" as const,
+      facesRight: false,
+      glyph: "한" as const,
+      lookBackDirection: "none" as const,
+    };
+    const walkRight = { ...walkLeft, facesRight: true };
+    const idleLeft = { ...walkLeft, artworkName: "idleNeutral" as const };
+    const idleRight = { ...idleLeft, facesRight: true };
+    const idleLookLeft = { ...idleRight, lookBackDirection: "left" as const };
+    const walkRightLatin = { ...walkRight, glyph: "A" as const };
+
+    // Transition classification
+    expect(classifyTrayTransition(walkLeft, walkRight)).toBe("turn");
+    expect(classifyTrayTransition(idleLeft, idleRight)).toBe("turn");
+    expect(classifyTrayTransition(idleLeft, walkRight)).toBe("turn");
+    expect(classifyTrayTransition(idleRight, walkRight)).toBe("morph");
+    expect(classifyTrayTransition(idleRight, idleLookLeft)).toBe("morph");
+    expect(classifyTrayTransition(walkRight, walkRightLatin)).toBe("fade");
+
+    // 1. Mid-turn geometric frame (walk L -> walk R at 50%) is a crisp, centered upright turn silhouette,
+    // NOT a ghosted double-exposure blend of walkLeft + walkRight!
+    const midTurn = rasterizeTrayTransitionRgba(44, 40, walkLeft, walkRight, 0.5);
+    const rawCrossfade = blendTrayRgba(
+      rasterizeTrayCatRgba(44, 40, walkLeft),
+      rasterizeTrayCatRgba(44, 40, walkRight),
+      0.5,
+    );
+    expect(sha256(midTurn)).not.toBe(sha256(rawCrossfade));
+
+    const opaqueBounds = (rgba: Buffer, w: number, h: number) => {
+      let minX = w;
+      let maxX = -1;
+      let minY = h;
+      let maxY = -1;
+      for (let y = 0; y < h; y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          if ((rgba[(y * w + x) * 4 + 3] ?? 0) >= 200) {
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y);
+            maxY = Math.max(maxY, y);
+          }
+        }
+      }
+      return { minX, maxX, minY, maxY, width: maxX - minX + 1, height: maxY - minY + 1 };
+    };
+    const walkBounds = opaqueBounds(rasterizeTrayCatRgba(44, 40, walkLeft), 44, 40);
+    const midBounds = opaqueBounds(midTurn, 44, 40);
+    // Turning cat pulls horizontally inward and rises taller through the upright center silhouette!
+    expect(midBounds.width).toBeLessThan(walkBounds.width - 6);
+    expect(midBounds.height).toBeGreaterThan(walkBounds.height + 4);
+    // Midpoint is horizontally symmetric around x = 22 (no sticking-out side tail)
+    expect(Math.abs((midBounds.minX + midBounds.maxX) / 2 - 21.5)).toBeLessThanOrEqual(1.5);
+
+    // 2. Opposite-direction idle L -> walk R morph must stay solid inside the torso (no opposite-winding transparent hole!)
+    const midOpposite = rasterizeTrayTransitionRgba(44, 40, idleLeft, walkRight, 0.45);
+    let solidTorsoPixels = 0;
+    for (let y = 20; y <= 28; y += 1) {
+      for (let x = 19; x <= 24; x += 1) {
+        if ((midOpposite[(y * 44 + x) * 4 + 3] ?? 0) >= 240) {
+          solidTorsoPixels += 1;
+        }
+      }
+    }
+    expect(solidTorsoPixels).toBeGreaterThanOrEqual(48);
+
+    // 3. Heavy clipboard prop during direction turn stays completely unclipped across all intermediate frames
+    const heavyLeft = {
+      ...walkLeft,
+      clipboardProp: "scroll" as const,
+      clipboardWeight: "heavy" as const,
+    };
+    const heavyRight = { ...heavyLeft, facesRight: true };
+    for (const p of [0.15, 0.35, 0.5, 0.65, 0.85]) {
+      const frame = rasterizeTrayTransitionRgba(44, 40, heavyLeft, heavyRight, p);
+      for (let y = 0; y < 40; y += 1) {
+        expect(frame[(y * 44 + 0) * 4 + 3]).toBeLessThan(210);
+        expect(frame[(y * 44 + 43) * 4 + 3]).toBeLessThan(210);
+      }
+    }
+
+    // 4. TrayIconTransitioner plays >= 10 distinct intermediate geometric frames on a L -> R turn
+    // and reuses cached turn frames on repeated L -> R turns!
+    const applied: Array<{ png1x: Buffer; png2x: Buffer }> = [];
+    const buildImage = vi.fn((pair: { png1x: Buffer; png2x: Buffer }) => pair);
+    const cache = new TrayIconCache("darwin", buildImage);
+    const transitioner = new TrayIconTransitioner(
+      "darwin",
+      cache,
+      buildImage,
+      (image) => applied.push(image),
+      walkLeft,
+    );
+
+    transitioner.transitionTo(walkRight, false);
+    vi.advanceTimersByTime(TRAY_MOTION_DWELL_MS + TRAY_TURN_DURATION_MS + 60);
+    expect(applied.length).toBeGreaterThanOrEqual(11);
+    const uniqueHashes = new Set(applied.map((img) => sha256(img.png2x)));
+    expect(uniqueHashes.size).toBeGreaterThanOrEqual(10);
+    expect(sha256(applied.at(-1)!.png2x)).toBe(sha256(cache.get(walkRight).png2x));
+
+    // Turn back R -> L, then repeat L -> R: second L -> R turn should hit cache with ZERO new buildImage calls!
+    transitioner.transitionTo(walkLeft, false);
+    vi.advanceTimersByTime(TRAY_MOTION_DWELL_MS + TRAY_TURN_DURATION_MS + 60);
+    const buildsAfterBothWays = buildImage.mock.calls.length;
+    transitioner.transitionTo(walkRight, false);
+    vi.advanceTimersByTime(TRAY_MOTION_DWELL_MS + TRAY_TURN_DURATION_MS + 60);
+    expect(buildImage.mock.calls.length).toBe(buildsAfterBothWays);
+
+    // 5. Same-direction pose morph (idle R -> walk R) runs over TRAY_POSE_MORPH_DURATION_MS
+    transitioner.transitionTo(idleRight, false);
+    vi.advanceTimersByTime(TRAY_MOTION_DWELL_MS + TRAY_POSE_MORPH_DURATION_MS + 60);
+    expect(sha256(applied.at(-1)!.png2x)).toBe(sha256(cache.get(idleRight).png2x));
+
+    // 6. Mid-turn reversal smoothly unwinds back to origin without throwing or leaking timers
+    transitioner.transitionTo(walkLeft, false);
+    vi.advanceTimersByTime(TRAY_MOTION_DWELL_MS + TRAY_TURN_DURATION_MS / 2);
+    const midCount = applied.length;
+    transitioner.transitionTo(idleRight, false);
+    vi.advanceTimersByTime(TRAY_MOTION_DWELL_MS + TRAY_TURN_DURATION_MS + 60);
+    expect(applied.length).toBeGreaterThan(midCount);
+    expect(sha256(applied.at(-1)!.png2x)).toBe(sha256(cache.get(idleRight).png2x));
+    expect(vi.getTimerCount()).toBe(0);
+
+    transitioner.destroy();
+  });
+
+  it("keeps screen-space head turns symmetric, front paws solid, disabled alpha uniform, heavy squish continuous, and early interruptions clean", () => {
+    const headCentroidX = (rgba: Buffer, w: number, h: number) => {
+      let sumX = 0;
+      let count = 0;
+      for (let y = 0; y < Math.floor(h * 0.45); y += 1) {
+        for (let x = 0; x < w; x += 1) {
+          if ((rgba[(y * w + x) * 4 + 3] ?? 0) >= 160) {
+            sumX += x;
+            count += 1;
+          }
+        }
+      }
+      return sumX / Math.max(1, count);
+    };
+
+    const walkLeft = {
+      enabled: true,
+      artworkName: "walkReach" as const,
+      facesRight: false,
+      glyph: "한" as const,
+      lookBackDirection: "none" as const,
+    };
+    const walkRight = { ...walkLeft, facesRight: true };
+    // 1. Walk L -> R head centroid passes smoothly from LEFT (< 21.5) -> center (~21.5) -> RIGHT (> 21.5)
+    const lrEarly = headCentroidX(rasterizeTrayTransitionRgba(44, 40, walkLeft, walkRight, 4 / 12), 44, 40);
+    const lrMid = headCentroidX(rasterizeTrayTransitionRgba(44, 40, walkLeft, walkRight, 6 / 12), 44, 40);
+    const lrLate = headCentroidX(rasterizeTrayTransitionRgba(44, 40, walkLeft, walkRight, 8 / 12), 44, 40);
+    expect(lrEarly).toBeLessThan(lrMid);
+    expect(lrLate).toBeGreaterThan(lrMid);
+
+    // Idle L -> R has no midpoint head-teleport jump (<= 1.2 px between step 5 and step 6)
+    const idleLeft = { ...walkLeft, artworkName: "idleNeutral" as const };
+    const idleRight = { ...idleLeft, facesRight: true };
+    const idleStep5 = headCentroidX(rasterizeTrayTransitionRgba(44, 40, idleLeft, idleRight, 5 / 12), 44, 40);
+    const idleStep6 = headCentroidX(rasterizeTrayTransitionRgba(44, 40, idleLeft, idleRight, 6 / 12), 44, 40);
+    expect(Math.abs(idleStep6 - idleStep5)).toBeLessThan(1.2);
+
+    // 2. Front paws of idleNeutral (snow coat) stay solid near-body white (no opposite-winding gray bleed)
+    const snowIdle = rasterizeTrayCatRgba(44, 40, {
+      ...idleRight,
+      catColor: "snow",
+      glyph: "hidden",
+    });
+    for (const x of [17, 27]) {
+      const idx = (32 * 44 + x) * 4;
+      expect(snowIdle[idx]).toBeGreaterThanOrEqual(240);
+      expect(snowIdle[idx + 1]).toBeGreaterThanOrEqual(240);
+      expect(snowIdle[idx + 2]).toBeGreaterThanOrEqual(242);
+    }
+
+    // 3. Disabled tray icon applies uniform 0.45 alpha (no dark compounded internal blobs > 125/255)
+    const disabled = rasterizeTrayCatRgba(44, 40, {
+      enabled: false,
+      artworkName: "idleNeutral",
+      facesRight: true,
+      glyph: "hidden",
+      lookBackDirection: "none",
+    });
+    let maxDisabledAlpha = 0;
+    for (let i = 3; i < disabled.length; i += 4) {
+      maxDisabledAlpha = Math.max(maxDisabledAlpha, disabled[i]!);
+    }
+    expect(maxDisabledAlpha).toBeLessThanOrEqual(120);
+
+    // 4. Heavy prop -> no prop transition smoothly relieves squish across ALL 12 steps (including 0->1 and 11->12)
+    const snowBodyTopRow = (rgba: Buffer) => {
+      for (let y = 0; y < 40; y += 1) {
+        for (let x = 0; x < 44; x += 1) {
+          const idx = (y * 44 + x) * 4;
+          if (
+            rgba[idx + 3]! >= 220 &&
+            rgba[idx]! >= 235 &&
+            rgba[idx + 1]! >= 235 &&
+            rgba[idx + 2]! >= 238
+          ) {
+            return y;
+          }
+        }
+      }
+      return 40;
+    };
+    const heavyIdleLeft = {
+      ...idleLeft,
+      catColor: "snow" as const,
+      glyph: "hidden" as const,
+      clipboardProp: "fish" as const,
+      clipboardWeight: "heavy" as const,
+    };
+    const plainIdleRight = {
+      ...idleRight,
+      catColor: "snow" as const,
+      glyph: "hidden" as const,
+    };
+    let prevTop = snowBodyTopRow(rasterizeTrayTransitionRgba(44, 40, heavyIdleLeft, plainIdleRight, 0));
+    for (let step = 1; step <= 12; step += 1) {
+      const nextTop = snowBodyTopRow(
+        rasterizeTrayTransitionRgba(44, 40, heavyIdleLeft, plainIdleRight, step / 12),
+      );
+      expect(Math.abs(nextTop - prevTop), `step ${step - 1} -> ${step}`).toBeLessThanOrEqual(2);
+      prevTop = nextTop;
+    }
+
+    // 5. Early interruption at progress === 0 cancels cleanly when settled,
+    //    early glyph switch stays a fade, AND double interruption mid-turn never freezes on a stale frame!
+    const applied: Array<{ png1x: Buffer; png2x: Buffer }> = [];
+    const buildImage = vi.fn((pair: { png1x: Buffer; png2x: Buffer }) => pair);
+    const cache = new TrayIconCache("darwin", buildImage);
+    const idleRightLatin = { ...idleRight, glyph: "A" as const };
+    const transitioner = new TrayIconTransitioner(
+      "darwin",
+      cache,
+      buildImage,
+      (image) => applied.push(image),
+      idleRight,
+    );
+
+    transitioner.transitionTo({ ...walkLeft, glyph: "A" }, false);
+    vi.advanceTimersByTime(10); // progress is still 0 (first tick is at 30ms)
+    transitioner.transitionTo(idleRight, false);
+    vi.advanceTimersByTime(500);
+    expect(applied.length).toBe(0);
+
+    // Start turn idleRight (한) -> walkLeft (한), interrupt at progress=0 with immediate idleRight (A) -> 8-step fade, not 12-step turn!
+    transitioner.transitionTo(walkLeft, false);
+    vi.advanceTimersByTime(TRAY_MOTION_DWELL_MS + 10);
+    transitioner.transitionTo(idleRightLatin, false);
+    vi.advanceTimersByTime(TRAY_TRANSITION_DURATION_MS + 60);
+    expect(applied.length).toBe(8);
+    expect(sha256(applied.at(-1)!.png2x)).toBe(sha256(cache.get(idleRightLatin).png2x));
+
+    // Double interruption mid-turn: settle at idleRight, turn partway to walkLeft (4 ticks),
+    // interrupt with immediate idleRightLatin, then 10ms later revert to idleRight -> must converge back to settled idleRight!
+    transitioner.transitionTo(idleRight, true);
+    transitioner.transitionTo(walkLeft, false);
+    vi.advanceTimersByTime(TRAY_MOTION_DWELL_MS + 120);
+    transitioner.transitionTo(idleRightLatin, false);
+    vi.advanceTimersByTime(10);
+    transitioner.transitionTo(idleRight, false);
+    vi.advanceTimersByTime(TRAY_TRANSITION_DURATION_MS + 120);
+    expect(sha256(applied.at(-1)!.png2x)).toBe(sha256(cache.get(idleRight).png2x));
+    expect(vi.getTimerCount()).toBe(0);
+
+    transitioner.destroy();
   });
 });

@@ -1,6 +1,25 @@
-# Followmeow 0.6.4
+# Followmeow 0.6.5
 
-## Smooth live menu bar Cat transitions
+## Geometric turn and pose-morph animation for the menu bar Cat
+
+- Replace flat RGBA crossfades during left/right menu bar direction turns with
+  12-frame (360 ms) geometric turn-through-center animation: walking/running
+  poses smoothly gather into a centered upright turning silhouette (with
+  screen-space head turn and solid upright `한`/`A` glyph) before stepping out
+  toward the new direction, and seated turns smoothly sweep the tail behind the
+  body.
+- Upgrade `idle <-> walk/run` and idle look-back transitions in the menu bar to
+  10-frame (320 ms) solid geometric morphs matching Deskflow's pose-transition
+  cadence, with per-subpath union fill (no opposite-winding holes), consistent
+  outer-stroke paint order (no start/end brightness flash on dark or light menu
+  bars), continuous clipboard squish/headroom transitions, and uniform 0.45
+  opacity on the disabled icon.
+- Cache intermediate geometric transition frames (bounded at 160 frames) so
+  repeated turns reuse cached `NativeImage` frames with negligible CPU, while
+  gracefully unwinding mid-turn reversals and early interruptions without
+  getting stuck on stale frames.
+
+## 0.6.4 Smooth live menu bar Cat transitions
 
 - Restore live menu bar Cat pose, facing direction, and idle lookback mirroring
   alongside coat color, `한`/`A` glyph, and clipboard props/parcels.
