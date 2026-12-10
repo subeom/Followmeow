@@ -740,4 +740,143 @@ describe("live tray cat icon", () => {
 
     transitioner.destroy();
   });
+
+  it("renders full-color 2026 Copilot XOR menu bar icons with centered 한/A, smooth turns, immediate style switching, and uniform disabled alpha", () => {
+    const copilotSettings = {
+      ...defaultSettings("darwin"),
+      companionStyle: "copilot" as const,
+      languageMode: "한" as const,
+    };
+    const fromSettings = trayIconStateFromSettings(copilotSettings);
+    expect(fromSettings.companionStyle).toBe("copilot");
+    expect(trayIconKey("darwin", fromSettings)).toContain(":copilot");
+
+    const fromFrame = trayIconStateFromFrame(
+      {
+        kind: "show",
+        sequence: 1,
+        observedAtMs: 0,
+        bounds: { x: 0, y: 0, width: 33, height: 31 },
+        companionStyle: "copilot",
+        catSizePercent: 50,
+        opacityPercent: 100,
+        motion: "walk",
+        facesRight: true,
+        glyph: "한",
+        phaseMs: 100,
+        cat: REST_CAT_FRAME,
+      },
+      copilotSettings,
+    );
+    expect(fromFrame.companionStyle).toBe("copilot");
+
+    // 1. Center window is transparent when glyph is hidden (true XOR knockout!)
+    const hiddenCenter = rasterizeTrayCatRgba(44, 40, {
+      enabled: true,
+      companionStyle: "copilot",
+      artworkName: "idleNeutral",
+      facesRight: true,
+      glyph: "hidden",
+      lookBackDirection: "none",
+    });
+    expect(hiddenCenter[(20 * 44 + 22) * 4 + 3]).toBe(0);
+
+    // 2. Full-color blue-green upper-left and purple-pink-orange lower-right forms exist
+    let hasCoolBlue = false;
+    let hasWarmMagenta = false;
+    for (let i = 0; i < hiddenCenter.length; i += 4) {
+      const r = hiddenCenter[i]!;
+      const g = hiddenCenter[i + 1]!;
+      const b = hiddenCenter[i + 2]!;
+      const a = hiddenCenter[i + 3]!;
+      if (a > 200 && b > 180 && r < 100) hasCoolBlue = true;
+      if (a > 200 && r > 180 && b > 120) hasWarmMagenta = true;
+    }
+    expect(hasCoolBlue).toBe(true);
+    expect(hasWarmMagenta).toBe(true);
+
+    // 3. Center 한/A glyph renders inside the center window (differs from hidden)
+    const copilotHan = rasterizeTrayCatRgba(44, 40, {
+      enabled: true,
+      companionStyle: "copilot",
+      artworkName: "idleNeutral",
+      facesRight: true,
+      glyph: "한",
+      lookBackDirection: "none",
+    });
+    const copilotLatin = rasterizeTrayCatRgba(44, 40, {
+      enabled: true,
+      companionStyle: "copilot",
+      artworkName: "idleNeutral",
+      facesRight: true,
+      glyph: "A",
+      lookBackDirection: "none",
+    });
+    expect(sha256(copilotHan)).not.toBe(sha256(hiddenCenter));
+    expect(sha256(copilotLatin)).not.toBe(sha256(copilotHan));
+
+    // 4. Disabled Copilot icon has uniform <= 0.45 alpha (<= 120/255)
+    const disabledCopilot = rasterizeTrayCatRgba(44, 40, {
+      enabled: false,
+      companionStyle: "copilot",
+      artworkName: "idleNeutral",
+      facesRight: true,
+      glyph: "hidden",
+      lookBackDirection: "none",
+    });
+    let maxAlpha = 0;
+    for (let i = 3; i < disabledCopilot.length; i += 4) {
+      maxAlpha = Math.max(maxAlpha, disabledCopilot[i]!);
+    }
+    expect(maxAlpha).toBeLessThanOrEqual(120);
+
+    // 5. Copilot walk L -> R turn uses geometric orbital transition (not flat RGBA crossfade)
+    const walkL = {
+      enabled: true,
+      companionStyle: "copilot" as const,
+      artworkName: "walkReach" as const,
+      facesRight: false,
+      glyph: "한" as const,
+      lookBackDirection: "none" as const,
+    };
+    const walkR = { ...walkL, facesRight: true };
+    expect(classifyTrayTransition(walkL, walkR)).toBe("turn");
+    const midGeom = rasterizeTrayTransitionRgba(44, 40, walkL, walkR, 0.5);
+    const midFade = blendTrayRgba(
+      rasterizeTrayCatRgba(44, 40, walkL),
+      rasterizeTrayCatRgba(44, 40, walkR),
+      0.5,
+    );
+    expect(sha256(midGeom)).not.toBe(sha256(midFade));
+
+    // 6. Switching Cat -> Copilot classifies as immediate fade (no dwell delay)
+    const catIdle = {
+      enabled: true,
+      artworkName: "idleNeutral" as const,
+      facesRight: true,
+      glyph: "한" as const,
+      lookBackDirection: "none" as const,
+    };
+    const copilotIdle = { ...catIdle, companionStyle: "copilot" as const };
+    expect(classifyTrayTransition(catIdle, copilotIdle)).toBe("fade");
+
+    const applied: Array<{ png1x: Buffer; png2x: Buffer }> = [];
+    const buildImage = vi.fn((pair: { png1x: Buffer; png2x: Buffer }) => pair);
+    const cache = new TrayIconCache("darwin", buildImage);
+    const transitioner = new TrayIconTransitioner(
+      "darwin",
+      cache,
+      buildImage,
+      (image) => applied.push(image),
+      catIdle,
+    );
+    transitioner.transitionTo(copilotIdle, false);
+    vi.advanceTimersByTime(TRAY_TRANSITION_DURATION_MS / 2);
+    expect(applied.length).toBeGreaterThanOrEqual(2);
+    vi.advanceTimersByTime(TRAY_TRANSITION_DURATION_MS);
+    expect(sha256(applied.at(-1)!.png2x)).toBe(
+      sha256(cache.get(copilotIdle).png2x),
+    );
+    transitioner.destroy();
+  });
 });

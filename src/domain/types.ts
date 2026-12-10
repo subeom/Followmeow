@@ -57,6 +57,8 @@ export const CAT_COLOR_PRESETS = [
   "charcoal",
 ] as const;
 export type CatColorPreset = (typeof CAT_COLOR_PRESETS)[number];
+export const COMPANION_STYLES = ["cat", "copilot"] as const;
+export type CompanionStyle = (typeof COMPANION_STYLES)[number];
 export type LanguageGlyph = "hidden" | "A" | "한";
 export type LanguageMode = "automatic" | LanguageGlyph;
 export type MotionPolicy = "system" | "reduced";
@@ -73,6 +75,7 @@ export type HideReason =
 
 export type AppSettings = Readonly<{
   enabled: boolean;
+  companionStyle: CompanionStyle;
   languageMode: LanguageMode;
   followSpeedPercent: number;
   catSizePercent: 50 | 75 | 100 | 125 | 150;
@@ -115,6 +118,7 @@ export type RenderFrame =
       sequence: number;
       observedAtMs: number;
       bounds: Rect;
+      companionStyle?: CompanionStyle;
       catSizePercent: 50 | 75 | 100 | 125 | 150;
       opacityPercent: 50 | 75 | 90 | 100;
       motion: MotionState;

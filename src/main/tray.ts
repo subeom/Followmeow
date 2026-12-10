@@ -4,6 +4,7 @@
 import type {
   AppSettings,
   CatColorPreset,
+  CompanionStyle,
   LanguageMode,
   CursorPlacement,
   PlatformName,
@@ -11,6 +12,7 @@ import type {
 
 export type TrayAction =
   | { type: "toggle-enabled"; value: boolean }
+  | { type: "set-companion-style"; value: CompanionStyle }
   | { type: "set-language"; value: LanguageMode }
   | { type: "set-speed"; value: 75 | 100 | 125 | 150 }
   | { type: "set-cat-size"; value: 50 | 75 | 100 | 125 | 150 }
@@ -140,6 +142,20 @@ export function buildTrayMenuModel(
     action: { type: "set-cursor-placement", value },
   }));
 
+  const companionItems: readonly TrayMenuEntry[] = [
+    {
+      label: "Cat (Deskflow)",
+      type: "radio",
+      checked: settings.companionStyle === "cat",
+      action: { type: "set-companion-style", value: "cat" },
+    },
+    {
+      label: "Copilot (2026)",
+      type: "radio",
+      checked: settings.companionStyle === "copilot",
+      action: { type: "set-companion-style", value: "copilot" },
+    },
+  ];
   const entries: TrayMenuEntry[] = [
     { label: `Followmeow ${version}`, enabled: false },
     {
@@ -149,6 +165,7 @@ export function buildTrayMenuModel(
       action: { type: "toggle-enabled", value: !settings.enabled },
     },
     { label: "separator", type: "separator" },
+    { label: "Companion", type: "submenu", items: companionItems },
     { label: "Torso label", type: "submenu", items: languageItems },
     { label: "Follow speed", type: "submenu", items: speedItems },
     { label: "Cat size", type: "submenu", items: sizeItems },

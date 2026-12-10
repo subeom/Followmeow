@@ -9,9 +9,11 @@ import {
 } from "./clipboard-comedy";
 import {
   CAT_COLOR_PRESETS,
+  COMPANION_STYLES,
   overlaySizeForPercent,
   type AppSettings,
   type CatColorPreset,
+  type CompanionStyle,
   type CursorSample,
   type DisplaySnapshot,
   type HideReason,
@@ -137,9 +139,15 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
       return false;
     }
     const expectedSize = overlaySizeForPercent(value.catSizePercent);
+    const keyList = keys.join(",");
+    const validKeySet =
+      keyList ===
+        "bounds,cat,catSizePercent,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence" ||
+      (keyList ===
+        "bounds,cat,catSizePercent,companionStyle,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence" &&
+        COMPANION_STYLES.includes(value.companionStyle as CompanionStyle));
     return (
-      keys.join(",") ===
-        "bounds,cat,catSizePercent,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence" &&
+      validKeySet &&
       isRect(value.bounds) &&
       value.bounds.width === expectedSize.width &&
       value.bounds.height === expectedSize.height &&
@@ -295,8 +303,9 @@ export function isAppSettings(value: unknown): value is AppSettings {
   return (
     isRecord(value) &&
     Object.keys(value).sort().join(",") ===
-      "catColor,catSizePercent,clipboardReaction,cursorGapDip,cursorPlacement,enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,opacityPercent,showOverFullScreen" &&
+      "catColor,catSizePercent,clipboardReaction,companionStyle,cursorGapDip,cursorPlacement,enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,opacityPercent,showOverFullScreen" &&
     typeof value.enabled === "boolean" &&
+    COMPANION_STYLES.includes(value.companionStyle as CompanionStyle) &&
     LANGUAGE_MODES.includes(value.languageMode as LanguageMode) &&
     isFiniteNumber(value.followSpeedPercent) &&
     Number.isInteger(value.followSpeedPercent) &&

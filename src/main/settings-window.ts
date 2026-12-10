@@ -10,9 +10,9 @@ import type { SettingsSnapshot } from "../domain/settings";
 
 export const SETTINGS_WINDOW_OPTIONS: BrowserWindowConstructorOptions = {
   width: 500,
-  height: 740,
+  height: 820,
   minWidth: 440,
-  minHeight: 560,
+  minHeight: 620,
   show: false,
   autoHideMenuBar: true,
   fullscreenable: false,

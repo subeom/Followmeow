@@ -69,6 +69,7 @@ describe("renderer view model", () => {
       }),
     ).toEqual({
       visible: false,
+      companionStyle: "cat",
       movingFarPath: "",
       movingNearPath: "",
       idleFarPath: "",
@@ -85,6 +86,13 @@ describe("renderer view model", () => {
       haloColor: "#884E62",
       haloTransform: "translate(15 14) scale(1) translate(-15 -14)",
       haloAlpha: 0,
+      copilot: {
+        active: false,
+        formAPath: "",
+        formBPath: "",
+        auraAlpha: 0,
+        auraScale: 1,
+      },
       glyphs: {
         previous: "",
         current: "",
@@ -759,5 +767,67 @@ describe("renderer view model", () => {
         }
       }
     }
+  });
+
+  it("maps Copilot companion mode to two-form XOR geometry, centered 한/A label, and clipboard props", () => {
+    const rest = toViewModel({
+      kind: "show",
+      sequence: 1,
+      observedAtMs: 0,
+      bounds: { x: 10, y: 10, width: 66, height: 62 },
+      companionStyle: "copilot",
+      catSizePercent: 100,
+      opacityPercent: 100,
+      motion: "idle",
+      facesRight: true,
+      glyph: "한",
+      phaseMs: 0,
+      cat: {
+        ...REST_CAT_FRAME,
+        previousGlyph: "한",
+        reducedMotion: true,
+      },
+    });
+    expect(rest.companionStyle).toBe("copilot");
+    expect(rest.copilot.active).toBe(true);
+    expect(rest.copilot.formAPath).toMatch(/^M .+ Z$/);
+    expect(rest.copilot.formBPath).toMatch(/^M .+ Z$/);
+    expect(rest.movingOpacity).toBe(0);
+    expect(rest.idleOpacity).toBe(0);
+    expect(rest.glyphs.current).toBe("한");
+    expect(rest.glyphs.centerX).toBeCloseTo(15, 2);
+    expect(rest.glyphs.centerY).toBeCloseTo(14, 2);
+    expect(rest.glyphs.currentFontSize).toBeGreaterThan(5.8);
+
+    const sprintWithFish = toViewModel({
+      kind: "show",
+      sequence: 2,
+      observedAtMs: 2_800,
+      bounds: { x: 10, y: 10, width: 66, height: 62 },
+      companionStyle: "copilot",
+      catSizePercent: 100,
+      opacityPercent: 100,
+      motion: "run",
+      facesRight: false,
+      glyph: "A",
+      phaseMs: 120,
+      cat: {
+        ...REST_CAT_FRAME,
+        previousGlyph: "A",
+        clipboard: {
+          prop: "fish",
+          weightTier: "heavy",
+          envelope: 1,
+          squish: 1,
+          bounce: 0,
+          wobble: 0.3,
+        },
+      },
+    });
+    expect(sprintWithFish.copilot.active).toBe(true);
+    expect(sprintWithFish.copilot.formAPath).not.toBe(rest.copilot.formAPath);
+    expect(sprintWithFish.props.primaryPath).toMatch(/^M /);
+    expect(sprintWithFish.props.parcelPath).toMatch(/^M /);
+    expect(sprintWithFish.props.sweatPath).toMatch(/^M /);
   });
 });

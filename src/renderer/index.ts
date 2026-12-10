@@ -52,6 +52,16 @@ const propPrimary = document.querySelector<SVGPathElement>(
 );
 const propDetail = document.querySelector<SVGPathElement>("#cat-prop-detail");
 const propSweat = document.querySelector<SVGPathElement>("#cat-prop-sweat");
+const copilotBody = document.querySelector<SVGGElement>("#copilot-body");
+const copilotAura = document.querySelector<SVGPathElement>("#copilot-aura");
+const copilotFormA = document.querySelector<SVGPathElement>("#copilot-form-a");
+const copilotFormB = document.querySelector<SVGPathElement>("#copilot-form-b");
+const copilotKnockoutA = document.querySelector<SVGPathElement>(
+  "#copilot-knockout-a",
+);
+const copilotKnockoutB = document.querySelector<SVGPathElement>(
+  "#copilot-knockout-b",
+);
 
 if (
   canvas === null ||
@@ -72,7 +82,13 @@ if (
   propParcelDetail === null ||
   propPrimary === null ||
   propDetail === null ||
-  propSweat === null
+  propSweat === null ||
+  copilotBody === null ||
+  copilotAura === null ||
+  copilotFormA === null ||
+  copilotFormB === null ||
+  copilotKnockoutA === null ||
+  copilotKnockoutB === null
 ) {
   throw new Error("Followmeow renderer DOM is incomplete");
 }
@@ -87,6 +103,12 @@ window.followmeow.onFrame((frame) => {
   const model = toViewModel(frame);
   const visualKey = [
     model.visible ? 1 : 0,
+    model.companionStyle,
+    model.copilot.active ? 1 : 0,
+    model.copilot.formAPath,
+    model.copilot.formBPath,
+    model.copilot.auraAlpha,
+    model.copilot.auraScale,
     model.movingFarPath,
     model.movingNearPath,
     model.idleFarPath,
@@ -130,6 +152,7 @@ window.followmeow.onFrame((frame) => {
   }
   lastVisualKey = visualKey;
   canvas.dataset.visible = String(model.visible);
+  canvas.dataset.companion = model.companionStyle;
   canvas.dataset.reducedMotion =
     frame.kind === "show" ? String(frame.cat.reducedMotion) : "false";
   canvas.dataset.facing =
@@ -164,6 +187,17 @@ window.followmeow.onFrame((frame) => {
   setAttribute(halo, "fill", model.haloColor);
   setAttribute(halo, "opacity", String(model.haloAlpha));
   setAttribute(halo, "transform", model.haloTransform);
+  setAttribute(copilotBody, "opacity", model.copilot.active ? "1" : "0");
+  setAttribute(copilotFormA, "d", model.copilot.formAPath);
+  setAttribute(copilotFormB, "d", model.copilot.formBPath);
+  setAttribute(copilotKnockoutA, "d", model.copilot.formAPath);
+  setAttribute(copilotKnockoutB, "d", model.copilot.formBPath);
+  const copilotAuraPath = model.copilot.active
+    ? `${model.copilot.formAPath} ${model.copilot.formBPath}`.trim()
+    : "";
+  setAttribute(copilotAura, "d", copilotAuraPath);
+  setAttribute(copilotAura, "opacity", String(model.copilot.auraAlpha));
+  setAttribute(copilotAura, "transform", model.haloTransform);
   setAttribute(glyphBodyClip, "d", model.glyphs.clipPath);
   setAttribute(
     glyphBoxClip,

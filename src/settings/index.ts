@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
-import type { CatColorPreset } from "../domain/types";
+import type { CatColorPreset, CompanionStyle } from "../domain/types";
 import type {
   SettingsPatch,
   SettingsSnapshot,
@@ -67,16 +67,29 @@ export async function mountSettingsWindow(
   });
 
   function setDisabled(disabled: boolean): void {
+    const isCopilot = snapshot.settings.companionStyle === "copilot";
     for (const control of Array.from(
       settingsForm.querySelectorAll<HTMLInputElement>("input"),
     )) {
-      control.disabled = disabled;
+      control.disabled = disabled || (isCopilot && control.name === "catColor");
     }
   }
 
   function renderSnapshot(next: SettingsSnapshot): void {
+    setValue("companionStyle", next.settings.companionStyle);
     setValue("catSizePercent", String(next.settings.catSizePercent));
     setValue("catColor", next.settings.catColor);
+    const colorFieldset =
+      settingsForm.querySelector<HTMLFieldSetElement>(".color-fieldset");
+    if (colorFieldset) {
+      const isCopilot = next.settings.companionStyle === "copilot";
+      colorFieldset.classList.toggle("is-dimmed", isCopilot);
+      for (const colorInput of Array.from(
+        colorFieldset.querySelectorAll<HTMLInputElement>('[name="catColor"]'),
+      )) {
+        colorInput.disabled = isCopilot;
+      }
+    }
     setValue("opacityPercent", String(next.settings.opacityPercent));
     setValue("cursorGapDip", String(next.settings.cursorGapDip));
     setValue("cursorPlacement", next.settings.cursorPlacement);
@@ -116,6 +129,8 @@ export async function mountSettingsWindow(
 
 function controlPatch(input: HTMLInputElement): SettingsPatch | null {
   switch (input.name) {
+    case "companionStyle":
+      return { companionStyle: input.value as CompanionStyle };
     case "catSizePercent":
       return { catSizePercent: Number(input.value) as 50 | 75 | 100 | 125 | 150 };
     case "catColor":

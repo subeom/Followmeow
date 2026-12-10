@@ -220,4 +220,64 @@ describe("overlay window", () => {
     });
     expect(window.webContents.send).toHaveBeenCalledTimes(2);
   });
+
+  it("forwards companionStyle switches and fine-grained Copilot animation ticks while keeping reducedMotion idle static", () => {
+    const window = fakeWindow();
+    const overlay = new OverlayWindow(
+      () => window as never,
+      "/app/dist/renderer/index.html",
+    );
+    const catReduced = {
+      kind: "show" as const,
+      sequence: 1,
+      observedAtMs: 0,
+      bounds: { x: 100, y: 200, width: 66, height: 62 },
+      catSizePercent: 100 as const,
+      opacityPercent: 100 as const,
+      motion: "idle" as const,
+      facesRight: true,
+      glyph: "한" as const,
+      phaseMs: 0,
+      cat: { ...REST_CAT_FRAME, reducedMotion: true },
+    };
+    overlay.apply(catReduced);
+    overlay.apply({
+      ...catReduced,
+      sequence: 2,
+      observedAtMs: 16,
+      companionStyle: "copilot",
+    });
+    expect(window.webContents.send).toHaveBeenCalledTimes(2);
+
+    // Reduced-motion Copilot idle stays static across repeated timestamps
+    overlay.apply({
+      ...catReduced,
+      sequence: 3,
+      observedAtMs: 500,
+      companionStyle: "copilot",
+    });
+    expect(window.webContents.send).toHaveBeenCalledTimes(2);
+
+    // Normal-motion Copilot idle forwards 45 ms gesture frames and 32 ms walk frames
+    const copilotIdle = {
+      ...catReduced,
+      sequence: 4,
+      observedAtMs: 1_500,
+      companionStyle: "copilot" as const,
+      cat: { ...REST_CAT_FRAME, reducedMotion: false },
+    };
+    overlay.apply(copilotIdle);
+    overlay.apply({ ...copilotIdle, sequence: 5, observedAtMs: 1_550 });
+    expect(window.webContents.send).toHaveBeenCalledTimes(4);
+
+    const copilotWalk = {
+      ...copilotIdle,
+      sequence: 6,
+      motion: "walk" as const,
+      phaseMs: 0,
+    };
+    overlay.apply(copilotWalk);
+    overlay.apply({ ...copilotWalk, sequence: 7, phaseMs: 40 });
+    expect(window.webContents.send).toHaveBeenCalledTimes(6);
+  });
 });

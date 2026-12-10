@@ -19,6 +19,7 @@ describe("tray menu model", () => {
       "Followmeow 0.1.0",
       "Enable Followmeow",
       "separator",
+      "Companion",
       "Torso label",
       "Follow speed",
       "Cat size",
@@ -35,6 +36,16 @@ describe("tray menu model", () => {
       "About Followmeow",
       "Quit",
     ]);
+    expect(
+      menu
+        .find((item) => item.label === "Companion")
+        ?.items?.map((item) => item.label),
+    ).toEqual(["Cat (Deskflow)", "Copilot (2026)"]);
+    expect(
+      menu
+        .find((item) => item.label === "Companion")
+        ?.items?.find((item) => item.label === "Cat (Deskflow)")?.checked,
+    ).toBe(true);
     expect(
       menu
         .find((item) => item.label === "Torso label")

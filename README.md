@@ -10,6 +10,10 @@ license provenance are preserved under `artwork/icon/`.
 
 ![Followmeow live cursor following, IME switch, and clipboard comedy demo](docs/media/followmeow-cursor-demo.gif)
 
+### 2026 Copilot companion mode (`Thinking` / `Planning` / `Retrieval` + center `한`/`A`)
+
+![Followmeow 2026 Copilot companion mode demo](docs/media/followmeow-copilot-demo.gif)
+
 ### Live menu bar Cat turn & pose morph
 
 ![Followmeow live menu bar 12-frame geometric turn and pose morph animation](docs/media/followmeow-menubar-turn.gif)
@@ -43,6 +47,7 @@ clipboard props/parcels, with 160 ms motion-blip debouncing, 12-frame (360 ms)
 geometric direction turns, and 10-frame (320 ms) pose morphs. Use the tray icon to:
 
 - enable or disable the cat;
+- switch Companion style (`Cat (Deskflow)` or `Copilot (2026)` with official Thinking/Planning/Retrieval gestures, playful walk/run choreography, center `한`/`A`, and synced menu bar icon);
 - choose automatic or manual torso labeling;
 - choose follow speed;
 - choose Cat size (50%, 75%, 100%, 125%, or 150%; default 50%);

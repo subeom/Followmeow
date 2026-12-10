@@ -8,6 +8,8 @@ describe("settings window", () => {
   beforeEach(() => {
     document.body.innerHTML = `
       <form id="settings-form">
+        <input name="companionStyle" type="radio" value="cat" checked>
+        <input name="companionStyle" type="radio" value="copilot">
         <input name="catSizePercent" type="radio" value="50">
         <input name="catSizePercent" type="radio" value="75" checked>
         <input name="catSizePercent" type="radio" value="100">
@@ -80,6 +82,14 @@ describe("settings window", () => {
     clipboardToggle!.dispatchEvent(new Event("change", { bubbles: true }));
     await vi.waitFor(() => {
       expect(update).toHaveBeenCalledWith({ clipboardReaction: false });
+    });
+
+    const copilotRadio =
+      document.querySelector<HTMLInputElement>('[name="companionStyle"][value="copilot"]');
+    copilotRadio!.checked = true;
+    copilotRadio!.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(update).toHaveBeenCalledWith({ companionStyle: "copilot" });
     });
   });
 

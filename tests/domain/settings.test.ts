@@ -17,6 +17,7 @@ describe("settings", () => {
     expect(defaultSettings("darwin").languageMode).toBe("automatic");
     expect(defaultSettings("darwin").catSizePercent).toBe(50);
     expect(defaultSettings("darwin").catColor).toBe("auto");
+    expect(defaultSettings("darwin").companionStyle).toBe("cat");
     expect(defaultSettings("darwin").clipboardReaction).toBe(true);
     expect(defaultSettings("darwin").cursorPlacement).toBe("auto");
   });
@@ -78,6 +79,13 @@ describe("settings", () => {
       catSizePercent: 50,
       cursorPlacement: "topLeft",
     });
+    expect(
+      decodeSettings({ companionStyle: "copilot" }, "darwin").settings
+        .companionStyle,
+    ).toBe("copilot");
+    expect(
+      decodeSettings({ companionStyle: "dog" }, "darwin").warnings,
+    ).toEqual(["invalid-key:companionStyle"]);
   });
 
   it("migrates missing appearance and placement keys to v0.3 defaults", () => {

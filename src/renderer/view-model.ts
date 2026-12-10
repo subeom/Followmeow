@@ -18,6 +18,7 @@ import {
   type CatPropsRenderModel,
 } from "../domain/cat-props";
 import type { ClipboardComedyFrame } from "../domain/clipboard-comedy";
+import { buildCopilotGeometryFrame } from "../domain/copilot-motion";
 import {
   catBodyPoint,
   catEdgeColorForBody,
@@ -37,14 +38,31 @@ import {
   applyCatTransitionPoint,
   type CatTransitionFrame,
 } from "../domain/cat-transition";
-import type { Point, RenderFrame } from "../domain/types";
+import type { CompanionStyle, Point, RenderFrame } from "../domain/types";
 
 const CAT_SVG_VERTICAL_OFFSET = 28;
 const CAT_PIVOT = Object.freeze({ x: 15, y: 14 });
 const CAT_SVG_PIVOT = catPointToSvg(CAT_PIVOT);
 
+export type CopilotRenderModel = Readonly<{
+  active: boolean;
+  formAPath: string;
+  formBPath: string;
+  auraAlpha: number;
+  auraScale: number;
+}>;
+
+export const EMPTY_COPILOT_RENDER_MODEL: CopilotRenderModel = Object.freeze({
+  active: false,
+  formAPath: "",
+  formBPath: "",
+  auraAlpha: 0,
+  auraScale: 1,
+});
+
 export type RenderViewModel = Readonly<{
   visible: boolean;
+  companionStyle: CompanionStyle;
   movingFarPath: string;
   movingNearPath: string;
   idleFarPath: string;
@@ -61,6 +79,7 @@ export type RenderViewModel = Readonly<{
   haloColor: string;
   haloTransform: string;
   haloAlpha: number;
+  copilot: CopilotRenderModel;
   glyphs: Readonly<{
     previous: "" | "A" | "한";
     current: "" | "A" | "한";
@@ -88,6 +107,7 @@ export type RenderViewModel = Readonly<{
 
 const HIDDEN_MODEL: RenderViewModel = {
   visible: false,
+  companionStyle: "cat",
   movingFarPath: "",
   movingNearPath: "",
   idleFarPath: "",
@@ -106,6 +126,7 @@ const HIDDEN_MODEL: RenderViewModel = {
     `translate(${CAT_SVG_PIVOT.x} ${CAT_SVG_PIVOT.y}) scale(1) ` +
     `translate(${-CAT_SVG_PIVOT.x} ${-CAT_SVG_PIVOT.y})`,
   haloAlpha: 0,
+  copilot: EMPTY_COPILOT_RENDER_MODEL,
   glyphs: {
     previous: "",
     current: "",
@@ -147,6 +168,11 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     return HIDDEN_MODEL;
   }
 
+  const companionStyle: CompanionStyle = frame.companionStyle ?? "cat";
+  if (companionStyle === "copilot") {
+    return toCopilotViewModel(frame);
+  }
+
   const edgeColor = catEdgeColorForBody(frame.cat.bodyColor);
   const geometry = renderCatGeometry(frame, edgeColor);
   const haloTransform =
@@ -155,6 +181,7 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     `translate(${-CAT_SVG_PIVOT.x} ${-CAT_SVG_PIVOT.y})`;
   return {
     visible: true,
+    companionStyle: "cat",
     movingFarPath: geometry.movingFarPath,
     movingNearPath: geometry.movingNearPath,
     idleFarPath: geometry.idleFarPath,
@@ -173,11 +200,112 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     haloAlpha: frame.cat.startle.active
       ? frame.cat.startle.haloAlpha
       : 0,
+    copilot: EMPTY_COPILOT_RENDER_MODEL,
     glyphs: renderGlyphModel(frame, geometry),
     props: buildClipboardPropsModel(
       frame.cat.clipboard,
       geometry.propAnchors,
     ),
+    width: frame.bounds.width,
+    height: frame.bounds.height,
+    opacity: frame.opacityPercent / 100,
+  };
+}
+
+function copilotGlyphColor(glyph: "" | "A" | "한"): string {
+  return glyph === "한" ? "#8A2454" : "#1A365D";
+}
+
+function toCopilotViewModel(
+  frame: Extract<RenderFrame, { kind: "show" }>,
+): RenderViewModel {
+  const idleWeight = frame.cat.transition.active
+    ? frame.cat.transition.idleWeight
+    : frame.motion === "idle"
+      ? 1
+      : 0;
+  const geom = buildCopilotGeometryFrame({
+    motion: frame.motion,
+    phaseMs: frame.phaseMs,
+    observedAtMs: frame.observedAtMs,
+    facesRight: frame.facesRight,
+    facingScaleX: frame.cat.facingScaleX,
+    bodyHeadingRadians: frame.cat.bodyHeadingRadians,
+    idleWeight,
+    startleProgress: frame.cat.startle.progress,
+    startleActive: frame.cat.startle.active,
+    reducedMotion: frame.cat.reducedMotion,
+    clipboard: frame.cat.clipboard,
+  });
+
+  const current: "" | "A" | "한" = frame.glyph === "hidden" ? "" : frame.glyph;
+  const previous: "" | "A" | "한" =
+    frame.cat.previousGlyph === "hidden" ? "" : frame.cat.previousGlyph;
+  const progress = Math.min(1, Math.max(0, frame.cat.sourceTransitionProgress));
+  const same = previous === current;
+  const currentOpacity = current === "" ? 0 : same ? 1 : progress;
+  const previousOpacity =
+    previous === "" || same || progress >= 1 ? 0 : 1 - progress;
+  const fontFor = (g: "" | "A" | "한"): number =>
+    g === "" ? 0 : (g === "한" ? 6.3 : 6.9) * geom.glyphScale;
+  const baselineOffset = (g: "" | "A" | "한"): number =>
+    g === "한" ? 0.2 : 0.35;
+
+  return {
+    visible: true,
+    companionStyle: "copilot",
+    movingFarPath: "",
+    movingNearPath: "",
+    idleFarPath: "",
+    idleNearPath: "",
+    movingOpacity: 0,
+    idleOpacity: 0,
+    bodyStroke: "none",
+    edgeColor: "#44505f",
+    bridgePath: "",
+    transitionEdgePath: "",
+    haloPath: "",
+    bodyColor: frame.cat.bodyColor,
+    farBodyColor: frame.cat.farBodyColor,
+    haloColor: frame.cat.haloColor,
+    haloTransform:
+      `translate(${CAT_SVG_PIVOT.x} ${CAT_SVG_PIVOT.y}) ` +
+      `scale(${formatNumber(geom.auraScale)}) ` +
+      `translate(${-CAT_SVG_PIVOT.x} ${-CAT_SVG_PIVOT.y})`,
+    haloAlpha: 0,
+    copilot: {
+      active: true,
+      formAPath: geom.formAPath,
+      formBPath: geom.formBPath,
+      auraAlpha: geom.auraAlpha,
+      auraScale: geom.auraScale,
+    },
+    glyphs: {
+      previous,
+      current,
+      previousOpacity,
+      currentOpacity,
+      previousColor: copilotGlyphColor(previous),
+      currentColor: copilotGlyphColor(current),
+      previousFontSize: fontFor(previous),
+      currentFontSize: fontFor(current),
+      previousMinimumFontSize: 4,
+      currentMinimumFontSize: 4,
+      previousBaselineY: geom.glyphCenterY + baselineOffset(previous),
+      currentBaselineY: geom.glyphCenterY + baselineOffset(current),
+      centerX: geom.glyphCenterX,
+      centerY: geom.glyphCenterY,
+      width: 18,
+      height: 18,
+      clipPath: "M -4 -4 L 34 -4 L 34 32 L -4 32 Z",
+    },
+    props: buildClipboardPropsModel(frame.cat.clipboard, {
+      mouth: geom.anchors.mouth,
+      faceBridge: geom.anchors.faceBridge,
+      saddle: geom.anchors.saddle,
+      facesRight: frame.facesRight,
+      isIdle: frame.motion === "idle",
+    }),
     width: frame.bounds.width,
     height: frame.bounds.height,
     opacity: frame.opacityPercent / 100,

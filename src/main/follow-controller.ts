@@ -516,6 +516,9 @@ export class FollowController {
         y: pursuitState.position.y,
         ...overlaySize,
       },
+      ...(this.settings.companionStyle === "copilot"
+        ? { companionStyle: "copilot" as const }
+        : {}),
       catSizePercent: this.settings.catSizePercent,
       opacityPercent: this.settings.opacityPercent,
       motion: motionState,
@@ -899,12 +902,18 @@ export class FollowController {
     if (frame.kind === "hide") {
       return `hide:${frame.reason}`;
     }
+    const isCopilot = frame.companionStyle === "copilot";
     const phaseBucket =
       frame.motion === "walk" || frame.motion === "run"
-        ? Math.floor(frame.phaseMs / 250)
+        ? Math.floor(frame.phaseMs / (isCopilot && !frame.cat.reducedMotion ? 32 : 250))
+        : 0;
+    const copilotIdleBucket =
+      isCopilot && !frame.cat.reducedMotion && frame.motion === "idle"
+        ? Math.floor(frame.observedAtMs / 45)
         : 0;
     return [
       "show",
+      frame.companionStyle ?? "cat",
       Math.round(frame.bounds.x),
       Math.round(frame.bounds.y),
       frame.bounds.width,
@@ -913,6 +922,7 @@ export class FollowController {
       frame.opacityPercent,
       frame.motion,
       phaseBucket,
+      copilotIdleBucket,
       frame.facesRight ? 1 : 0,
       frame.glyph,
       JSON.stringify(frame.cat),

@@ -117,12 +117,20 @@ export class OverlayWindow {
 
     const roundedX = Math.round(frame.bounds.x);
     const roundedY = Math.round(frame.bounds.y);
+    const isCopilot = frame.companionStyle === "copilot";
     const phaseBucket =
       frame.motion === "walk" || frame.motion === "run"
-        ? Math.floor(frame.phaseMs / 250)
+        ? Math.floor(
+            frame.phaseMs / (isCopilot && !frame.cat.reducedMotion ? 32 : 250),
+          )
+        : 0;
+    const copilotIdleBucket =
+      isCopilot && !frame.cat.reducedMotion && frame.motion === "idle"
+        ? Math.floor(frame.observedAtMs / 45)
         : 0;
     const showKey = [
       "show",
+      frame.companionStyle ?? "cat",
       roundedX,
       roundedY,
       Math.round(frame.bounds.width),
@@ -131,6 +139,7 @@ export class OverlayWindow {
       frame.opacityPercent,
       frame.motion,
       phaseBucket,
+      copilotIdleBucket,
       frame.facesRight ? 1 : 0,
       frame.glyph,
       JSON.stringify(frame.cat),

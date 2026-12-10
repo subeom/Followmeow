@@ -1,8 +1,12 @@
-# Followmeow 0.6.5
+# Followmeow 0.7.0
 
 ## Preview & Animations
 
-### Live cursor following, `한`/`A` startle, and clipboard comedy
+### New: 2026 Copilot Companion Mode (`Thinking` / `Planning` / `Retrieval` + Center `한`/`A`)
+
+![Followmeow 2026 Copilot companion mode demo](https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-copilot-demo.gif)
+
+### Cat Companion: Live cursor following, `한`/`A` startle, and clipboard comedy
 
 ![Followmeow live cursor following, IME switch, and clipboard comedy demo](https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-cursor-demo.gif)
 
@@ -20,7 +24,26 @@
   <img src="https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-settings.png" alt="Followmeow Settings window" width="380" />
 </p>
 
-## Geometric turn and pose-morph animation for the menu bar Cat
+## 2026 Microsoft Copilot companion option
+
+- Add a selectable **Companion** option (`Cat (Deskflow)` or `Copilot (2026)`)
+  in both the tray menu and Settings window (`companionStyle` in `settings.json`,
+  defaulting to `cat` for seamless upgrades).
+- Render the redesigned 2026 two-squircle Microsoft Copilot mark as pure local
+  inline SVG using true real-time geometric XOR masks (Blue-Teal-Lime &
+  Violet-Rose-Peach gradients) with crisp upright `한` / `A` typography centered
+  inside the open negative-space window (with adaptive contrast halo for both
+  dark and light desktops).
+- Play authentic 2026 Copilot idle working gestures (`Thinking` hollow-ring
+  nesting, `Planning` 2-square orbit, and `Retrieval` split-and-snap) alongside
+  playful cursor-following choreography: bouncy `Walk` tandem leapfrog hops,
+  aerodynamic `Run` split-stream sprints, smooth orbital direction turns,
+  `한`/`A` spark-bloom bursts, and full clipboard prop/parcel weight comedy.
+- Synchronize the live Retina `@1x`/`@2x` menu bar / system tray icon to full-color
+  2026 Copilot XOR rendering with centered `한`/`A`, orbital turn animation, and
+  instant reduced-motion static fallback (zero extra idle CPU).
+
+## 0.6.5 Geometric turn and pose-morph animation for the menu bar Cat
 
 - Replace flat RGBA crossfades during left/right menu bar direction turns with
   12-frame (360 ms) geometric turn-through-center animation: walking/running

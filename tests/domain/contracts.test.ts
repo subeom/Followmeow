@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isCursorSample, isRenderFrame } from "../../src/domain/contracts";
+import {
+  isAppSettings,
+  isCursorSample,
+  isRenderFrame,
+} from "../../src/domain/contracts";
+import { defaultSettings } from "../../src/domain/settings";
 import type {
   CatRenderFrame,
   CursorSample,
@@ -120,6 +125,9 @@ describe("runtime contracts", () => {
     };
 
     expect(isRenderFrame(show)).toBe(true);
+    expect(isRenderFrame({ ...show, companionStyle: "copilot" })).toBe(true);
+    expect(isRenderFrame({ ...show, companionStyle: "cat" })).toBe(true);
+    expect(isRenderFrame({ ...show, companionStyle: "dog" })).toBe(false);
     expect(isRenderFrame(hide)).toBe(true);
     expect(isRenderFrame({ ...show, bounds: { ...show.bounds, width: -1 } })).toBe(false);
     expect(isRenderFrame({ ...show, opacityPercent: 40 })).toBe(false);
@@ -204,6 +212,22 @@ describe("runtime contracts", () => {
           ...cat,
           startle: { ...cat.startle, haloAlpha: 0.17 },
         },
+      }),
+    ).toBe(false);
+  });
+
+  it("validates AppSettings including companionStyle", () => {
+    expect(isAppSettings(defaultSettings("darwin"))).toBe(true);
+    expect(
+      isAppSettings({
+        ...defaultSettings("win32"),
+        companionStyle: "copilot",
+      }),
+    ).toBe(true);
+    expect(
+      isAppSettings({
+        ...defaultSettings("darwin"),
+        companionStyle: "dog",
       }),
     ).toBe(false);
   });

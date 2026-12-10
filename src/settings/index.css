@@ -63,6 +63,23 @@ section label {
   min-width: 132px;
 }
 
+.companion-fieldset label {
+  min-width: 156px;
+}
+
+.color-fieldset.is-dimmed {
+  opacity: 0.52;
+}
+
+.swatch[data-swatch="companion-cat"] {
+  background: linear-gradient(135deg, #f2f3f5 50%, #44505f 50%);
+}
+
+.swatch[data-swatch="companion-copilot"] {
+  background: linear-gradient(135deg, #139ff5 0%, #3cb7b5 36%, #c0d332 52%, #a04de8 52%, #eb5792 78%, #fda659 100%);
+  border-color: #2f3542;
+}
+
 .swatch {
   display: inline-block;
   width: 12px;

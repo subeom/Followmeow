@@ -3,8 +3,10 @@
 
 import {
   CAT_COLOR_PRESETS,
+  COMPANION_STYLES,
   type AppSettings,
   type CatColorPreset,
+  type CompanionStyle,
   type LanguageMode,
   type MotionPolicy,
   type CursorPlacement,
@@ -29,6 +31,7 @@ export type SettingsUpdateResult =
 
 const KNOWN_KEYS = [
   "enabled",
+  "companionStyle",
   "languageMode",
   "followSpeedPercent",
   "catSizePercent",
@@ -58,6 +61,7 @@ const CURSOR_PLACEMENTS: readonly CursorPlacement[] = [
 export function defaultSettings(platform: PlatformName): AppSettings {
   return {
     enabled: true,
+    companionStyle: "cat",
     languageMode: "automatic",
     followSpeedPercent: 100,
     catSizePercent: 50,
@@ -98,6 +102,13 @@ export function decodeSettings(
     enabled = value.enabled;
   } else if ("enabled" in value) {
     warnings.push("invalid-key:enabled");
+  }
+
+  let companionStyle = defaults.companionStyle;
+  if (COMPANION_STYLES.includes(value.companionStyle as CompanionStyle)) {
+    companionStyle = value.companionStyle as CompanionStyle;
+  } else if ("companionStyle" in value) {
+    warnings.push("invalid-key:companionStyle");
   }
 
   let languageMode = defaults.languageMode;
@@ -206,6 +217,7 @@ export function decodeSettings(
   return {
     settings: {
       enabled,
+      companionStyle,
       languageMode,
       followSpeedPercent,
       catSizePercent,

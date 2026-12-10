@@ -75,6 +75,28 @@ body {
   user-select: none;
 }
 
+#copilot-body {
+  filter: drop-shadow(0 0.45px 0.9px rgba(15, 23, 42, 0.28));
+}
+
+#copilot-aura {
+  stroke: none;
+}
+
+#copilot-form-a,
+#copilot-form-b {
+  stroke: none;
+}
+
+#followmeow-canvas[data-companion="copilot"] #cat-glyph-previous,
+#followmeow-canvas[data-companion="copilot"] #cat-glyph-current {
+  font-weight: 700;
+  paint-order: stroke fill;
+  stroke: rgba(255, 255, 255, 0.94);
+  stroke-width: 1.15px;
+  stroke-linejoin: round;
+}
+
 #cat-prop-parcel,
 #cat-prop-primary,
 #cat-prop-sweat {

@@ -228,6 +228,8 @@ export class AppLifecycle {
     switch (action.type) {
       case "toggle-enabled":
         return { ...settings, enabled: action.value };
+      case "set-companion-style":
+        return { ...settings, companionStyle: action.value };
       case "set-language":
         return { ...settings, languageMode: action.value };
       case "set-speed":

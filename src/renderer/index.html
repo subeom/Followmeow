@@ -30,6 +30,29 @@
           <clipPath id="cat-glyph-box-clip" clipPathUnits="userSpaceOnUse">
             <rect id="cat-glyph-box-clip-rect" />
           </clipPath>
+          <linearGradient id="copilot-grad-a" x1="62%" y1="4%" x2="14%" y2="92%">
+            <stop offset="0%" stop-color="#139FF5" />
+            <stop offset="52%" stop-color="#3CB7B5" />
+            <stop offset="100%" stop-color="#C0D332" />
+          </linearGradient>
+          <linearGradient id="copilot-grad-b" x1="84%" y1="6%" x2="18%" y2="94%">
+            <stop offset="0%" stop-color="#A04DE8" />
+            <stop offset="52%" stop-color="#EB5792" />
+            <stop offset="100%" stop-color="#FDA659" />
+          </linearGradient>
+          <linearGradient id="copilot-aura-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#139FF5" />
+            <stop offset="50%" stop-color="#EB5792" />
+            <stop offset="100%" stop-color="#FDA659" />
+          </linearGradient>
+          <mask id="copilot-mask-a" maskUnits="userSpaceOnUse" x="-12" y="-12" width="54" height="52">
+            <rect x="-12" y="-12" width="54" height="52" fill="#ffffff" />
+            <path id="copilot-knockout-b" fill="#000000" />
+          </mask>
+          <mask id="copilot-mask-b" maskUnits="userSpaceOnUse" x="-12" y="-12" width="54" height="52">
+            <rect x="-12" y="-12" width="54" height="52" fill="#ffffff" />
+            <path id="copilot-knockout-a" fill="#000000" />
+          </mask>
         </defs>
         <g id="cat-body">
           <path id="cat-halo" filter="url(#cat-halo-blur)" />
@@ -41,6 +64,11 @@
           <path id="cat-idle-far" />
           <path id="cat-idle-near" />
           <path id="cat-bridge" />
+        </g>
+        <g id="copilot-body" opacity="0">
+          <path id="copilot-aura" fill="url(#copilot-aura-grad)" filter="url(#cat-halo-blur)" />
+          <path id="copilot-form-a" fill="url(#copilot-grad-a)" mask="url(#copilot-mask-a)" />
+          <path id="copilot-form-b" fill="url(#copilot-grad-b)" mask="url(#copilot-mask-b)" />
         </g>
         <g id="cat-label" clip-path="url(#cat-glyph-body-clip)">
           <g clip-path="url(#cat-glyph-box-clip)">

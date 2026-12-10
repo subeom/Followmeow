@@ -33,9 +33,23 @@ import {
   type CatMovingState,
   type CatTransitionFrame,
 } from "../domain/cat-transition";
+import {
+  COPILOT_CENTER_X,
+  COPILOT_CENTER_Y,
+  COPILOT_FORM_HALF_H,
+  COPILOT_FORM_HALF_W,
+  COPILOT_GRADIENT_A,
+  COPILOT_GRADIENT_B,
+  COPILOT_REST_DX,
+  COPILOT_REST_DY,
+  COPILOT_SKEW_K,
+  copilotFormPathData,
+  type CopilotFormPose,
+} from "../domain/copilot-motion";
 import type {
   AppSettings,
   CatColorPreset,
+  CompanionStyle,
   LanguageGlyph,
   PlatformName,
   Point,
@@ -47,6 +61,7 @@ export type TrayLookBackDirection = "none" | "left" | "right";
 
 export type TrayCatIconState = Readonly<{
   enabled: boolean;
+  companionStyle?: CompanionStyle;
   artworkName: CatArtworkName;
   facesRight: boolean;
   glyph: LanguageGlyph;
@@ -85,7 +100,11 @@ export function classifyTrayTransition(
   from: TrayCatIconState,
   to: TrayCatIconState,
 ): TrayTransitionKind {
-  if (!from.enabled || !to.enabled) {
+  if (
+    !from.enabled ||
+    !to.enabled ||
+    (from.companionStyle ?? "cat") !== (to.companionStyle ?? "cat")
+  ) {
     return "fade";
   }
   if (from.facesRight !== to.facesRight) {
@@ -266,9 +285,14 @@ export function trayIconStateFromSettings(
   settings: AppSettings,
   current?: TrayCatIconState,
 ): TrayCatIconState {
+  const companionSuffix =
+    settings.companionStyle === "copilot"
+      ? { companionStyle: "copilot" as const }
+      : {};
   if (!settings.enabled) {
     return {
       enabled: false,
+      ...companionSuffix,
       artworkName: "idleNeutral",
       facesRight: true,
       glyph: "hidden",
@@ -292,6 +316,7 @@ export function trayIconStateFromSettings(
   const reduced = settings.motionPolicy === "reduced";
   return {
     enabled: true,
+    ...companionSuffix,
     artworkName:
       !reduced && current?.enabled ? current.artworkName : "idleNeutral",
     facesRight: current?.enabled ? current.facesRight : true,
@@ -339,8 +364,10 @@ export function trayIconStateFromFrame(
     frame.cat.clipboard.prop !== "none" &&
     frame.cat.clipboard.weightTier !== "none" &&
     frame.cat.clipboard.envelope >= (hadClipboard ? 0.05 : 0.2);
+  const companionStyle = frame.companionStyle ?? settings.companionStyle;
   return {
     enabled: true,
+    ...(companionStyle === "copilot" ? { companionStyle: "copilot" as const } : {}),
     artworkName: canonicalArtwork,
     facesRight: frame.facesRight,
     glyph: frame.glyph,
@@ -365,6 +392,8 @@ export function trayIconKey(
   platform: PlatformName,
   state: TrayCatIconState,
 ): string {
+  const companionSuffix =
+    state.companionStyle === "copilot" ? ":copilot" : "";
   const colorSuffix =
     state.catColor === undefined || state.catColor === "auto"
       ? ""
@@ -382,6 +411,7 @@ export function trayIconKey(
       state.facesRight ? "R" : "L",
       state.glyph,
     ].join(":") +
+    companionSuffix +
     colorSuffix +
     clipSuffix
   );
@@ -728,6 +758,7 @@ function isImmediateTrayChange(
 ): boolean {
   return (
     previous.enabled !== next.enabled ||
+    (previous.companionStyle ?? "cat") !== (next.companionStyle ?? "cat") ||
     previous.glyph !== next.glyph ||
     (previous.catColor ?? "auto") !== (next.catColor ?? "auto") ||
     previous.clipboardProp !== next.clipboardProp ||
@@ -1093,6 +1124,9 @@ export function rasterizeTrayTransitionRgba(
       rasterizeTrayCatRgba(width, height, to),
       smoothstep(clamped),
     );
+  }
+  if (from.companionStyle === "copilot" && to.companionStyle === "copilot") {
+    return rasterizeCopilotTrayTransitionRgba(width, height, from, to, clamped);
   }
 
   const e = smoothstep(clamped);
@@ -1698,6 +1732,9 @@ export function rasterizeTrayCatRgba(
   height: number,
   state: TrayCatIconState,
 ): Buffer {
+  if (state.companionStyle === "copilot") {
+    return rasterizeCopilotTrayRgba(width, height, state);
+  }
   const { motion, phaseMs } = artworkMotionAndPhase(state.artworkName);
   const pose = catPose(motion, phaseMs, false);
   const lookBack = lookBackForState(state.lookBackDirection);
@@ -1951,6 +1988,603 @@ function paintUnionPolygonsOr(
   for (const poly of polys) {
     paintFilledPolygonsOr(mask, subW, subH, sub, [poly]);
   }
+}
+
+type CopilotTrayPosePair = Readonly<{
+  formA: CopilotFormPose;
+  formB: CopilotFormPose;
+}>;
+
+function copilotTrayPoseForState(
+  state: TrayCatIconState,
+  squishOverride?: number,
+): CopilotTrayPosePair {
+  const { motion } = artworkMotionAndPhase(state.artworkName);
+  const dir = state.facesRight ? 1 : -1;
+  let formA: CopilotFormPose;
+  let formB: CopilotFormPose;
+
+  if (motion === "idle") {
+    const look = signedLookBack(state.lookBackDirection);
+    const lookNest = Math.abs(look) * 0.32;
+    formA = {
+      cx: COPILOT_CENTER_X - COPILOT_REST_DX * (1 - lookNest * 0.45) + look * 0.55,
+      cy: COPILOT_CENTER_Y - COPILOT_REST_DY,
+      scaleX: 1 + lookNest * 0.08,
+      scaleY: 1 + lookNest * 0.06,
+      rotateRad: look * 0.1,
+      skewK: COPILOT_SKEW_K,
+    };
+    formB = {
+      cx: COPILOT_CENTER_X + COPILOT_REST_DX * (1 - lookNest * 0.55) + look * 0.35,
+      cy: COPILOT_CENTER_Y + COPILOT_REST_DY,
+      scaleX: 1 - lookNest * 0.14,
+      scaleY: 1 - lookNest * 0.14,
+      rotateRad: look * 0.1,
+      skewK: COPILOT_SKEW_K,
+    };
+  } else if (motion === "walk") {
+    formA = {
+      cx: COPILOT_CENTER_X - COPILOT_REST_DX * 1.12 * dir,
+      cy: COPILOT_CENTER_Y - COPILOT_REST_DY - 0.55,
+      scaleX: 1.03,
+      scaleY: 0.96,
+      rotateRad: dir * 0.11,
+      skewK: COPILOT_SKEW_K * dir + dir * 0.04,
+    };
+    formB = {
+      cx: COPILOT_CENTER_X + COPILOT_REST_DX * 1.12 * dir,
+      cy: COPILOT_CENTER_Y + COPILOT_REST_DY + 0.25,
+      scaleX: 1.02,
+      scaleY: 0.97,
+      rotateRad: dir * 0.11,
+      skewK: COPILOT_SKEW_K * dir + dir * 0.04,
+    };
+  } else {
+    // Run: streamlined tandem sprint
+    formA = {
+      cx: COPILOT_CENTER_X - (COPILOT_REST_DX + 1.35) * dir,
+      cy: COPILOT_CENTER_Y - COPILOT_REST_DY * 0.72 - 0.45,
+      scaleX: 1.07,
+      scaleY: 0.91,
+      rotateRad: dir * 0.19,
+      skewK: COPILOT_SKEW_K * dir + dir * 0.1,
+    };
+    formB = {
+      cx: COPILOT_CENTER_X + (COPILOT_REST_DX + 1.35) * dir,
+      cy: COPILOT_CENTER_Y + COPILOT_REST_DY * 0.72 - 0.35,
+      scaleX: 1.07,
+      scaleY: 0.91,
+      rotateRad: dir * 0.19,
+      skewK: COPILOT_SKEW_K * dir + dir * 0.1,
+    };
+  }
+
+  const squish = squishOverride ?? squishForWeight(state.clipboardWeight);
+  if (squish > 0.001) {
+    const sqX = 1 + 0.13 * squish;
+    const sqY = 1 - 0.17 * squish;
+    const baseGround = 24.0;
+    const applySq = (p: CopilotFormPose): CopilotFormPose => ({
+      ...p,
+      cx: COPILOT_CENTER_X + (p.cx - COPILOT_CENTER_X) * sqX,
+      cy: baseGround - (baseGround - p.cy) * sqY,
+      scaleX: p.scaleX * sqX,
+      scaleY: p.scaleY * sqY,
+    });
+    formA = applySq(formA);
+    formB = applySq(formB);
+  }
+  return { formA, formB };
+}
+
+function lerpCopilotPose(
+  a: CopilotFormPose,
+  b: CopilotFormPose,
+  t: number,
+): CopilotFormPose {
+  return {
+    cx: a.cx + (b.cx - a.cx) * t,
+    cy: a.cy + (b.cy - a.cy) * t,
+    scaleX: a.scaleX + (b.scaleX - a.scaleX) * t,
+    scaleY: a.scaleY + (b.scaleY - a.scaleY) * t,
+    rotateRad: a.rotateRad + (b.rotateRad - a.rotateRad) * t,
+    skewK: a.skewK + (b.skewK - a.skewK) * t,
+  };
+}
+
+function parseRgbFloat(hex: string): readonly [number, number, number] {
+  return [
+    Number.parseInt(hex.slice(1, 3), 16) / 255,
+    Number.parseInt(hex.slice(3, 5), 16) / 255,
+    Number.parseInt(hex.slice(5, 7), 16) / 255,
+  ];
+}
+
+const COPILOT_RGB_A = Object.freeze([
+  parseRgbFloat(COPILOT_GRADIENT_A.start),
+  parseRgbFloat(COPILOT_GRADIENT_A.mid),
+  parseRgbFloat(COPILOT_GRADIENT_A.end),
+] as const);
+
+const COPILOT_RGB_B = Object.freeze([
+  parseRgbFloat(COPILOT_GRADIENT_B.start),
+  parseRgbFloat(COPILOT_GRADIENT_B.mid),
+  parseRgbFloat(COPILOT_GRADIENT_B.end),
+] as const);
+
+function compositeLinearGradientMask(
+  subPixels: Float32Array,
+  mask: Uint8Array,
+  subW: number,
+  subH: number,
+  stops: readonly [
+    readonly [number, number, number],
+    readonly [number, number, number],
+    readonly [number, number, number],
+  ],
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): void {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const lenSq = Math.max(1e-6, dx * dx + dy * dy);
+  const [c0, c1, c2] = stops;
+  for (let sy = 0; sy < subH; sy += 1) {
+    const row = sy * subW;
+    const py = sy + 0.5;
+    for (let sx = 0; sx < subW; sx += 1) {
+      const i = row + sx;
+      if (mask[i] === 0) {
+        continue;
+      }
+      const px = sx + 0.5;
+      const t = Math.min(
+        1,
+        Math.max(0, ((px - x0) * dx + (py - y0) * dy) / lenSq),
+      );
+      let r: number;
+      let g: number;
+      let b: number;
+      if (t <= 0.5) {
+        const u = t * 2;
+        r = c0[0] + (c1[0] - c0[0]) * u;
+        g = c0[1] + (c1[1] - c0[1]) * u;
+        b = c0[2] + (c1[2] - c0[2]) * u;
+      } else {
+        const u = (t - 0.5) * 2;
+        r = c1[0] + (c2[0] - c1[0]) * u;
+        g = c1[1] + (c2[1] - c1[1]) * u;
+        b = c1[2] + (c2[2] - c1[2]) * u;
+      }
+      const idx = i * 4;
+      subPixels[idx] = r;
+      subPixels[idx + 1] = g;
+      subPixels[idx + 2] = b;
+      subPixels[idx + 3] = 1;
+    }
+  }
+}
+
+function rasterizeCopilotTrayFrame(
+  width: number,
+  height: number,
+  formA: CopilotFormPose,
+  formB: CopilotFormPose,
+  facesRight: boolean,
+  isIdle: boolean,
+  glyphs: ReadonlyArray<Readonly<{ glyph: "A" | "한"; alpha: number }>>,
+  clipboardFrame: ClipboardComedyFrame,
+  alphaScale: number,
+): Buffer {
+  const polyASvg = flattenPath(copilotFormPathData(formA));
+  const polyBSvg = flattenPath(copilotFormPathData(formB));
+
+  const dir = facesRight ? 1 : -1;
+  const upper = formA.cy <= formB.cy ? formA : formB;
+  const lead = facesRight
+    ? formB.cx >= formA.cx
+      ? formB
+      : formA
+    : formA.cx <= formB.cx
+      ? formA
+      : formB;
+  const glyphCenterX = COPILOT_CENTER_X + ((formA.cx + formB.cx) / 2 - COPILOT_CENTER_X) * 0.65;
+  const glyphCenterY = COPILOT_CENTER_Y + ((formA.cy + formB.cy) / 2 - COPILOT_CENTER_Y) * 0.75;
+  const topY = Math.min(
+    formA.cy - COPILOT_FORM_HALF_H * formA.scaleY,
+    formB.cy - COPILOT_FORM_HALF_H * formB.scaleY,
+  );
+  const propsModel = buildClipboardPropsModel(clipboardFrame, {
+    mouth: {
+      x: lead.cx + dir * COPILOT_FORM_HALF_W * lead.scaleX * 0.85,
+      y: lead.cy + 0.8,
+    },
+    faceBridge: {
+      x: upper.cx + dir * 0.6,
+      y: upper.cy - COPILOT_FORM_HALF_H * upper.scaleY * 0.28,
+    },
+    saddle: {
+      x: glyphCenterX,
+      y: topY + 2.2,
+    },
+    facesRight,
+    isIdle,
+  });
+
+  const parcelPolysSvg = propsModel.parcelPath
+    ? flattenPath(propsModel.parcelPath)
+    : [];
+  const primaryPolysSvg = propsModel.primaryPath
+    ? flattenPath(propsModel.primaryPath)
+    : [];
+  const rawBounds = polygonBounds([
+    ...polyASvg,
+    ...polyBSvg,
+    ...parcelPolysSvg,
+    ...primaryPolysSvg,
+  ]);
+  const maxHalfX = Math.max(
+    13.2,
+    15 - rawBounds.minX + 0.6,
+    rawBounds.maxX - 15 + 0.6,
+  );
+  const bounds = {
+    minX: 15 - maxHalfX,
+    maxX: 15 + maxHalfX,
+    minY: Math.min(2.6, rawBounds.minY - 0.5),
+    maxY: Math.max(25.4, rawBounds.maxY + 0.5),
+  };
+  const marginPx = Math.max(0.8, Math.min(width, height) * 0.04);
+  const scale = Math.min(
+    (width - marginPx * 2) / (bounds.maxX - bounds.minX),
+    (height - marginPx * 2) / (bounds.maxY - bounds.minY),
+  );
+  const midX = (bounds.minX + bounds.maxX) / 2;
+  const midY = (bounds.minY + bounds.maxY) / 2;
+  const mapPoint = (x: number, y: number): readonly [number, number] => [
+    width / 2 + (x - midX) * scale,
+    height / 2 + (y - midY) * scale,
+  ];
+  const mapPolys = (polys: readonly Poly[]): Poly[] =>
+    polys.map((poly) => poly.map(([x, y]) => mapPoint(x, y)));
+
+  const polyAPx = mapPolys(polyASvg);
+  const polyBPx = mapPolys(polyBSvg);
+
+  const sub = 4;
+  const subW = width * sub;
+  const subH = height * sub;
+  const subPixels = new Float32Array(subW * subH * 4);
+  const maskA = new Uint8Array(subW * subH);
+  const maskB = new Uint8Array(subW * subH);
+  const xorA = new Uint8Array(subW * subH);
+  const xorB = new Uint8Array(subW * subH);
+  const workMask = new Uint8Array(subW * subH);
+
+  paintFilledPolygons(maskA, subW, subH, sub, polyAPx);
+  paintFilledPolygons(maskB, subW, subH, sub, polyBPx);
+
+  for (let i = 0; i < maskA.length; i += 1) {
+    const a = maskA[i]!;
+    const b = maskB[i]!;
+    xorA[i] = a === 1 && b === 0 ? 1 : 0;
+    xorB[i] = b === 1 && a === 0 ? 1 : 0;
+  }
+
+  // Subtle dark outer hairline around the XOR silhouette so light yellow-green/peach edges pop on bright menu bars
+  const strokeHalfPx = Math.max(0.45, 0.32 * scale);
+  paintStrokedPolygons(
+    workMask,
+    subW,
+    subH,
+    sub,
+    [...polyAPx, ...polyBPx],
+    strokeHalfPx,
+  );
+  for (let i = 0; i < workMask.length; i += 1) {
+    if (maskA[i] === 1 && maskB[i] === 1) {
+      workMask[i] = 0;
+    }
+  }
+  compositeMask(subPixels, workMask, [0x1c / 255, 0x26 / 255, 0x36 / 255, 0.36]);
+
+  // Paint Form A (Blue -> Cyan-Teal -> Lime) and Form B (Violet -> Magenta-Rose -> Peach-Orange) gradients
+  const aTop = mapPoint(
+    formA.cx + COPILOT_FORM_HALF_W * 0.45 * formA.scaleX,
+    formA.cy - COPILOT_FORM_HALF_H * 0.9 * formA.scaleY,
+  );
+  const aBot = mapPoint(
+    formA.cx - COPILOT_FORM_HALF_W * 0.7 * formA.scaleX,
+    formA.cy + COPILOT_FORM_HALF_H * 0.9 * formA.scaleY,
+  );
+  compositeLinearGradientMask(
+    subPixels,
+    xorA,
+    subW,
+    subH,
+    COPILOT_RGB_A,
+    aTop[0] * sub,
+    aTop[1] * sub,
+    aBot[0] * sub,
+    aBot[1] * sub,
+  );
+
+  const bTop = mapPoint(
+    formB.cx + COPILOT_FORM_HALF_W * 0.65 * formB.scaleX,
+    formB.cy - COPILOT_FORM_HALF_H * 0.9 * formB.scaleY,
+  );
+  const bBot = mapPoint(
+    formB.cx - COPILOT_FORM_HALF_W * 0.65 * formB.scaleX,
+    formB.cy + COPILOT_FORM_HALF_H * 0.9 * formB.scaleY,
+  );
+  compositeLinearGradientMask(
+    subPixels,
+    xorB,
+    subW,
+    subH,
+    COPILOT_RGB_B,
+    bTop[0] * sub,
+    bTop[1] * sub,
+    bBot[0] * sub,
+    bBot[1] * sub,
+  );
+
+  // Crisp upright 한/A centered in the open negative-space window with adaptive white halo
+  for (const entry of glyphs) {
+    if (entry.alpha <= 0.02) {
+      continue;
+    }
+    const glyphCommands =
+      entry.glyph === "A" ? LATIN_A_VECTOR : KOREAN_HAN_VECTOR;
+    const glyphEm = entry.glyph === "A" ? 7.4 : 7.0;
+    const glyphSvg = catRenderedPathData(glyphCommands, (point: Point) => ({
+      x: glyphCenterX + point.x * glyphEm,
+      y: glyphCenterY + point.y * glyphEm,
+    }));
+    const glyphPolys = mapPolys(flattenPath(glyphSvg));
+    const haloHalfPx = Math.max(0.5, 0.48 * scale);
+    paintStrokedPolygons(workMask, subW, subH, sub, glyphPolys, haloHalfPx);
+    compositeMask(subPixels, workMask, [1, 1, 1, 0.94 * entry.alpha]);
+    paintFilledPolygons(workMask, subW, subH, sub, glyphPolys);
+    const inkHex = entry.glyph === "한" ? "#8A2454" : "#1A365D";
+    compositeMask(subPixels, workMask, hexToRgba(inkHex, entry.alpha));
+  }
+
+  // Clipboard trophy props & parcel towers
+  if (propsModel.opacity > 0.02) {
+    const propAlpha = Math.min(1, Math.max(0, propsModel.opacity));
+    const propEdgeRgba = hexToRgba("#2B3442", propAlpha);
+    const propStroke = Math.max(0.55, 0.45 * scale);
+    if (propsModel.parcelPath) {
+      const parcelPolys = mapPolys(parcelPolysSvg);
+      paintFilledPolygons(workMask, subW, subH, sub, parcelPolys);
+      compositeMask(
+        subPixels,
+        workMask,
+        hexToRgba(propsModel.parcelFill, propAlpha),
+      );
+      if (propsModel.parcelDetailPath) {
+        paintFilledPolygons(
+          workMask,
+          subW,
+          subH,
+          sub,
+          mapPolys(flattenPath(propsModel.parcelDetailPath)),
+        );
+        compositeMask(
+          subPixels,
+          workMask,
+          hexToRgba(propsModel.parcelDetailFill, propAlpha),
+        );
+      }
+      paintStrokedPolygons(
+        workMask,
+        subW,
+        subH,
+        sub,
+        parcelPolys,
+        propStroke * 0.85,
+      );
+      compositeMask(subPixels, workMask, propEdgeRgba);
+    }
+    if (propsModel.primaryPath) {
+      const primaryPolys = mapPolys(primaryPolysSvg);
+      paintFilledPolygons(workMask, subW, subH, sub, primaryPolys);
+      compositeMask(
+        subPixels,
+        workMask,
+        hexToRgba(propsModel.primaryFill, propAlpha),
+      );
+      if (propsModel.detailPath) {
+        paintFilledPolygons(
+          workMask,
+          subW,
+          subH,
+          sub,
+          mapPolys(flattenPath(propsModel.detailPath)),
+        );
+        compositeMask(
+          subPixels,
+          workMask,
+          hexToRgba(propsModel.detailFill, propAlpha),
+        );
+      }
+      paintStrokedPolygons(
+        workMask,
+        subW,
+        subH,
+        sub,
+        primaryPolys,
+        propStroke * 0.75,
+      );
+      compositeMask(subPixels, workMask, propEdgeRgba);
+    }
+  }
+
+  return downsampleSubPixels(subPixels, width, height, sub, alphaScale);
+}
+
+function rasterizeCopilotTrayRgba(
+  width: number,
+  height: number,
+  state: TrayCatIconState,
+): Buffer {
+  const { motion } = artworkMotionAndPhase(state.artworkName);
+  const { formA, formB } = copilotTrayPoseForState(state);
+  const activeGlyph: LanguageGlyph = state.enabled ? state.glyph : "hidden";
+  const glyphs =
+    activeGlyph === "A" || activeGlyph === "한"
+      ? [{ glyph: activeGlyph, alpha: 1 }]
+      : [];
+  return rasterizeCopilotTrayFrame(
+    width,
+    height,
+    formA,
+    formB,
+    state.facesRight,
+    motion === "idle",
+    glyphs,
+    clipboardFrameForState(state),
+    state.enabled ? 1 : 0.45,
+  );
+}
+
+function rasterizeCopilotTrayTransitionRgba(
+  width: number,
+  height: number,
+  from: TrayCatIconState,
+  to: TrayCatIconState,
+  progress: number,
+): Buffer {
+  const e = smoothstep(progress);
+  const fromSquish = squishForWeight(from.clipboardWeight);
+  const toSquish = squishForWeight(to.clipboardWeight);
+  const blendedSquish = fromSquish + (toSquish - fromSquish) * e;
+  const fromPoses = copilotTrayPoseForState(from, blendedSquish);
+  const toPoses = copilotTrayPoseForState(to, blendedSquish);
+
+  let formA = lerpCopilotPose(fromPoses.formA, toPoses.formA, e);
+  let formB = lerpCopilotPose(fromPoses.formB, toPoses.formB, e);
+
+  // On direction turns, arc the two Copilot squares smoothly around the upright 한/A pivot!
+  if (from.facesRight !== to.facesRight) {
+    const arc = Math.sin(e * Math.PI);
+    formA = {
+      ...formA,
+      cy: formA.cy - 1.35 * arc,
+      scaleX: formA.scaleX * (1 - 0.1 * arc),
+    };
+    formB = {
+      ...formB,
+      cy: formB.cy + 1.35 * arc,
+      scaleX: formB.scaleX * (1 - 0.1 * arc),
+    };
+  }
+
+  const sameProp =
+    from.clipboardProp !== undefined &&
+    from.clipboardProp === to.clipboardProp &&
+    from.clipboardWeight !== undefined &&
+    from.clipboardWeight === to.clipboardWeight;
+  let clipboardFrame: ClipboardComedyFrame = {
+    ...REST_CLIPBOARD_COMEDY_FRAME,
+    squish: blendedSquish,
+  };
+  if (
+    sameProp &&
+    from.clipboardProp !== undefined &&
+    from.clipboardWeight !== undefined
+  ) {
+    clipboardFrame = {
+      prop: from.clipboardProp,
+      weightTier: from.clipboardWeight,
+      envelope: 1,
+      squish: blendedSquish,
+      bounce: 0,
+      wobble: 0,
+    };
+  } else if (
+    from.clipboardProp !== undefined &&
+    from.clipboardWeight !== undefined &&
+    to.clipboardProp === undefined
+  ) {
+    clipboardFrame = {
+      prop: from.clipboardProp,
+      weightTier: from.clipboardWeight,
+      envelope: Math.max(0, 1 - e),
+      squish: blendedSquish,
+      bounce: 0,
+      wobble: 0,
+    };
+  } else if (
+    from.clipboardProp === undefined &&
+    to.clipboardProp !== undefined &&
+    to.clipboardWeight !== undefined
+  ) {
+    clipboardFrame = {
+      prop: to.clipboardProp,
+      weightTier: to.clipboardWeight,
+      envelope: Math.max(0, e),
+      squish: blendedSquish,
+      bounce: 0,
+      wobble: 0,
+    };
+  } else if (
+    e < 0.5 &&
+    from.clipboardProp !== undefined &&
+    from.clipboardWeight !== undefined
+  ) {
+    clipboardFrame = {
+      prop: from.clipboardProp,
+      weightTier: from.clipboardWeight,
+      envelope: Math.max(0, 1 - e * 2),
+      squish: blendedSquish,
+      bounce: 0,
+      wobble: 0,
+    };
+  } else if (
+    e >= 0.5 &&
+    to.clipboardProp !== undefined &&
+    to.clipboardWeight !== undefined
+  ) {
+    clipboardFrame = {
+      prop: to.clipboardProp,
+      weightTier: to.clipboardWeight,
+      envelope: Math.max(0, (e - 0.5) * 2),
+      squish: blendedSquish,
+      bounce: 0,
+      wobble: 0,
+    };
+  }
+
+  const glyphs: Array<Readonly<{ glyph: "A" | "한"; alpha: number }>> = [];
+  if (from.glyph === to.glyph) {
+    if (from.glyph === "A" || from.glyph === "한") {
+      glyphs.push({ glyph: from.glyph, alpha: 1 });
+    }
+  } else {
+    if (e < 0.5 && (from.glyph === "A" || from.glyph === "한")) {
+      glyphs.push({ glyph: from.glyph, alpha: 1 - e * 2 });
+    } else if (e >= 0.5 && (to.glyph === "A" || to.glyph === "한")) {
+      glyphs.push({ glyph: to.glyph, alpha: (e - 0.5) * 2 });
+    }
+  }
+
+  const toMotion = artworkMotionAndPhase(to.artworkName).motion;
+  return rasterizeCopilotTrayFrame(
+    width,
+    height,
+    formA,
+    formB,
+    e < 0.5 ? from.facesRight : to.facesRight,
+    toMotion === "idle",
+    glyphs,
+    clipboardFrame,
+    1,
+  );
 }
 
 function paintFilledPolygons(
