@@ -3,6 +3,7 @@
 Followmeow is a tray-only cursor companion for macOS 13+ and Windows 11. It
 supports x64 and arm64, follows the cursor across displays, stays transparent
 and click-through, and renders the Cat synchronized from Deskflow v2.0.32.
+On macOS, it appears in the menu bar, not the Dock or app switcher.
 The Cat is implemented as local TypeScript state plus an inline SVG; no
 Deskflow native runtime or external artwork is loaded. The Release app icon
 uses an original 1024 x 1024 metaphysical cat/orbit composition; source and

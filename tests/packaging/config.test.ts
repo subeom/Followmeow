@@ -83,6 +83,10 @@ describe("packaging", () => {
     expect(manifest.build.win.electronLanguages).toEqual(["en-US", "ko"]);
   });
 
+  it("packages macOS as a menu bar app without a Dock icon", () => {
+    expect(manifest.build.mac.extendInfo?.LSUIElement).toBe(true);
+  });
+
   it("runs the packaged runtime smoke test in CI and release packaging", () => {
     for (const path of [
       ".github/workflows/ci.yml",

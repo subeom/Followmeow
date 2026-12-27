@@ -1,6 +1,6 @@
 {
   "name": "followmeow",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "A cursor-following desktop cat for macOS and Windows.",
   "main": "dist/main/index.js",
   "scripts": {
@@ -75,6 +75,9 @@
     ],
     "mac": {
       "category": "public.app-category.utilities",
+      "extendInfo": {
+        "LSUIElement": true
+      },
       "electronLanguages": [
         "en",
         "ko"

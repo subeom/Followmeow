@@ -1,4 +1,9 @@
-# Followmeow 0.7.0
+# Followmeow 0.7.1
+
+## macOS menu bar only
+
+- Hide Followmeow from the macOS Dock and app switcher with `LSUIElement`,
+  keeping the live companion and controls available from the menu bar.
 
 ## Preview & Animations
 
