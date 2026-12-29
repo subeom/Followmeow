@@ -74,14 +74,12 @@ describe("renderer view model", () => {
       companionStyle: "cat",
       movingFarPath: "",
       movingNearPath: "",
+      movingDetailPath: "",
       idleFarPath: "",
       idleNearPath: "",
       movingOpacity: 0,
       idleOpacity: 0,
-      bodyStroke: "#44505f",
       edgeColor: "#44505f",
-      bridgePath: "",
-      transitionEdgePath: "",
       haloPath: "",
       bodyColor: "#F2F3F5",
       farBodyColor: "#D3D6DA",
@@ -144,12 +142,13 @@ describe("renderer view model", () => {
   });
 
   it.each([
-    [0, 1, 0, "#44505f"],
-    [0.5, 1, 1, "none"],
-    [1, 0, 1, "#44505f"],
+    [0, "side"],
+    [0.5, "side"],
+    [0.6, "rear"],
+    [1, "rear"],
   ] as const)(
-    "renders a solid opaque Deskflow body union during pose transition at idle weight %s",
-    (idleWeight, movingOpacity, idleOpacity, bodyStroke) => {
+    "shows one solid drawing during a pose transition at idle weight %s",
+    (idleWeight, view) => {
       const model = toViewModel({
         kind: "show",
         sequence: 1,
@@ -173,23 +172,69 @@ describe("renderer view model", () => {
           },
         },
       });
+      const side = view === "side";
 
-      expect(model.movingOpacity).toBe(movingOpacity);
-      expect(model.idleOpacity).toBe(idleOpacity);
-      expect(model.bodyStroke).toBe(bodyStroke);
-      expect(model.movingNearPath).toMatch(/^M /);
-      expect(model.movingFarPath).toMatch(/^M /);
-      expect(model.idleNearPath).toMatch(/^M /);
-      expect(model.idleFarPath).toMatch(/^M /);
-      if (idleWeight === 0 || idleWeight === 1) {
-        expect(model.bridgePath).toBe("");
-        expect(model.transitionEdgePath).toBe("");
-      } else {
-        expect(model.bridgePath).toMatch(/^M /);
-        expect(model.transitionEdgePath).toMatch(/^M /);
-      }
+      expect(model.movingOpacity).toBe(side ? 1 : 0);
+      expect(model.idleOpacity).toBe(side ? 0 : 1);
+      expect(side ? model.movingNearPath : model.idleNearPath).toMatch(/^M /);
+      expect(side ? model.movingFarPath : model.idleFarPath).toMatch(/^M /);
+      expect(side ? model.idleNearPath : model.movingNearPath).toBe("");
+      expect(model.haloPath).toContain(
+        side ? model.movingNearPath : model.idleNearPath,
+      );
     },
   );
+
+  it("sits the drawn walking Cat down before turning to the rear view", () => {
+    const at = (idleWeight: number) =>
+      toViewModel({
+        kind: "show",
+        sequence: 1,
+        observedAtMs: 100,
+        bounds: { x: 0, y: 0, width: 66, height: 62 },
+        catSizePercent: 100,
+        opacityPercent: 100,
+        motion: "walk",
+        facesRight: true,
+        glyph: "A",
+        phaseMs: 0,
+        cat: {
+          ...REST_CAT_FRAME,
+          transition: {
+            ...REST_CAT_FRAME.transition,
+            active: true,
+            progress: idleWeight,
+            idleWeight,
+            targetIdle: true,
+          },
+        },
+      });
+    const top = (path: string): number =>
+      Math.min(
+        ...[...path.matchAll(/-?[\d.]+ (-?[\d.]+)/g)].map((match) =>
+          Number(match[1]),
+        ),
+      );
+    const idle = toViewModel({
+      kind: "show",
+      sequence: 2,
+      observedAtMs: 100,
+      bounds: { x: 0, y: 0, width: 66, height: 62 },
+      catSizePercent: 100,
+      opacityPercent: 100,
+      motion: "idle",
+      facesRight: true,
+      glyph: "A",
+      phaseMs: 0,
+      cat: REST_CAT_FRAME,
+    });
+
+    // Sinking into the sit lowers the head (SVG y grows downward).
+    expect(top(at(0.5).movingNearPath)).toBeGreaterThan(
+      top(at(0).movingNearPath) + 1,
+    );
+    expect(at(1).idleNearPath).toBe(idle.idleNearPath);
+  });
 
   it("renders a moving path and applies Cat body heading", () => {
     const base: RenderFrame = {
@@ -494,8 +539,8 @@ describe("renderer view model", () => {
       px: number,
       py: number,
       poly: Float64Array,
-    ): boolean => {
-      let inside = false;
+    ): number => {
+      let winding = 0;
       const n = poly.length;
       for (let i = 0, j = n - 2; i < n; j = i, i += 2) {
         const xi = poly[i]!;
@@ -506,38 +551,34 @@ describe("renderer view model", () => {
           yi > py !== yj > py &&
           px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-12) + xi
         ) {
-          inside = !inside;
+          winding += yi > yj ? 1 : -1;
         }
       }
-      return inside;
+      return winding;
     };
 
+    // Nonzero winding, matching how the SVG fills each path.
     const pointInOpaqueUnion = (
       px: number,
       py: number,
       polyGroups: ReadonlyArray<ReadonlyArray<Float64Array>>,
     ): boolean =>
-      polyGroups.some((polys) => {
-        let inside = false;
-        for (const poly of polys) {
-          if (pointInPoly(px, py, poly)) {
-            inside = !inside;
-          }
-        }
-        return inside;
-      });
+      polyGroups.some(
+        (polys) =>
+          polys.reduce((winding, poly) => winding + pointInPoly(px, py, poly), 0) !== 0,
+      );
 
     const assertGlyphContained = (frame: RenderFrame, context: string) => {
       const model = toViewModel(frame);
       const glyph = model.glyphs.current;
       if (glyph === "") return;
       const fontSize = model.glyphs.currentFontSize;
+      expect(fontSize, `${context} label shrank`).toBeGreaterThan(5);
       const inkWidth = fontSize * (glyph === "한" ? 0.831 : 0.646);
       const inkHeight = fontSize * (glyph === "한" ? 0.867 : 0.705);
       const opaqueShapes = [
         model.movingOpacity >= 0.99 ? model.movingNearPath : "",
         model.idleOpacity >= 0.99 ? model.idleNearPath : "",
-        model.bridgePath,
       ]
         .filter(Boolean)
         .map(parsePolys);
@@ -567,7 +608,8 @@ describe("renderer view model", () => {
 
     for (const glyph of ["A", "한"] as const) {
       for (const motion of ["idle", "walk", "run"] as const) {
-        for (const phaseMs of [0, 250, 500]) {
+        // The walk and gallop read their gait phase from the transition frame.
+        for (const movingPhase of [0, 0.17, 0.34, 0.5, 0.67, 0.83]) {
           for (const facesRight of [true, false]) {
             for (const facingScaleX of [1, 0.8]) {
               for (const bodyHeadingRadians of [-0.35, 0, 0.35]) {
@@ -582,12 +624,17 @@ describe("renderer view model", () => {
                     motion,
                     facesRight,
                     glyph,
-                    phaseMs,
+                    phaseMs: 0,
                     cat: {
                       ...REST_CAT_FRAME,
                       previousGlyph: glyph,
                       facingScaleX,
                       bodyHeadingRadians,
+                      transition: {
+                        ...REST_CAT_FRAME.transition,
+                        movingState: motion === "run" ? "run" : "walk",
+                        movingPhase,
+                      },
                       startle: {
                         active: true,
                         progress: 0.25,
@@ -599,7 +646,7 @@ describe("renderer view model", () => {
                       },
                     },
                   },
-                  `steady ${glyph} ${motion}@${phaseMs} right=${facesRight} sc=${facingScaleX} hd=${bodyHeadingRadians}`,
+                  `steady ${glyph} ${motion}@${movingPhase} right=${facesRight} sc=${facingScaleX} hd=${bodyHeadingRadians}`,
                 );
               }
             }

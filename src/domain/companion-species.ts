@@ -96,6 +96,25 @@ function breathe(rig: Rig, amount = 0.022, rate = 2.3): number {
   return Math.sin(rig.timeSec * rate) * amount * (1 - rig.moveWeight);
 }
 
+// How much of the gait is a walk rather than a run or a stand.
+function walkWeight(rig: Rig): number {
+  return rig.moveWeight * (1 - rig.runWeight);
+}
+
+// How much weight a walking leg carries: it peaks as the body passes over it.
+function legLoad(rig: Rig, species: RigSpecies, index: number): number {
+  const local = frac(rig.phase + GAITS[species].feet[index]!.walk);
+  return Math.max(0, Math.cos(TAU * (local - rig.duty / 2)));
+}
+
+// A walking head reaches forward and dips once per step.
+function stepBob(rig: Rig, weight: number): Vertex {
+  return {
+    x: Math.sin(rig.phase * TAU * 2) * 0.55 * weight,
+    y: Math.cos(rig.phase * TAU * 2) * 0.45 * weight,
+  };
+}
+
 // A quick rise and settle after a 한/A switch.
 function startleArch(rig: Rig): number {
   return rig.startledAgo < 0.7
@@ -110,21 +129,28 @@ function cat(rig: Rig): Scene {
   const sit = ease(clamp(rig.sit, 0, 1));
   const arch = startleArch(rig);
   const gallop = Math.sin(rig.phase * TAU) * run * move;
+  const walk = walkWeight(rig) * (1 - sit);
+  const shoulderLoad = legLoad(rig, "cat", 3) * walk;
+  const haunchLoad = legLoad(rig, "cat", 2) * walk;
   const t = bodyTransform(rig, {
     squash: rig.squash * (1 - sit * 0.6) + breathe(rig, 0.02) - gallop * 0.12,
-    lean: rig.lean * 0.4 * (1 - sit) + Math.sin(rig.phase * TAU) * 0.1 * run,
+    lean:
+      rig.lean * 0.4 * (1 - sit) +
+      Math.sin(rig.phase * TAU) * 0.1 * run +
+      Math.sin(rig.phase * TAU * 2) * 0.03 * walk,
     bob: gaitBob(rig, 0.7, 1.5) - arch * 1.2,
   });
   const at = (standing: number, seated: number): number =>
     mixNumber(standing, seated, sit);
   const hx = at(20.8, 18.8);
   const hy = at(11.8, 10.4) - arch * 0.6;
+  const stride = stepBob(rig, walk);
   const head = rotateAbout(
     t,
     { x: hx - 2.5, y: hy + 4.5 },
     -rig.look * 0.24 + Math.sin(rig.phase * TAU * 2 - 1) * 0.04 * move,
-    0,
-    -rig.look * 0.3 - rig.dragY * 0.22,
+    stride.x,
+    -rig.look * 0.3 - rig.dragY * 0.22 + stride.y,
   );
   const paws = [0, 1, 2, 3].map((i) => footOf("cat", rig, i));
   const sway = Math.sin(rig.timeSec * 1.7) * (1 - move * 0.5);
@@ -185,8 +211,12 @@ function cat(rig: Rig): Scene {
     ]),
     // Haunch, back and chest roll from a level trunk into an upright sit.
     torso(
-      blob(t, "main", at(10.4, 11.6), at(19.2, 21.6) - arch, at(4.4, 4.5), at(3.9, 4.3)),
+      blob(t, "main", at(10.4, 11.6), at(19.2, 21.6) - arch - haunchLoad * 0.9, at(4.4, 4.5), at(3.9, 4.3)),
     ),
+    // The shoulder blade lifts over the near fore leg as it takes the weight.
+    ...(walk > 0.01
+      ? [torso(blob(t, "main", 16.2, 17.4 - shoulderLoad * 1.1, 2.7, 2.5))]
+      : []),
     torso(
       limb(t, "main", [
         [at(11, 12.2), at(19, 20.6) - arch * 2.4, at(3.7, 3.9)],
@@ -270,17 +300,24 @@ function fox(rig: Rig): Scene {
   const run = rig.runWeight;
   // The gallop stretches in flight and gathers on landing.
   const gallop = Math.sin(rig.phase * TAU) * run * rig.moveWeight;
+  const walk = walkWeight(rig);
+  const shoulderLoad = legLoad(rig, "fox", 3) * walk;
+  const haunchLoad = legLoad(rig, "fox", 2) * walk;
   const t = bodyTransform(rig, {
     squash: rig.squash + breathe(rig) - gallop * 0.12,
-    lean: rig.lean * 0.4 + Math.sin(rig.phase * TAU) * 0.11 * run,
+    lean:
+      rig.lean * 0.4 +
+      Math.sin(rig.phase * TAU) * 0.11 * run +
+      Math.sin(rig.phase * TAU * 2) * 0.035 * walk,
     bob: gaitBob(rig, 0.8, 1.5),
   });
+  const stride = stepBob(rig, walk);
   const head = rotateAbout(
     t,
     { x: 18, y: 17 },
     -rig.look * 0.22 + Math.sin(rig.phase * TAU * 2 - 1) * 0.04 * rig.moveWeight,
-    0,
-    -rig.look * 0.3 - rig.dragY * 0.25,
+    stride.x,
+    -rig.look * 0.3 - rig.dragY * 0.25 + stride.y,
   );
   const feet = [0, 1, 2, 3].map((i) => footOf("fox", rig, i));
   const wag = Math.sin(rig.timeSec * 2.1) * (1 - rig.moveWeight * 0.6);
@@ -309,6 +346,13 @@ function fox(rig: Rig): Scene {
       [21.4, 7.4],
     ]),
     torso(blob(t, "main", 12.8, 19.4, 7.2, 4.5)),
+    // Shoulder and haunch roll up in turn over the near legs.
+    ...(walk > 0.01
+      ? [
+          torso(blob(t, "main", 16.4, 17.8 - shoulderLoad * 0.9, 2.8, 2.6)),
+          torso(blob(t, "main", 9.8, 18.4 - haunchLoad * 0.7, 3, 2.8)),
+        ]
+      : []),
     torso(blob(t, "belly", 14.2, 20.2, 4.9, 3.4)),
     ...leg(t, "main", 10.2, 20.8, feet[2]!, 0.9, 1.2, 0.9),
     ...leg(t, "main", 17.8, 20.8, feet[3]!, -0.3, 1.15, 0.9),
@@ -657,16 +701,17 @@ function dragon(rig: Rig): Scene {
   const beat = Math.sin(rig.phase * TAU);
   const t = bodyTransform(rig, {
     squash: rig.squash + breathe(rig, 0.035, 1.6),
-    lean: rig.lean * 0.5 + Math.sin(rig.phase * TAU) * 0.05 * move,
+    lean: rig.lean * 0.5 + Math.sin(rig.phase * TAU) * 0.08 * move,
     bob: gaitBob(rig, 1, 0) + beat * 1.1 * fly,
     lift: fly * 2.6,
   });
+  const stride = stepBob(rig, move * (1 - fly));
   const head = rotateAbout(
     t,
     { x: 18, y: 17 },
     -rig.look * 0.25 + Math.sin(rig.phase * TAU * 2 - 1.2) * 0.07 * move * (1 - fly),
-    0,
-    -rig.dragY * 0.35 - beat * 0.4 * fly,
+    stride.x,
+    -rig.dragY * 0.35 - beat * 0.4 * fly + stride.y,
   );
   const near = footOf("dragon", rig, 0);
   const far = footOf("dragon", rig, 1);

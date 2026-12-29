@@ -137,6 +137,20 @@ describe("Cat pose transition", () => {
     });
   });
 
+  it("keeps the gait turning while a walk stands up from a full sit", () => {
+    const idle = advanceCatTransition(
+      initialCatTransitionState(),
+      "idle",
+      0,
+      0,
+      false,
+    ).state;
+    const start = advanceCatTransition(idle, "walk", 0.2, 0, false);
+    const standing = advanceCatTransition(start.state, "walk", 0.4, 100, false);
+
+    expect(standing.frame).toMatchObject({ active: true, movingPhase: 0.4 });
+  });
+
   it("preserves the outgoing moving gait pose through a reversal", () => {
     const moving = advanceCatTransition(
       initialCatTransitionState(),

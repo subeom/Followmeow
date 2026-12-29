@@ -103,9 +103,9 @@ describe("settings", () => {
   );
 
   it("switches and validates the animation style", () => {
-    expect(decodeSettings({}, "darwin").settings.artStyle).toBe("anime");
+    expect(decodeSettings({}, "darwin").settings.artStyle).toBe("classic");
     let settings = defaultSettings("darwin");
-    for (const artStyle of ["clay", "scifi", "anime"] as const) {
+    for (const artStyle of ["anime", "clay", "scifi", "classic"] as const) {
       const result = applySettingsPatch(settings, { artStyle }, "darwin");
       expect(result.warnings).toEqual([]);
       expect(result.settings.artStyle).toBe(artStyle);

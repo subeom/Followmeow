@@ -1111,7 +1111,7 @@ function glyphMetricsForTrayState(
         progress: 1,
         idleWeight: motion === "idle" ? 1 : 0,
         movingState: motion === "idle" ? "walk" : motion,
-        movingPhase: 0,
+        movingPhase: motion === "idle" ? 0 : phaseMs / 750,
         targetIdle: motion === "idle",
         idleLookBack: lookBack,
         idleTail: null,

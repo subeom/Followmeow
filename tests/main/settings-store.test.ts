@@ -27,6 +27,30 @@ describe("settings store", () => {
     expect(saved.languageMode).toBe("A");
   });
 
+  it("starts an older file's unchosen anime default on the Classic Cat", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "followmeow-settings-"));
+    const path = join(directory, "settings.json");
+    const storedStyle = async (contents: object) => {
+      await writeFile(path, JSON.stringify(contents), "utf8");
+      const store = new SettingsStore(path, "darwin");
+      expect(await store.load()).toEqual([]);
+      return store;
+    };
+
+    expect((await storedStyle({ artStyle: "anime" })).value.artStyle).toBe(
+      "classic",
+    );
+    expect((await storedStyle({ artStyle: "clay" })).value.artStyle).toBe("clay");
+    expect((await storedStyle({})).value.artStyle).toBe("classic");
+
+    // Anime chosen in this build survives a restart.
+    const store = await storedStyle({});
+    await store.save({ ...store.value, artStyle: "anime" });
+    const reloaded = new SettingsStore(path, "darwin");
+    expect(await reloaded.load()).toEqual([]);
+    expect(reloaded.value.artStyle).toBe("anime");
+  });
+
   it("backs up malformed JSON once and loads defaults", async () => {
     const directory = await mkdtemp(join(tmpdir(), "followmeow-settings-"));
     const path = join(directory, "settings.json");

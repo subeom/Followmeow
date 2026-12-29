@@ -20,17 +20,13 @@ const movingFar =
   document.querySelector<SVGPathElement>("#cat-moving-far");
 const movingNear =
   document.querySelector<SVGPathElement>("#cat-moving-near");
+const movingDetail =
+  document.querySelector<SVGPathElement>("#cat-moving-detail");
 const idleFar =
   document.querySelector<SVGPathElement>("#cat-idle-far");
 const idleNear =
   document.querySelector<SVGPathElement>("#cat-idle-near");
-const bridge = document.querySelector<SVGPathElement>("#cat-bridge");
 const halo = document.querySelector<SVGPathElement>("#cat-halo");
-const transitionEdges = [1, 2, 3].map((index) =>
-  document.querySelector<SVGPathElement>(
-    `#cat-transition-edge-${index}`,
-  ),
-);
 const glyphBodyClip = document.querySelector<SVGPathElement>(
   "#cat-glyph-body-clip-path",
 );
@@ -72,11 +68,10 @@ if (
   cat === null ||
   movingFar === null ||
   movingNear === null ||
+  movingDetail === null ||
   idleFar === null ||
   idleNear === null ||
-  bridge === null ||
   halo === null ||
-  transitionEdges.some((edge) => edge === null) ||
   glyphBodyClip === null ||
   glyphBoxClip === null ||
   glyphPrevious === null ||
@@ -121,14 +116,12 @@ window.followmeow.onFrame((frame) => {
     model.alternate.active ? 1 : 0,
     model.movingFarPath,
     model.movingNearPath,
+    model.movingDetailPath,
     model.idleFarPath,
     model.idleNearPath,
     model.movingOpacity,
     model.idleOpacity,
-    model.bodyStroke,
     model.edgeColor,
-    model.bridgePath,
-    model.transitionEdgePath,
     model.bodyColor,
     model.farBodyColor,
     model.haloTransform,
@@ -175,22 +168,19 @@ window.followmeow.onFrame((frame) => {
   cat.style.height = `${model.height}px`;
   setAttribute(movingFar, "d", model.movingFarPath);
   setAttribute(movingNear, "d", model.movingNearPath);
+  setAttribute(movingDetail, "d", model.movingDetailPath);
   setAttribute(idleFar, "d", model.idleFarPath);
   setAttribute(idleNear, "d", model.idleNearPath);
-  setAttribute(bridge, "d", model.bridgePath);
   setAttribute(movingFar, "opacity", String(model.movingOpacity));
   setAttribute(movingNear, "opacity", String(model.movingOpacity));
+  setAttribute(movingDetail, "opacity", String(model.movingOpacity * 0.75));
   setAttribute(idleFar, "opacity", String(model.idleOpacity));
   setAttribute(idleNear, "opacity", String(model.idleOpacity));
-  for (const edge of transitionEdges) {
-    setAttribute(edge!, "d", model.transitionEdgePath);
-    setAttribute(edge!, "stroke", model.edgeColor);
-  }
   setAttribute(halo, "d", model.haloPath);
-  for (const path of [movingFar, movingNear, idleFar, idleNear, bridge]) {
-    setAttribute(path, "stroke", model.bodyStroke);
+  for (const path of [movingFar, movingNear, movingDetail, idleFar, idleNear]) {
+    setAttribute(path, "stroke", model.edgeColor);
   }
-  for (const path of [movingNear, idleNear, bridge]) {
+  for (const path of [movingNear, idleNear]) {
     setAttribute(path, "fill", model.bodyColor);
   }
   setAttribute(movingFar, "fill", model.farBodyColor);

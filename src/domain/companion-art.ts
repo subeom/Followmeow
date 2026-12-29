@@ -49,16 +49,17 @@ export const ART_STYLES = ["anime", "clay", "scifi"] as const;
 
 export type ArtStyle = (typeof ART_STYLES)[number];
 
-export const ART_STYLE_CHOICES = [...ART_STYLES, "classic"] as const;
+// The classic Cat leads: it is the default look.
+export const ART_STYLE_CHOICES = ["classic", ...ART_STYLES] as const;
 
 export type ArtStyleChoice = (typeof ART_STYLE_CHOICES)[number];
 
 export const ART_STYLE_LABELS: Readonly<Record<ArtStyleChoice, string>> =
   Object.freeze({
+    classic: "Classic Cat (default)",
     anime: "Anime / Manga",
     clay: "Claymation",
     scifi: "Sci-Fi Hologram",
-    classic: "Classic Deskflow (Cat only)",
   });
 
 // The rig style a companion is drawn in, or null when it uses its own art.

@@ -5,9 +5,10 @@ import {
   catPathData,
   type CatPathCommand,
 } from "../../src/domain/cat-artwork";
+import { catGaitSkeleton } from "../../src/domain/cat-gait";
 
 describe("Deskflow Cat artwork", () => {
-  it("preserves the v2.0.32 rear idle and moving path contracts", () => {
+  it("preserves the v2.0.32 rear idle path contracts", () => {
     expect(CAT_ARTWORK.idleNeutral.near).toHaveLength(29);
     expect(CAT_ARTWORK.idleNeutral.far).toHaveLength(8);
     expect(CAT_ARTWORK.idleNeutral.silhouetteBounds).toEqual({
@@ -24,11 +25,37 @@ describe("Deskflow Cat artwork", () => {
     });
     expect(CAT_ARTWORK.idleRise.near).toBe(CAT_ARTWORK.idleNeutral.near);
     expect(CAT_ARTWORK.idleFall.far).toBe(CAT_ARTWORK.idleNeutral.far);
-    expect(CAT_ARTWORK.walkReach.near).toHaveLength(48);
-    expect(CAT_ARTWORK.walkReach.far).toHaveLength(21);
-    expect(CAT_ARTWORK.runCoil.near).toHaveLength(45);
-    expect(CAT_ARTWORK.runAir.near).toHaveLength(46);
-    expect(CAT_ARTWORK.runLand.near).toHaveLength(45);
+  });
+
+  it("walks in a lateral sequence with two or more paws always planted", () => {
+    const planted = (phase: number) =>
+      catGaitSkeleton("walk", phase).feet.map((foot) => foot.paw[1] < 5.1);
+    for (let step = 0; step < 48; step += 1) {
+      expect(planted(step / 48).filter(Boolean).length).toBeGreaterThanOrEqual(2);
+    }
+    // Feet in order near hind, near front, far hind, far front touch down a
+    // quarter cycle apart.
+    for (const [index, phase] of [0, 0.25, 0.5, 0.75].entries()) {
+      expect(planted(phase - 0.01)[index]).toBe(false);
+      expect(planted(phase + 0.01)[index]).toBe(true);
+    }
+    // A planted paw only moves backwards under the body.
+    for (let step = 1; step < 30; step += 1) {
+      expect(catGaitSkeleton("walk", step / 48).feet[0].paw[0]).toBeLessThan(
+        catGaitSkeleton("walk", (step - 1) / 48).feet[0].paw[0],
+      );
+    }
+  });
+
+  it("gallops with a suspended stretch and a suspended gather", () => {
+    const airborne = Array.from({ length: 48 }, (_unused, step) =>
+      catGaitSkeleton("run", step / 48),
+    ).filter((skeleton) => skeleton.feet.every((foot) => foot.paw[1] > 5.1));
+    const hindAheadOfFront = airborne.map(
+      (skeleton) => skeleton.feet[0].paw[0] - skeleton.feet[1].paw[0],
+    );
+    expect(Math.max(...hindAheadOfFront)).toBeGreaterThan(0);
+    expect(Math.min(...hindAheadOfFront)).toBeLessThan(-15);
   });
 
   it("contains only finite topology commands and exact source colors", () => {

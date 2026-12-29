@@ -10,7 +10,12 @@ import {
   unlink,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { decodeSettings, defaultSettings } from "../domain/settings";
+import {
+  decodeSettings,
+  defaultSettings,
+  migrateStoredSettings,
+  SETTINGS_VERSION,
+} from "../domain/settings";
 import type { AppSettings, PlatformName } from "../domain/types";
 
 function isErrno(error: unknown, code: string): boolean {
@@ -54,7 +59,7 @@ export class SettingsStore {
       return ["invalid-json"];
     }
 
-    const result = decodeSettings(decoded, this.platform);
+    const result = decodeSettings(migrateStoredSettings(decoded), this.platform);
     this.value = result.settings;
     if (result.warnings.includes("invalid-json")) {
       await this.backupInvalid();
@@ -77,7 +82,10 @@ export class SettingsStore {
     );
     const file = await open(temporaryPath, "w", 0o600);
     try {
-      await file.writeFile(`${JSON.stringify(result.settings, null, 2)}\n`, "utf8");
+      await file.writeFile(
+        `${JSON.stringify({ settingsVersion: SETTINGS_VERSION, ...result.settings }, null, 2)}\n`,
+        "utf8",
+      );
       await file.sync();
     } finally {
       await file.close();

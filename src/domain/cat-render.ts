@@ -24,6 +24,7 @@ import {
   applyCatStartlePoint,
   type CatStartleFrame,
 } from "./cat-startle";
+import { catGaitArtwork } from "./cat-gait";
 import type { CatTransitionFrame } from "./cat-transition";
 import type {
   CatColorPreset,
@@ -32,7 +33,7 @@ import type {
   Point,
 } from "./types";
 
-const MOTION_FRAME_MS = 250;
+const GAIT_CYCLE_MS = 750;
 
 export type CatPose = Readonly<{
   artworkName: CatArtworkName;
@@ -62,13 +63,18 @@ export function catPose(
   motion: MotionState,
   phaseMs: number,
   reducedMotion: boolean,
+  // How far a drawn walking pose has sunk into a sit, from 0 to 1.
+  sit = 0,
 ): CatPose {
   const actualMotion = reducedMotion
     ? "idle"
     : motion;
   const artworkName = selectArtworkName(actualMotion, phaseMs);
-  const artwork = CAT_ARTWORK[artworkName];
-  const idle = artworkName.startsWith("idle");
+  const artwork =
+    actualMotion === "idle"
+      ? CAT_ARTWORK.idleNeutral
+      : catGaitArtwork(actualMotion, gaitPhase(phaseMs), sit);
+  const drawn = artwork.drawn;
   const labelCenterX =
     artwork.languageBounds.x + artwork.languageBounds.width / 2;
   const labelCenterY =
@@ -79,53 +85,35 @@ export function catPose(
     width: 8,
     height: 7,
   });
-  const torsoExpansion = idle ? 1.5 : actualMotion === "walk" ? 1.2 : 1.5;
-  const torsoWidth = idle ? 11 : actualMotion === "walk" ? 12 : 13;
-  const torsoHeight = idle ? 10 : 8;
+  // Only the rear idle art needs its torso stretched around the label.
+  const torsoExpansion = drawn === undefined ? 1.5 : 0;
   const silhouetteBounds = Object.freeze({
     x: artwork.silhouetteBounds.x,
     y: artwork.silhouetteBounds.y - torsoExpansion,
     width: artwork.silhouetteBounds.width,
     height: artwork.silhouetteBounds.height + torsoExpansion * 2,
   });
-  const torsoBounds = Object.freeze({
-    x: labelCenterX - torsoWidth / 2,
-    y: labelCenterY - torsoHeight / 2,
-    width: torsoWidth,
-    height: torsoHeight,
-  });
-  const headBounds = idle
-    ? Object.freeze({ x: 9.5, y: 12.5, width: 12.5, height: 9 })
-    : Object.freeze({
-        x: silhouetteBounds.x + silhouetteBounds.width * 0.72,
-        y: silhouetteBounds.y + silhouetteBounds.height * 0.35,
-        width: silhouetteBounds.width * 0.28,
-        height: silhouetteBounds.height * 0.65,
-      });
-  const frontPawBounds = idle
-    ? Object.freeze({ x: 17, y: 2.7, width: 3.8, height: 2.2 })
-    : Object.freeze({
-        x: silhouetteBounds.x + silhouetteBounds.width * 0.64,
-        y: silhouetteBounds.y,
-        width: silhouetteBounds.width * 0.18,
-        height: Math.min(silhouetteBounds.height, 3),
-      });
-  const rearPawBounds = idle
-    ? Object.freeze({ x: 10, y: 2.7, width: 3.2, height: 2.2 })
-    : Object.freeze({
-        x: silhouetteBounds.x + silhouetteBounds.width * 0.2,
-        y: silhouetteBounds.y,
-        width: silhouetteBounds.width * 0.18,
-        height: Math.min(silhouetteBounds.height, 3),
-      });
   return Object.freeze({
     artworkName,
     artwork,
     silhouetteBounds,
-    torsoBounds,
-    headBounds,
-    frontPawBounds,
-    rearPawBounds,
+    torsoBounds:
+      drawn?.torsoBounds ??
+      Object.freeze({
+        x: labelCenterX - 5.5,
+        y: labelCenterY - 5,
+        width: 11,
+        height: 10,
+      }),
+    headBounds:
+      drawn?.headBounds ??
+      Object.freeze({ x: 9.5, y: 12.5, width: 12.5, height: 9 }),
+    frontPawBounds:
+      drawn?.frontPawBounds ??
+      Object.freeze({ x: 17, y: 2.7, width: 3.8, height: 2.2 }),
+    rearPawBounds:
+      drawn?.rearPawBounds ??
+      Object.freeze({ x: 10, y: 2.7, width: 3.2, height: 2.2 }),
     innerLanguageBounds,
     torsoExpansion,
   });
@@ -300,13 +288,9 @@ export function catRenderPoint(
   options: CatRenderPointOptions,
 ): Point {
   const isIdle = pose.artworkName.startsWith("idle");
-  let next =
-    options.part === "near" || isIdle
-      ? applyCatRoundedFacePoint(point, pose)
-      : point;
-  next = isIdle
-    ? applyCatIdleLookBackPoint(next, options.lookBack)
-    : next;
+  let next = isIdle
+    ? applyCatIdleLookBackPoint(point, options.lookBack)
+    : point;
   if (options.part === "near") {
     next = applyCatTorsoPoint(next, pose);
     if (options.tail !== null) {
@@ -318,7 +302,12 @@ export function catRenderPoint(
   } else if (isIdle) {
     next = applyCatIdleRearTailPoint(next, options.lookBack);
   }
-  next = applyCatStartlePoint(next, options.startle, options.part === "near");
+  next = applyCatStartlePoint(
+    next,
+    options.startle,
+    options.part === "near",
+    pose.artwork.drawn !== undefined,
+  );
   if (options.part === "near" && isIdle && options.startle.active) {
     next = applyIdleRearStartlePoint(next, options.startle);
   }
@@ -400,12 +389,17 @@ function selectArtworkName(
   if (motion === "idle") {
     return "idleNeutral";
   }
-  const finitePhase = Number.isFinite(phaseMs) ? Math.max(0, phaseMs) : 0;
-  const index = Math.floor(finitePhase / MOTION_FRAME_MS) % 3;
+  const index = Math.floor(gaitPhase(phaseMs) * 3 + 1e-9) % 3;
   if (motion === "walk") {
     return (["walkReach", "walkPass", "walkPush"] as const)[index]!;
   }
   return (["runCoil", "runAir", "runLand"] as const)[index]!;
+}
+
+// Where in the gait cycle a moving pose is, from 0 up to 1.
+function gaitPhase(phaseMs: number): number {
+  const finitePhase = Number.isFinite(phaseMs) ? Math.max(0, phaseMs) : 0;
+  return (finitePhase % GAIT_CYCLE_MS) / GAIT_CYCLE_MS;
 }
 
 function applyCatTorsoPoint(point: Point, pose: CatPose): Point {
@@ -443,40 +437,6 @@ function applyCatTorsoPoint(point: Point, pose: CatPose): Point {
         growWeight *
         fadeWeight,
   };
-}
-
-function applyCatRoundedFacePoint(
-  point: Point,
-  pose: CatPose,
-): Point {
-  if (!pose.artworkName.startsWith("idle")) {
-    const bounds = pose.headBounds;
-    const language = pose.innerLanguageBounds;
-    const padding = 0.25;
-    if (
-      point.x < bounds.x ||
-      point.x > bounds.x + bounds.width * 1.05 ||
-      point.y < bounds.y ||
-      point.y > bounds.y + bounds.height ||
-      (
-        point.x >= language.x - padding &&
-        point.x <= language.x + language.width + padding &&
-        point.y >= language.y - padding &&
-        point.y <= language.y + language.height + padding
-      )
-    ) {
-      return point;
-    }
-    const normalizedX = (point.x - bounds.x) / bounds.width;
-    const normalizedY = (point.y - bounds.y) / bounds.height;
-    const muzzleWidth = smoothstep((normalizedX - 0.2) / 0.8);
-    const earTop = smoothstep((normalizedY - 0.78) / 0.22);
-    return {
-      x: point.x - 0.45 * muzzleWidth,
-      y: point.y - 0.35 * earTop,
-    };
-  }
-  return point;
 }
 
 function applyIdleRearStartlePoint(

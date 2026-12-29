@@ -199,11 +199,15 @@ describe("packaged browser runtime", () => {
     });
     const movingNear =
       document.querySelector<SVGPathElement>("#cat-moving-near");
-    const bridge = document.querySelector<SVGPathElement>("#cat-bridge");
-    expect(window.getComputedStyle(movingNear!).stroke).toBe("");
-    expect(movingNear!.getAttribute("stroke")).toBe("none");
-    expect(window.getComputedStyle(bridge!).stroke).toBe("none");
-    expect(bridge!.getAttribute("stroke")).toBe("none");
+    const movingDetail =
+      document.querySelector<SVGPathElement>("#cat-moving-detail");
+    // Halfway into the sit the drawn side view is still the one on show.
+    expect(movingNear!.getAttribute("d")).toMatch(/^M /);
+    expect(movingDetail!.getAttribute("d")).toMatch(/^M /);
+    expect(movingNear!.getAttribute("opacity")).toBe("1");
+    expect(
+      document.querySelector("#cat-idle-near")!.getAttribute("d"),
+    ).toBe("");
     onFrame?.({
       kind: "hide",
       sequence: 5,

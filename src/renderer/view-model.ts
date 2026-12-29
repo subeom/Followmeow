@@ -39,7 +39,6 @@ import {
 import type { CatStartleFrame } from "../domain/cat-startle";
 import {
   applyCatTransitionMicroOffset,
-  applyCatTransitionPoint,
   type CatTransitionFrame,
 } from "../domain/cat-transition";
 import type {
@@ -52,6 +51,8 @@ import type {
 const CAT_SVG_VERTICAL_OFFSET = 28;
 const CAT_PIVOT = Object.freeze({ x: 15, y: 14 });
 const CAT_SVG_PIVOT = catPointToSvg(CAT_PIVOT);
+// Middle of the ground the paws stand on, in artwork coordinates.
+const CAT_GROUND = Object.freeze({ x: 15, y: 4.3 });
 
 export type CopilotRenderModel = Readonly<{
   active: boolean;
@@ -101,14 +102,13 @@ export type RenderViewModel = Readonly<{
   companionStyle: CompanionStyle;
   movingFarPath: string;
   movingNearPath: string;
+  // The classic Cat's muscle lines, drawn over its fill.
+  movingDetailPath: string;
   idleFarPath: string;
   idleNearPath: string;
   movingOpacity: number;
   idleOpacity: number;
-  bodyStroke: string;
   edgeColor: string;
-  bridgePath: string;
-  transitionEdgePath: string;
   haloPath: string;
   bodyColor: string;
   farBodyColor: string;
@@ -147,14 +147,12 @@ const HIDDEN_MODEL: RenderViewModel = {
   companionStyle: "cat",
   movingFarPath: "",
   movingNearPath: "",
+  movingDetailPath: "",
   idleFarPath: "",
   idleNearPath: "",
   movingOpacity: 0,
   idleOpacity: 0,
-  bodyStroke: "#44505f",
   edgeColor: "#44505f",
-  bridgePath: "",
-  transitionEdgePath: "",
   haloPath: "",
   bodyColor: CAT_BODY_COLORS.korean,
   farBodyColor: "#D3D6DA",
@@ -216,7 +214,7 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
   }
 
   const edgeColor = catEdgeColorForBody(frame.cat.bodyColor);
-  const geometry = renderCatGeometry(frame, edgeColor);
+  const geometry = renderCatGeometry(frame);
   const haloTransform =
     `translate(${CAT_SVG_PIVOT.x} ${CAT_SVG_PIVOT.y}) ` +
     `scale(${formatNumber(frame.cat.startle.haloScale)}) ` +
@@ -226,14 +224,12 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
     companionStyle: "cat",
     movingFarPath: geometry.movingFarPath,
     movingNearPath: geometry.movingNearPath,
+    movingDetailPath: geometry.movingDetailPath,
     idleFarPath: geometry.idleFarPath,
     idleNearPath: geometry.idleNearPath,
     movingOpacity: geometry.movingOpacity,
     idleOpacity: geometry.idleOpacity,
-    bodyStroke: geometry.bodyStroke,
     edgeColor,
-    bridgePath: geometry.bridgePath,
-    transitionEdgePath: geometry.transitionEdgePath,
     haloPath: geometry.haloPath,
     bodyColor: frame.cat.bodyColor,
     farBodyColor: frame.cat.farBodyColor,
@@ -346,14 +342,12 @@ function toCopilotViewModel(
     companionStyle: "copilot",
     movingFarPath: "",
     movingNearPath: "",
+    movingDetailPath: "",
     idleFarPath: "",
     idleNearPath: "",
     movingOpacity: 0,
     idleOpacity: 0,
-    bodyStroke: "none",
     edgeColor: "#44505f",
-    bridgePath: "",
-    transitionEdgePath: "",
     haloPath: "",
     bodyColor: frame.cat.bodyColor,
     farBodyColor: frame.cat.farBodyColor,
@@ -413,270 +407,132 @@ export function catPointToSvg(point: Point): Point {
   };
 }
 
-function renderCatGeometry(
-  frame: Extract<RenderFrame, { kind: "show" }>,
-  edgeColor: string,
-): Readonly<{
+type CatGeometry = Readonly<{
   movingFarPath: string;
   movingNearPath: string;
+  movingDetailPath: string;
   idleFarPath: string;
   idleNearPath: string;
   movingOpacity: number;
   idleOpacity: number;
-  bodyStroke: string;
-  bridgePath: string;
-  transitionEdgePath: string;
   haloPath: string;
-  glyphScale: number;
   glyphCenterX: number;
   glyphCenterY: number;
+  glyphMargin: number;
   glyphClipPath: string;
   opaqueNearPaths: readonly string[];
   propAnchors: CatPropAnchors;
-}> {
-  const normalMotion = frame.motion;
-  const normalPose = catPose(normalMotion, frame.phaseMs, false);
-  const clipboard = frame.cat.clipboard;
-  const baseOptions = {
+}>;
+
+// The drawn side view sits down up to this idle weight, then the seated rear
+// view takes over.
+const SEATED_SWAP = 0.55;
+
+// One drawing is visible at a time: the walking or sitting side view, or the
+// rear idle art. A slight narrowing around the handover reads as a turn.
+function renderCatGeometry(
+  frame: Extract<RenderFrame, { kind: "show" }>,
+): CatGeometry {
+  const { transition, clipboard } = frame.cat;
+  const idleWeight = transition.active
+    ? clamp(transition.idleWeight, 0, 1)
+    : frame.motion === "idle"
+      ? 1
+      : 0;
+  const side = idleWeight < SEATED_SWAP;
+  const movingMotion = transition.active
+    ? transition.movingState
+    : frame.motion;
+  const pose = side
+    ? catPose(
+        movingMotion,
+        transition.movingPhase * 750,
+        false,
+        smoothstep(idleWeight / SEATED_SWAP),
+      )
+    : catPose("idle", 0, false);
+  const settle = !transition.active
+    ? { x: 1, y: 1 }
+    : side
+      ? {
+          x: 1 - 0.08 * smoothstep((idleWeight - 0.35) / (SEATED_SWAP - 0.35)),
+          y: 1,
+        }
+      : {
+          x: 0.9 + 0.1 * smoothstep((idleWeight - SEATED_SWAP) / 0.25),
+          y:
+            1.08 -
+            0.08 * smoothstep((idleWeight - SEATED_SWAP) / (1 - SEATED_SWAP)),
+        };
+  const options: Omit<CatRenderPointOptions, "part"> = {
     facingRight: frame.facesRight,
     facingScaleX: frame.cat.facingScaleX,
     headingRadians: frame.cat.bodyHeadingRadians,
-    lookBack: frame.cat.lookBack,
-    tail: frame.cat.tail,
+    lookBack: !transition.active
+      ? frame.cat.lookBack
+      : side
+        ? REST_LOOK_BACK
+        : transition.idleLookBack,
+    tail: !transition.active
+      ? frame.cat.tail
+      : side
+        ? null
+        : transition.idleTail,
     startle: frame.cat.startle,
-  } satisfies Omit<CatRenderPointOptions, "part">;
+  };
+  const near = { ...options, part: "near" } as const;
+  const place = (source: Point, pointOptions: CatRenderPointOptions): Point => {
+    let point = catRenderPoint(source, pose, pointOptions);
+    if (transition.active) {
+      point = addMicroOffset(point, source, pose, pointOptions, transition, !side);
+      // Written so that a settle of 1 leaves the point exactly where it was.
+      point = {
+        x: point.x + (point.x - CAT_GROUND.x) * (settle.x - 1),
+        y: point.y + (point.y - CAT_GROUND.y) * (settle.y - 1),
+      };
+    }
+    return applyClipboardLoadPoint(point, clipboard);
+  };
+  const pathFor = (
+    commands: readonly CatPathCommand[],
+    pointOptions: CatRenderPointOptions,
+  ): string =>
+    catRenderedPathData(commands, (point) =>
+      catPointToSvg(place(point, pointOptions)),
+    );
 
-  if (!frame.cat.transition.active) {
-    const farPath = renderedPath(
-      normalPose.artwork.far,
-      normalPose,
-      { ...baseOptions, part: "far" },
-      clipboard,
-    );
-    const nearPath = renderedPath(
-      normalPose.artwork.near,
-      normalPose,
-      { ...baseOptions, part: "near" },
-      clipboard,
-    );
-    const glyphCenter = applyClipboardLoadPoint(
-      catRenderPoint(
-        languageCenter(normalPose),
-        normalPose,
-        { ...baseOptions, part: "near" },
-      ),
-      clipboard,
-    );
-    const svgGlyphCenter = catPointToSvg(glyphCenter);
-    const rawAnchors = sourcePropAnchorsForPose(normalPose);
-    const mapAnchor = (point: Point): Point =>
-      catPointToSvg(
-        applyClipboardLoadPoint(
-          catRenderPoint(point, normalPose, { ...baseOptions, part: "near" }),
-          clipboard,
-        ),
-      );
-    const isIdle = frame.motion === "idle";
-    const fullPath = `${farPath} ${nearPath}`.trim();
-    return {
-      movingFarPath: isIdle ? "" : farPath,
-      movingNearPath: isIdle ? "" : nearPath,
-      idleFarPath: isIdle ? farPath : "",
-      idleNearPath: isIdle ? nearPath : "",
-      movingOpacity: isIdle ? 0 : 1,
-      idleOpacity: isIdle ? 1 : 0,
-      bodyStroke: edgeColor,
-      bridgePath: "",
-      transitionEdgePath: "",
-      haloPath: fullPath,
-      glyphCenterX: svgGlyphCenter.x,
-      glyphCenterY: svgGlyphCenter.y,
-      glyphClipPath: nearPath,
-      glyphScale: 1,
-      opaqueNearPaths: [nearPath],
-      propAnchors: {
-        mouth: mapAnchor(rawAnchors.mouth),
-        faceBridge: mapAnchor(rawAnchors.faceBridge),
-        saddle: mapAnchor(rawAnchors.saddle),
-        facesRight: frame.facesRight,
-        isIdle,
-      },
-    };
-  }
-
-  const movingPose = catPose(
-    frame.cat.transition.movingState,
-    frame.cat.transition.movingPhase * 750,
-    false,
-  );
-  const idlePose = catPose("idle", 0, false);
-  const transitionStartle = frame.cat.startle;
-  const movingOptions = {
-    ...baseOptions,
-    lookBack: REST_LOOK_BACK,
-    tail: null,
-    startle: transitionStartle,
-  };
-  const idleOptions = {
-    ...baseOptions,
-    lookBack: frame.cat.transition.idleLookBack,
-    tail: frame.cat.transition.idleTail,
-    startle: transitionStartle,
-  };
-  const movingFar = renderedTransitionPath(
-    movingPose.artwork.far,
-    movingPose,
-    { ...movingOptions, part: "far" },
-    frame.cat.transition,
-    false,
-    clipboard,
-  );
-  const movingNear = renderedTransitionPath(
-    movingPose.artwork.near,
-    movingPose,
-    { ...movingOptions, part: "near" },
-    frame.cat.transition,
-    false,
-    clipboard,
-  );
-  const idleFar = renderedTransitionPath(
-    idlePose.artwork.far,
-    idlePose,
-    { ...idleOptions, part: "far" },
-    frame.cat.transition,
-    true,
-    clipboard,
-  );
-  const idleNear = renderedTransitionPath(
-    idlePose.artwork.near,
-    idlePose,
-    { ...idleOptions, part: "near" },
-    frame.cat.transition,
-    true,
-    clipboard,
-  );
-  const movingCenter = applyClipboardLoadPoint(
-    transitionEndpointPoint(
-      languageCenter(movingPose),
-      movingPose,
-      { ...movingOptions, part: "near" },
-      frame.cat.transition,
-      false,
-    ),
-    clipboard,
-  );
-  const idleCenter = applyClipboardLoadPoint(
-    transitionEndpointPoint(
-      languageCenter(idlePose),
-      idlePose,
-      { ...idleOptions, part: "near" },
-      frame.cat.transition,
-      true,
-    ),
-    clipboard,
-  );
-  const idleWeight = clamp(
-    frame.cat.transition.idleWeight,
-    0,
-    1,
-  );
-  const movingRawAnchors = sourcePropAnchorsForPose(movingPose);
-  const idleRawAnchors = sourcePropAnchorsForPose(idlePose);
-  const blendTransitionAnchor = (
-    movingSource: Point,
-    idleSource: Point,
-  ): Point => {
-    const movPt = applyClipboardLoadPoint(
-      transitionEndpointPoint(
-        movingSource,
-        movingPose,
-        { ...movingOptions, part: "near" },
-        frame.cat.transition,
-        false,
-      ),
-      clipboard,
-    );
-    const idlPt = applyClipboardLoadPoint(
-      transitionEndpointPoint(
-        idleSource,
-        idlePose,
-        { ...idleOptions, part: "near" },
-        frame.cat.transition,
-        true,
-      ),
-      clipboard,
-    );
-    return catPointToSvg({
-      x: movPt.x + (idlPt.x - movPt.x) * idleWeight,
-      y: movPt.y + (idlPt.y - movPt.y) * idleWeight,
-    });
-  };
-  const glyphCenter = {
-    x: movingCenter.x + (idleCenter.x - movingCenter.x) * idleWeight,
-    y: movingCenter.y + (idleCenter.y - movingCenter.y) * idleWeight,
-  };
-  const svgGlyphCenter = catPointToSvg(glyphCenter);
-  const glyphScale =
-    1 - 0.1 * Math.sin(Math.PI * idleWeight);
-  const movingEndpoint = idleWeight <= 1e-9;
-  const idleEndpoint = idleWeight >= 1 - 1e-9;
-  const intermediate = !movingEndpoint && !idleEndpoint;
-  const bridgePath = intermediate
-    ? roundedRectPath(
-        svgGlyphCenter.x - 5.5,
-        svgGlyphCenter.y - 5,
-        11,
-        10,
-        3,
-      )
-    : "";
-  const unionPath = [
-    idleEndpoint ? "" : movingFar,
-    idleEndpoint ? "" : movingNear,
-    movingEndpoint ? "" : idleFar,
-    movingEndpoint ? "" : idleNear,
-    bridgePath,
-  ].filter(Boolean).join(" ");
-  const opaqueNearPaths = [
-    idleEndpoint ? "" : movingNear,
-    movingEndpoint ? "" : idleNear,
-    bridgePath,
-  ].filter(Boolean);
+  const farPath = pathFor(pose.artwork.far, { ...options, part: "far" });
+  const nearPath = pathFor(pose.artwork.near, near);
+  const detailPath =
+    pose.artwork.drawn === undefined
+      ? ""
+      : pathFor(pose.artwork.drawn.detail, near);
+  const glyphCenter = catPointToSvg(place(languageCenter(pose), near));
+  const anchors = sourcePropAnchorsForPose(pose);
+  const mapAnchor = (point: Point): Point => catPointToSvg(place(point, near));
   return {
-    movingFarPath: movingFar,
-    movingNearPath: movingNear,
-    idleFarPath: idleFar,
-    idleNearPath: idleNear,
-    movingOpacity: idleEndpoint ? 0 : 1,
-    idleOpacity: movingEndpoint ? 0 : 1,
-    bodyStroke: intermediate ? "none" : edgeColor,
-    bridgePath,
-    transitionEdgePath: intermediate ? unionPath : "",
-    haloPath: unionPath,
-    glyphCenterX: svgGlyphCenter.x,
-    glyphCenterY: svgGlyphCenter.y,
-    glyphClipPath: movingEndpoint
-      ? movingNear
-      : idleEndpoint
-        ? idleNear
-        : bridgePath,
-    glyphScale,
-    opaqueNearPaths,
+    movingFarPath: side ? farPath : "",
+    movingNearPath: side ? nearPath : "",
+    movingDetailPath: detailPath,
+    idleFarPath: side ? "" : farPath,
+    idleNearPath: side ? "" : nearPath,
+    movingOpacity: side ? 1 : 0,
+    idleOpacity: side ? 0 : 1,
+    haloPath: `${farPath} ${nearPath}`.trim(),
+    glyphCenterX: glyphCenter.x,
+    glyphCenterY: glyphCenter.y,
+    glyphMargin:
+      pose.artwork.drawn === undefined
+        ? TORSO_GLYPH_INNER_MARGIN
+        : DRAWN_GLYPH_INNER_MARGIN,
+    glyphClipPath: nearPath,
+    opaqueNearPaths: [nearPath],
     propAnchors: {
-      mouth: blendTransitionAnchor(
-        movingRawAnchors.mouth,
-        idleRawAnchors.mouth,
-      ),
-      faceBridge: blendTransitionAnchor(
-        movingRawAnchors.faceBridge,
-        idleRawAnchors.faceBridge,
-      ),
-      saddle: blendTransitionAnchor(
-        movingRawAnchors.saddle,
-        idleRawAnchors.saddle,
-      ),
+      mouth: mapAnchor(anchors.mouth),
+      faceBridge: mapAnchor(anchors.faceBridge),
+      saddle: mapAnchor(anchors.saddle),
       facesRight: frame.facesRight,
-      isIdle: idleWeight >= 0.5,
+      isIdle: !side,
     },
   };
 }
@@ -686,7 +542,7 @@ function renderGlyphModel(
   geometry: Readonly<{
     glyphCenterX: number;
     glyphCenterY: number;
-    glyphScale: number;
+    glyphMargin: number;
     glyphClipPath: string;
     opaqueNearPaths: readonly string[];
   }>,
@@ -723,11 +579,12 @@ function renderGlyphModel(
             frame.cat.transition,
           )
         : catLabelPreference(current, frame.motion);
-  const boxWidth = 8 * geometry.glyphScale;
-  const boxHeight = 7 * geometry.glyphScale;
+  const boxWidth = 8;
+  const boxHeight = 7;
   const fitted = fitGlyphsInsideTorso({
     centerX: geometry.glyphCenterX,
     centerY: geometry.glyphCenterY,
+    margin: geometry.glyphMargin,
     boxWidth,
     boxHeight,
     opaqueNearPaths: geometry.opaqueNearPaths,
@@ -778,55 +635,15 @@ function renderGlyphModel(
   };
 }
 
-function renderedPath(
-  commands: readonly CatPathCommand[],
-  pose: CatPose,
-  options: CatRenderPointOptions,
-  clipboard: ClipboardComedyFrame,
-): string {
-  return catRenderedPathData(commands, (point) =>
-    catPointToSvg(
-      applyClipboardLoadPoint(catRenderPoint(point, pose, options), clipboard),
-    ),
-  );
-}
-
-function renderedTransitionPath(
-  commands: readonly CatPathCommand[],
-  pose: CatPose,
-  options: CatRenderPointOptions,
-  frame: CatTransitionFrame,
-  idleEndpoint: boolean,
-  clipboard: ClipboardComedyFrame,
-): string {
-  return catRenderedPathData(commands, (point) =>
-    catPointToSvg(
-      applyClipboardLoadPoint(
-        transitionEndpointPoint(
-          point,
-          pose,
-          options,
-          frame,
-          idleEndpoint,
-        ),
-        clipboard,
-      ),
-    ),
-  );
-}
-
-function transitionEndpointPoint(
+// Small shifts of paws, torso and head that keep a transition from gliding.
+function addMicroOffset(
+  point: Point,
   sourcePoint: Point,
   pose: CatPose,
   options: CatRenderPointOptions,
   frame: CatTransitionFrame,
   idleEndpoint: boolean,
 ): Point {
-  const endpoint = applyCatTransitionPoint(
-    catRenderPoint(sourcePoint, pose, options),
-    frame,
-    idleEndpoint,
-  );
   const micro = applyCatTransitionMicroOffset(
     sourcePoint,
     pose,
@@ -834,7 +651,7 @@ function transitionEndpointPoint(
     idleEndpoint,
   );
   if (Math.abs(micro.x) <= 1e-9 && Math.abs(micro.y) <= 1e-9) {
-    return endpoint;
+    return point;
   }
   const transformedSource = catBodyPoint(
     sourcePoint,
@@ -852,8 +669,8 @@ function transitionEndpointPoint(
     options.headingRadians,
   );
   return {
-    x: endpoint.x + transformedOffset.x - transformedSource.x,
-    y: endpoint.y + transformedOffset.y - transformedSource.y,
+    x: point.x + transformedOffset.x - transformedSource.x,
+    y: point.y + transformedOffset.y - transformedSource.y,
   };
 }
 
@@ -868,35 +685,17 @@ function languageCenter(pose: CatPose): Point {
   };
 }
 
-function roundedRectPath(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number,
-): string {
-  const right = x + width;
-  const bottom = y + height;
-  return [
-    `M ${formatNumber(x + radius)} ${formatNumber(y)}`,
-    `H ${formatNumber(right - radius)}`,
-    `Q ${formatNumber(right)} ${formatNumber(y)} ${formatNumber(right)} ${formatNumber(y + radius)}`,
-    `V ${formatNumber(bottom - radius)}`,
-    `Q ${formatNumber(right)} ${formatNumber(bottom)} ${formatNumber(right - radius)} ${formatNumber(bottom)}`,
-    `H ${formatNumber(x + radius)}`,
-    `Q ${formatNumber(x)} ${formatNumber(bottom)} ${formatNumber(x)} ${formatNumber(bottom - radius)}`,
-    `V ${formatNumber(y + radius)}`,
-    `Q ${formatNumber(x)} ${formatNumber(y)} ${formatNumber(x + radius)} ${formatNumber(y)}`,
-    "Z",
-  ].join(" ");
-}
-
 function formatNumber(value: number): string {
   return Number(value.toFixed(5)).toString();
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
+}
+
+function smoothstep(value: number): number {
+  const clamped = clamp(value, 0, 1);
+  return clamped * clamped * (3 - 2 * clamped);
 }
 
 type BoundedPoly = Readonly<{
@@ -909,11 +708,15 @@ type BoundedPoly = Readonly<{
 type PolygonList = readonly BoundedPoly[];
 
 const TORSO_GLYPH_INNER_MARGIN = 0.54;
+// The drawn Cat has a round core under its label, so a tighter fit holds at
+// any lean without resizing the label.
+const DRAWN_GLYPH_INNER_MARGIN = 0.33;
 const CLIP_GLYPH_INNER_MARGIN = 0.24;
 
 function fitGlyphsInsideTorso(input: Readonly<{
   centerX: number;
   centerY: number;
+  margin: number;
   boxWidth: number;
   boxHeight: number;
   opaqueNearPaths: readonly string[];
@@ -975,28 +778,34 @@ function fitGlyphsInsideTorso(input: Readonly<{
     const halfWidth = (fontSize * metrics.inkWidthPerEm) / 2;
     const halfHeight = (fontSize * metrics.inkHeightPerEm) / 2;
     for (const ox of [
-      -halfWidth - TORSO_GLYPH_INNER_MARGIN,
+      -halfWidth - input.margin,
       0,
-      halfWidth + TORSO_GLYPH_INNER_MARGIN,
+      halfWidth + input.margin,
     ]) {
       for (const oy of [
-        -halfHeight - TORSO_GLYPH_INNER_MARGIN,
+        -halfHeight - input.margin,
         0,
-        halfHeight + TORSO_GLYPH_INNER_MARGIN,
+        halfHeight + input.margin,
       ]) {
         if (!pointInPolygonUnion(cx + ox, cy + oy, opaquePolys)) {
           return false;
         }
       }
     }
+    // The ink's own corners are checked too: a notch between belly and leg can
+    // hide between them and the outer margin.
     for (const ox of [
       -halfWidth - CLIP_GLYPH_INNER_MARGIN,
+      -halfWidth,
       0,
+      halfWidth,
       halfWidth + CLIP_GLYPH_INNER_MARGIN,
     ]) {
       for (const oy of [
         -halfHeight - CLIP_GLYPH_INNER_MARGIN,
+        -halfHeight,
         0,
+        halfHeight,
         halfHeight + CLIP_GLYPH_INNER_MARGIN,
       ]) {
         if (!pointInSinglePolygonList(cx + ox, cy + oy, clipPolys)) {
@@ -1273,12 +1082,13 @@ function flattenSvgPath(d: string): PolygonList {
   return polys;
 }
 
+// Nonzero winding, like the SVG fill: overlapping subpaths stay opaque.
 function pointInSinglePolygonList(
   px: number,
   py: number,
   polys: PolygonList,
 ): boolean {
-  let inside = false;
+  let winding = 0;
   for (let p = 0; p < polys.length; p += 1) {
     const poly = polys[p]!;
     if (
@@ -1300,11 +1110,11 @@ function pointInSinglePolygonList(
         yi > py !== yj > py &&
         px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-12) + xi
       ) {
-        inside = !inside;
+        winding += yi > yj ? 1 : -1;
       }
     }
   }
-  return inside;
+  return winding !== 0;
 }
 
 function pointInPolygonUnion(

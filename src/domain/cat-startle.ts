@@ -182,6 +182,8 @@ export function applyCatStartlePoint(
   point: Point,
   frame: CatStartleFrame,
   dorsalContour: boolean,
+  // The drawn side view carries its back higher than the rear-view idle art.
+  drawn = false,
 ): Point {
   if (
     !frame.active ||
@@ -201,12 +203,15 @@ export function applyCatStartlePoint(
   if (!dorsalContour || frame.dorsalLift <= 0) {
     return next;
   }
+  const hackles = drawn
+    ? { fromX: 9, toX: 18.5, fromY: 14, toY: 18.5 }
+    : { fromX: 11.5, toX: 17.2, fromY: 9.5, toY: 14.2 };
   const horizontalWeight =
-    smoothstep((x - 11.5) / 2.5) *
-    (1 - smoothstep((x - 17.2) / 1.5));
+    smoothstep((x - hackles.fromX) / 2.5) *
+    (1 - smoothstep((x - hackles.toX) / 1.5));
   const verticalWeight =
-    smoothstep((point.y - 9.5) / 2) *
-    (1 - smoothstep((point.y - 14.2) / 2));
+    smoothstep((point.y - hackles.fromY) / 2) *
+    (1 - smoothstep((point.y - hackles.toY) / 2));
   return {
     ...next,
     y:

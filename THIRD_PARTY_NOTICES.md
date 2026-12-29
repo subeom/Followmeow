@@ -7,7 +7,9 @@ from the user's Deskflow branch
 `subeomlee-microsoft-korean-input-cursor-indicator`.
 Followmeow 0.4 synchronizes its Cat-only
 vector data and pure motion state from Deskflow tag `v2.0.32`, commit
-`6755739860769c57861d2ac964dff03d340056d4`.
+`6755739860769c57861d2ac964dff03d340056d4`. The Cat's walk and gallop drawings
+are now Followmeow's own; the seated idle drawing and motion rules remain
+derived.
 
 Reference paths that informed the independently implemented design:
 

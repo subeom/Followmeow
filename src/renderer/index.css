@@ -63,15 +63,6 @@ body {
   stroke: none;
 }
 
-#cat-transition-edge-1,
-#cat-transition-edge-2,
-#cat-transition-edge-3 {
-  fill: none;
-  stroke-width: 0.55;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-
 #cat-moving-far,
 #cat-moving-near,
 #cat-idle-far,
@@ -81,8 +72,18 @@ body {
   stroke-linecap: round;
 }
 
-#cat-bridge {
-  stroke: none;
+/* The drawn gait overlaps its limbs, so only the outer half of a wider stroke
+   shows around their union. */
+#cat-moving-far,
+#cat-moving-near {
+  stroke-width: 1.1;
+  paint-order: stroke;
+}
+
+#cat-moving-detail {
+  fill: none;
+  stroke-width: 0.4;
+  stroke-linecap: round;
 }
 
 #cat-glyph-previous,

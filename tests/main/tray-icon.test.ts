@@ -527,10 +527,11 @@ describe("live tray cat icon", () => {
       return { minX, maxX, minY, maxY, width: maxX - minX + 1, height: maxY - minY + 1 };
     };
     const walkBounds = opaqueBounds(rasterizeTrayCatRgba(44, 40, walkLeft), 44, 40);
+    const idleBounds = opaqueBounds(rasterizeTrayCatRgba(44, 40, idleRight), 44, 40);
     const midBounds = opaqueBounds(midTurn, 44, 40);
-    // Turning cat pulls horizontally inward and rises taller through the upright center silhouette!
+    // Turning cat pulls horizontally inward through the upright seated rear silhouette!
     expect(midBounds.width).toBeLessThan(walkBounds.width - 6);
-    expect(midBounds.height).toBeGreaterThan(walkBounds.height + 4);
+    expect(Math.abs(midBounds.height - idleBounds.height)).toBeLessThanOrEqual(2);
     // Midpoint is horizontally symmetric around x = 22 (no sticking-out side tail)
     expect(Math.abs((midBounds.minX + midBounds.maxX) / 2 - 21.5)).toBeLessThanOrEqual(1.5);
 

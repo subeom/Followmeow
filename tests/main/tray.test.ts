@@ -169,19 +169,19 @@ describe("tray menu model", () => {
       ]);
 
     expect(states("owl")).toEqual([
+      ["Classic Cat (default)", false, false],
       ["Anime / Manga", false, true],
       ["Claymation", true, true],
       ["Sci-Fi Hologram", false, true],
-      ["Classic Deskflow (Cat only)", false, false],
     ]);
     expect(states("cat").map(([, checked, enabled]) => [checked, enabled]))
       .toEqual([
         [false, true],
+        [false, true],
         [true, true],
         [false, true],
-        [false, true],
       ]);
-    expect(styleItems("cat")[3]!.action).toEqual({
+    expect(styleItems("cat")[0]!.action).toEqual({
       type: "set-art-style",
       value: "classic",
     });

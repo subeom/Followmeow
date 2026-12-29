@@ -141,7 +141,9 @@ export function advanceCatTransition(
     ? clamp(targetMotionPhase, 0, 1)
     : 0;
   let next = state;
-  if (!targetIdle && !next.active) {
+  // The gait keeps turning while a walk stands up from a full sit; backing out
+  // of a partial sit keeps the pose it was sitting down from.
+  if (!targetIdle && (!next.active || next.startedIdleWeight >= 1)) {
     next = {
       ...next,
       movingState: targetState,

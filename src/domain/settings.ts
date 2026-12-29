@@ -64,7 +64,7 @@ export function defaultSettings(platform: PlatformName): AppSettings {
   return {
     enabled: true,
     companionStyle: "cat",
-    artStyle: "anime",
+    artStyle: "classic",
     languageMode: "automatic",
     followSpeedPercent: 100,
     catSizePercent: 50,
@@ -81,6 +81,21 @@ export function defaultSettings(platform: PlatformName): AppSettings {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export const SETTINGS_VERSION = 2;
+
+// Builds before version 2 saved the old default style whether or not anyone
+// had chosen it, so an unversioned "anime" takes the new default. Any other
+// stored style was a deliberate choice and stays.
+export function migrateStoredSettings(value: unknown): unknown {
+  if (!isRecord(value)) {
+    return value;
+  }
+  const { settingsVersion, ...stored } = value;
+  return settingsVersion === undefined && stored.artStyle === "anime"
+    ? { ...stored, artStyle: "classic" }
+    : stored;
 }
 
 export function decodeSettings(

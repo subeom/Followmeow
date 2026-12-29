@@ -97,6 +97,7 @@ describe("follow controller", () => {
     const settings = {
       ...defaultSettings("darwin"),
       companionStyle: "fox" as const,
+      artStyle: "anime" as const,
     };
     const controller = new FollowController(settings, false, (frame) =>
       frames.push(frame),

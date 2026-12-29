@@ -88,6 +88,8 @@ type CachedPursuitRoute = {
 
 // Deepest cursor contact that is stepped around rather than hidden.
 const CURSOR_GRAZE_DIP = 10;
+// Classic Cat gait cycles per second.
+const CAT_CADENCE_HZ = Object.freeze({ walk: 2.4, run: 3.2 });
 
 export class FollowController {
   private overlayReady = false;
@@ -115,6 +117,8 @@ export class FollowController {
   private catLookBackState = initialCatIdleLookBackState();
   private catTailState = initialCatIdleTailState(0x6d2b79f5);
   private catTransitionState = initialCatTransitionState();
+  private catGaitPhase = 0;
+  private catGaitAtMs: number | null = null;
   private catStartleState = initialCatStartleState();
   private clipboardComedyState = initialClipboardComedyState();
   private catTailPauseAnchorAtMs: number | null = null;
@@ -721,6 +725,27 @@ export class FollowController {
     );
   }
 
+  // The classic Cat's legs turn at a steady cadence of their own, so switching
+  // between walk and run never jumps them. Backing out of a sit holds the pose
+  // it started from until the Cat has stood up again.
+  private advanceCatGait(
+    motion: "idle" | "walk" | "run",
+    nowMs: number,
+  ): void {
+    const seconds =
+      this.catGaitAtMs === null
+        ? 0
+        : Math.min(0.1, Math.max(0, (nowMs - this.catGaitAtMs) / 1000));
+    this.catGaitAtMs = nowMs;
+    const held =
+      this.catTransitionState.active &&
+      this.catTransitionState.startedIdleWeight < 1;
+    if (motion !== "idle" && !held) {
+      this.catGaitPhase =
+        (this.catGaitPhase + seconds * CAT_CADENCE_HZ[motion]) % 1;
+    }
+  }
+
   private advanceCatFrame(
     motion: MotionState,
     phaseMs: number,
@@ -783,10 +808,9 @@ export class FollowController {
         : motion === "run"
           ? ("run" as const)
           : ("walk" as const);
+    this.advanceCatGait(transitionTarget, nowMs);
     const transitionPhase =
-      transitionTarget === "idle"
-        ? 0
-        : (phaseMs % 750) / 750;
+      transitionTarget === "idle" ? 0 : this.catGaitPhase;
     const transitionStep = advanceCatTransition(
       this.catTransitionState,
       transitionTarget,
@@ -986,6 +1010,8 @@ export class FollowController {
     this.catLookBackState = initialCatIdleLookBackState();
     this.catTailState = initialCatIdleTailState(0x6d2b79f5);
     this.catTransitionState = initialCatTransitionState();
+    this.catGaitPhase = 0;
+    this.catGaitAtMs = null;
     this.catStartleState = initialCatStartleState();
     this.catTailPauseAnchorAtMs = null;
     this.catTailLastAnimationAtMs = null;
