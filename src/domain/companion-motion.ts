@@ -155,7 +155,7 @@ export type MotionInput = Readonly<{
   jumped?: boolean;
 }>;
 
-export type MotionFeel = "clay" | "anime" | "scifi" | "watercolor" | "oil" | "photo";
+export type MotionFeel = "clay" | "anime" | "scifi" | "watercolor" | "oil" | "photo" | "model";
 
 const NEVER = 1e6;
 // Turns start past the side pose: the app already took a beat to flip.
@@ -202,6 +202,15 @@ export const FEELS: Readonly<
   oil: { stiffness: 150, damping: 19, squash: 1.1, lean: 0.9 },
   // Flesh and bone: only a slight give, well damped.
   photo: { stiffness: 210, damping: 24, squash: 0.35, lean: 0.6 },
+  model: { stiffness: 210, damping: 24, squash: 0.35, lean: 0.6 },
+};
+
+// The 3D cat model strides as its walk clip and gallop do: the walk sweep is
+// the clip's ground travel per stance in view units / FIT; the run duty is set
+// so that the run cadence matches the gallop's longer stride.
+export const MODEL_CAT_GAIT: GaitProfile = {
+  sweep: 8.39, walkDuty: 0.52, runDuty: 0.43, walkHz: 1.8, runHz: 2.8,
+  feet: quadruped([9, 17, 11, 19.2], 1.8),
 };
 
 class Spring {
@@ -335,7 +344,7 @@ export class CompanionAnimator {
     }
     this.target = direction;
     // Drawn styles skip the side pose; a 3D body turns through every angle.
-    if (this.feel !== "photo" && Math.abs(this.facing) > TURN_START) {
+    if (this.feel !== "photo" && this.feel !== "model" && Math.abs(this.facing) > TURN_START) {
       this.facing = Math.sign(this.facing) * TURN_START;
     }
   }
@@ -343,7 +352,7 @@ export class CompanionAnimator {
   private advance(input: MotionInput, seconds: number): void {
     const previous = this.rig;
     const feel = FEELS[this.feel];
-    const profile = GAITS[this.species];
+    const profile = this.feel === "model" ? MODEL_CAT_GAIT : GAITS[this.species];
     const moving = input.motion !== "idle";
     let { startedAgo, stoppedAgo, startledAgo, idleFor } = previous;
     startedAgo += seconds;
@@ -402,7 +411,9 @@ export class CompanionAnimator {
         : Math.max(this.target, this.facing - turn);
 
     const sits = this.species === "cat" && !moving && idleFor > 0.9;
-    const sit = approach(previous.sit, sits ? 1 : 0, sits ? 7 : 16, seconds);
+    // A real cat takes a moment to settle; getting up to follow stays quick.
+    const settle = this.feel === "model" ? 3.5 : 7;
+    const sit = approach(previous.sit, sits ? 1 : 0, sits ? settle : 16, seconds);
 
     const feet = this.advanceFeet(
       input,

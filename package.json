@@ -53,7 +53,8 @@
       "NOTICE",
       "THIRD_PARTY_NOTICES.md",
       "PRIVACY.md",
-      "artwork/source/deskflow-v2.0.32/**/*"
+      "artwork/source/deskflow-v2.0.32/**/*",
+      "artwork/source/maggie-cat/**/*"
     ],
     "extraResources": [
       {

@@ -45,9 +45,12 @@ export const COMPANION_LABELS: Readonly<
   hummingbird: "Hummingbird",
 });
 
-export const ART_STYLES = ["anime", "clay", "scifi", "watercolor", "oil", "photo"] as const;
+export const ART_STYLES = ["anime", "clay", "scifi", "watercolor", "oil", "photo", "model"] as const;
 
 export type ArtStyle = (typeof ART_STYLES)[number];
+
+// The trial 3D cat model is offered for the Cat only.
+export const CAT_ONLY_STYLES: readonly ArtStyleChoice[] = ["classic", "model"];
 
 // The classic Cat leads: it is the default look.
 export const ART_STYLE_CHOICES = ["classic", ...ART_STYLES] as const;
@@ -63,6 +66,7 @@ export const ART_STYLE_LABELS: Readonly<Record<ArtStyleChoice, string>> =
     watercolor: "Watercolor",
     oil: "Oil Painting",
     photo: "Realistic",
+    model: "3D Cat Model (trial)",
   });
 
 // The rig style a companion is drawn in, or null when it uses its own art.
@@ -75,6 +79,9 @@ export function rigArtStyle(
   }
   if (choice === "classic") {
     return companion === "cat" ? null : "anime";
+  }
+  if (choice === "model" && companion !== "cat") {
+    return "photo";
   }
   return choice;
 }

@@ -38,6 +38,17 @@ Upstream SPDX attribution:
 
 `SPDX-License-Identifier: GPL-2.0-only WITH LicenseRef-OpenSSL-Exception`
 
+## "Cat named Maggie" 3D model
+
+The trial 3D cat style uses a modified copy of "Cat named Maggie" by
+ChamberSu1996 (https://sketchfab.com/3d-models/cat-named-maggie-7a078f6d97c748e3b19a042d71e2f012),
+licensed under Creative Commons Attribution 4.0 International
+(https://creativecommons.org/licenses/by/4.0/). Changes: cat meshes only,
+resized textures, amber irises, a finer tail rig, a steadier walk and a sitting
+pose fitted from the author's static sitting model. Source, checksum and the full
+list of changes are under `artwork/source/maggie-cat/`. The author does not
+endorse Followmeow.
+
 ## Original Followmeow artwork
 
 The preserved historical Cat source and visual specification are credited in

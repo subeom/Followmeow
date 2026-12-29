@@ -174,10 +174,11 @@ describe("rigged companions", () => {
             ),
           );
           // A 3D head-on view is naturally narrower than the drawn turn poses.
+          // Without its data the 3D model paints as the Realistic cat.
           expect(
             Math.max(...xs) - Math.min(...xs),
             `${species} ${artStyle} facing ${facing}`,
-          ).toBeGreaterThan(artStyle === "photo" ? 7 : 12);
+          ).toBeGreaterThan(artStyle === "photo" || artStyle === "model" ? 7 : 12);
         }
       }
     }
@@ -435,15 +436,17 @@ describe("rigged companions", () => {
   });
 
   it("draws different shapes, not recolours", () => {
+    // The 3D model draws its own mesh; its flat stand-in is the Realistic cat.
+    const styles = ART_STYLES.filter((artStyle) => artStyle !== "model");
     for (const species of RIG_SPECIES) {
       const animator = new CompanionAnimator(species, "anime");
       const rig = run(animator, input("walk", 40), 0.5);
-      const outlines = ART_STYLES.map((artStyle) =>
+      const outlines = styles.map((artStyle) =>
         paintCompanion({ species, artStyle, rig, flat: true })
           .ops.map((op) => op.path)
           .join("|"),
       );
-      expect(new Set(outlines).size, species).toBe(ART_STYLES.length);
+      expect(new Set(outlines).size, species).toBe(styles.length);
       for (const outline of outlines) {
         expect(outline, species).not.toMatch(/NaN|Infinity|e-/);
       }

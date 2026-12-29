@@ -2,14 +2,24 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 import { build } from "esbuild";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 await Promise.all([
   mkdir("dist/renderer", { recursive: true }),
   mkdir("dist/preload", { recursive: true }),
   mkdir("dist/settings", { recursive: true }),
   mkdir("dist/gallery", { recursive: true }),
+  mkdir("dist/model-cat", { recursive: true }),
 ]);
+
+// The trial 3D cat, packed by artwork/model-cat/tools/build-model-cat.mjs. A
+// script, because the pages' content security policy allows no fetches.
+const model = await readFile("artwork/model-cat/maggie-cat.bin");
+await writeFile(
+  "dist/model-cat/data.js",
+  '// "Cat named Maggie" by ChamberSu1996, CC BY 4.0: see artwork/source/maggie-cat/NOTICE.md\n' +
+    `globalThis.followmeowModelCat="${model.toString("base64")}";\n`,
+);
 
 await Promise.all([
   build({

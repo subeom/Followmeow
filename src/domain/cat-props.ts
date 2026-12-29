@@ -41,6 +41,8 @@ export type CatPropAnchors = Readonly<{
   saddle: Point;
   facesRight: boolean;
   isIdle: boolean;
+  // Smaller than 1 for a cat with a small head.
+  size?: number;
 }>;
 
 export function applyClipboardLoadPoint(
@@ -104,7 +106,7 @@ export function buildClipboardPropsModel(
   }
 
   const dir = anchors.facesRight ? 1 : -1;
-  const scale = 0.72 + 0.28 * clipboard.envelope;
+  const scale = (0.72 + 0.28 * clipboard.envelope) * (anchors.size ?? 1);
   const parcel = buildParcelGeometry(
     clipboard.weightTier,
     anchors,

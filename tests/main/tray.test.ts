@@ -177,12 +177,14 @@ describe("tray menu model", () => {
       ["Watercolor", false, true],
       ["Oil Painting", false, true],
       ["Realistic", false, true],
+      ["3D Cat Model (trial)", false, false],
     ]);
     expect(states("cat").map(([, checked, enabled]) => [checked, enabled]))
       .toEqual([
         [false, true],
         [false, true],
         [true, true],
+        [false, true],
         [false, true],
         [false, true],
         [false, true],

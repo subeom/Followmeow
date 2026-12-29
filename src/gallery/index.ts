@@ -6,12 +6,14 @@
 // none of them under Reduce motion.
 
 import { catCoatHex } from "../domain/cat-render";
-import { ART_STYLE_LABELS, ART_STYLES, type ArtStyle, type RigSpecies } from "../domain/companion-art";
+import { ART_STYLE_LABELS, type ArtStyle, type RigSpecies } from "../domain/companion-art";
 import {
   CLASSIC_CHOICE,
   COPILOT_CHOICE,
   currentChoiceId,
   galleryRows,
+  GRID_STYLES,
+  MODEL_CHOICE,
   type GalleryChoice,
 } from "../domain/gallery";
 import type { SettingsSnapshot } from "../domain/settings";
@@ -50,6 +52,7 @@ function rigTile(
   choice: GalleryChoice,
   species: RigSpecies,
   artStyle: ArtStyle,
+  [width, height]: readonly [number, number] = [88, 82],
 ): Tile {
   const button = element(document, "button", "tile");
   const canvas = element(document, "canvas", "preview");
@@ -72,8 +75,8 @@ function rigTile(
         facesRight: true,
         x,
         y: 0,
-        width: 88,
-        height: 82,
+        width,
+        height,
         coat,
         startled: false,
         reducedMotion: !walking,
@@ -144,18 +147,28 @@ export async function mountGallery(
   );
   const copilot = named(classicTile(document, COPILOT_CHOICE, "copilot"), COPILOT_CHOICE.label);
   copilot.button.append(element(document, "span", "caption", COPILOT_CHOICE.label));
-  featured.append(classic.button, copilot.button);
-  layout.push([classic, copilot]);
+  const model = named(
+    rigTile(document, MODEL_CHOICE, "cat", "model", [132, 123]),
+    MODEL_CHOICE.label,
+    "trial",
+  );
+  model.button.classList.add("featured-tile");
+  model.button.append(
+    element(document, "span", "caption", MODEL_CHOICE.label),
+    element(document, "span", "badge", "Trial"),
+  );
+  featured.append(classic.button, copilot.button, model.button);
+  layout.push([classic, copilot, model]);
 
   grid.append(element(document, "span", "corner"));
-  for (const artStyle of ART_STYLES) {
+  for (const artStyle of GRID_STYLES) {
     grid.append(element(document, "span", "column-heading", ART_STYLE_LABELS[artStyle]));
   }
   for (const row of galleryRows()) {
     grid.append(element(document, "span", "row-heading", row.label));
     layout.push(
       row.choices.map((choice, i) => {
-        const tile = named(rigTile(document, choice, row.species, ART_STYLES[i]!), choice.label);
+        const tile = named(rigTile(document, choice, row.species, GRID_STYLES[i]!), choice.label);
         grid.append(tile.button);
         return tile;
       }),

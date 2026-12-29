@@ -26,7 +26,7 @@ export type GalleryChoice = Readonly<{
 export type GalleryRow = Readonly<{
   species: RigSpecies;
   label: string;
-  // In ART_STYLES order.
+  // In GRID_STYLES order.
   choices: readonly GalleryChoice[];
 }>;
 
@@ -43,6 +43,16 @@ export const COPILOT_CHOICE: GalleryChoice = Object.freeze<GalleryChoice>({
   patch: { companionStyle: "copilot" },
 });
 
+// The tile for the trial 3D cat, shown beside the Classic Cat.
+export const MODEL_CHOICE: GalleryChoice = Object.freeze<GalleryChoice>({
+  id: "cat:model",
+  label: "3D Cat (trial)",
+  patch: { companionStyle: "cat", artStyle: "model" },
+});
+
+// Styles with a column in the grid; the 3D model is the Cat's alone.
+export const GRID_STYLES = ART_STYLES.filter((style) => style !== "model");
+
 export function speciesLabel(species: RigSpecies): string {
   return species === "cat" ? "Cat" : COMPANION_LABELS[species];
 }
@@ -54,7 +64,7 @@ export function galleryRows(): GalleryRow[] {
   return RIG_SPECIES.map((species) => ({
     species,
     label: speciesLabel(species),
-    choices: ART_STYLES.map((artStyle) => ({
+    choices: GRID_STYLES.map((artStyle) => ({
       id: choiceId(species, artStyle),
       label: `${speciesLabel(species)}, ${ART_STYLE_LABELS[artStyle]}`,
       patch: { companionStyle: species, artStyle },

@@ -5,6 +5,7 @@ import {
   ALTERNATE_COMPANIONS,
   ART_STYLE_CHOICES,
   ART_STYLE_LABELS,
+  CAT_ONLY_STYLES,
   COMPANION_LABELS,
   rigArtStyle,
   type ArtStyleChoice,
@@ -173,7 +174,7 @@ export function buildTrayMenuModel(
     })),
   ];
   // The rig styles apply to every companion but Copilot; only the Cat also has
-  // its classic art.
+  // its classic art and the trial 3D model.
   const companion = settings.companionStyle;
   const shownStyle =
     companion === "copilot"
@@ -185,7 +186,7 @@ export function buildTrayMenuModel(
       type: "radio",
       checked: shownStyle === value,
       enabled:
-        companion !== "copilot" && (value !== "classic" || companion === "cat"),
+        companion !== "copilot" && (!CAT_ONLY_STYLES.includes(value) || companion === "cat"),
       action: { type: "set-art-style", value },
     }),
   );

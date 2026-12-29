@@ -38,7 +38,9 @@ import {
   type Screen,
   type StylePainter,
 } from "./paint-common";
+import { modelCatAsset } from "./model-cat-asset";
 import { OIL_PAINTER } from "./paint-oil";
+import { paintModelCat, type ModelCatJob } from "./paint-model-cat";
 import { paintPhoto } from "./paint-photo";
 import { WATERCOLOR_PAINTER } from "./paint-watercolor";
 import type { PhotoScene } from "./photo-scene";
@@ -68,12 +70,13 @@ export type DrawOp = Readonly<{
 export type Painting = Readonly<{
   ops: readonly DrawOp[];
   // A ray-marched layer over the ops, with more ops drawn on top of it.
-  raster?: PhotoScene;
+  raster?: PhotoScene | ModelCatJob;
   overlay?: readonly DrawOp[];
   label: Readonly<{ x: number; y: number }>;
   labelSurface: string;
   // An outline behind the label, for styles without their own lettering.
   labelHalo?: string;
+  labelHaloWidth?: number;
   // The 한/A label grows a little at small sizes.
   glyphScale: number;
 }>;
@@ -897,6 +900,9 @@ function warpScene(scene: Scene, warp: (point: Vertex) => Vertex): Scene {
   };
 }
 
+// The 3D model cat's ginger coat, for its stand-in while loading and in icons.
+export const MODEL_CAT_STAND_IN = "#b96a33";
+
 export function paintCompanion(options: PaintOptions): Painting {
   const { species, artStyle, clipboard } = options;
   const flat = options.flat ?? false;
@@ -911,6 +917,14 @@ export function paintCompanion(options: PaintOptions): Painting {
         }
       : options.rig;
   const bold = flat ? 1 : boldness(options.pixelsPerUnit ?? 3);
+  if (artStyle === "model") {
+    // The model cat loads on demand and needs WebGL; icons, and the moment
+    // before it is ready, use the Realistic cat in its ginger colour.
+    const asset = modelCatAsset();
+    return asset === null || flat
+      ? paintPhoto(species, rig, MODEL_CAT_STAND_IN, clipboard, bold, flat)
+      : paintModelCat(asset, rig, clipboard, bold);
+  }
   if (artStyle === "photo") {
     return paintPhoto(species, rig, options.coat ?? null, clipboard, bold, flat);
   }
@@ -1065,9 +1079,8 @@ export class PoseSampler {
   private heldTick = -1;
 
   sample(rig: Rig, artStyle: ArtStyle): Rig {
-    // Painted and realistic styles move continuously rather than holding
-    // drawings.
-    if (PAINTERS[artStyle] !== undefined || artStyle === "photo") {
+    // Painted and 3D styles move continuously rather than holding drawings.
+    if (PAINTERS[artStyle] !== undefined || artStyle === "photo" || artStyle === "model") {
       return rig;
     }
     if (artStyle === "scifi") {

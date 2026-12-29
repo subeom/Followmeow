@@ -7,6 +7,7 @@ import { defaultSettings } from "../../src/domain/settings";
 import {
   ALTERNATE_COMPANIONS,
   ART_STYLES,
+  CAT_ONLY_STYLES,
 } from "../../src/domain/companion-art";
 import { REST_CAT_FRAME } from "../helpers/cat-frame";
 import {
@@ -953,7 +954,9 @@ describe("live tray cat icon", () => {
   });
 
   it("redraws the tray icon when the animation style changes", () => {
-    const states = ART_STYLES.map((artStyle) =>
+    // Styles the owl offers (the 3D model is the Cat's alone).
+    const styles = ART_STYLES.filter((artStyle) => !CAT_ONLY_STYLES.includes(artStyle));
+    const states = styles.map((artStyle) =>
       trayIconStateFromSettings({
         ...defaultSettings("darwin"),
         companionStyle: "owl",
@@ -962,12 +965,12 @@ describe("live tray cat icon", () => {
     );
 
     expect(new Set(states.map((state) => trayIconKey("darwin", state))).size)
-      .toBe(ART_STYLES.length);
+      .toBe(styles.length);
     expect(
       new Set(
         states.map((state) => sha256(rasterizeTrayCatRgba(44, 40, state))),
       ).size,
-    ).toBe(ART_STYLES.length);
+    ).toBe(styles.length);
     expect(classifyTrayTransition(states[0]!, states[1]!)).toBe("fade");
   });
 

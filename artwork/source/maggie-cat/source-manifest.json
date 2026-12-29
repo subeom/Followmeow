@@ -1,0 +1,11 @@
+{
+  "title": "Cat named Maggie",
+  "author": "ChamberSu1996",
+  "license": "CC-BY-4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "sourceUrl": "https://sketchfab.com/3d-models/cat-named-maggie-7a078f6d97c748e3b19a042d71e2f012",
+  "downloadedFrom": "https://huggingface.co/datasets/allenai/objaverse/resolve/main/glbs/000-080/7a078f6d97c748e3b19a042d71e2f012.glb",
+  "sha256": "c167645292e6a99055ec2abb3f6e0034cafaa51046d69466689ad3b486fd7b0e",
+  "output": "artwork/model-cat/maggie-cat.bin",
+  "modified": true
+}

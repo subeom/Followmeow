@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 import {
+  CAT_ONLY_STYLES,
   rigArtStyle,
   type ArtStyleChoice,
 } from "../domain/companion-art";
@@ -153,9 +154,13 @@ export async function mountSettingsWindow(
   }
 }
 
-// Copilot has no styles; only the Cat also has its classic art.
+// Copilot has no styles; only the Cat also has its classic art and the trial
+// 3D model.
 function offersStyle(companion: CompanionStyle, style: string): boolean {
-  return companion !== "copilot" && (style !== "classic" || companion === "cat");
+  return (
+    companion !== "copilot" &&
+    (!CAT_ONLY_STYLES.includes(style as ArtStyleChoice) || companion === "cat")
+  );
 }
 
 function controlPatch(input: HTMLInputElement): SettingsPatch | null {

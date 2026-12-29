@@ -8,6 +8,8 @@ import {
   COPILOT_CHOICE,
   currentChoiceId,
   galleryRows,
+  GRID_STYLES,
+  MODEL_CHOICE,
 } from "../../src/domain/gallery";
 import { applySettingsPatch, defaultSettings } from "../../src/domain/settings";
 
@@ -20,9 +22,12 @@ describe("companion gallery", () => {
     const tiles = [
       CLASSIC_CHOICE,
       COPILOT_CHOICE,
+      MODEL_CHOICE,
       ...galleryRows().flatMap((row) => row.choices),
     ];
-    expect(tiles).toHaveLength(2 + RIG_SPECIES.length * ART_STYLES.length);
+    // The 3D model is one tile for the Cat, not a column for every animal.
+    expect(tiles).toHaveLength(3 + RIG_SPECIES.length * GRID_STYLES.length);
+    expect(GRID_STYLES).toEqual(ART_STYLES.filter((style) => style !== "model"));
     expect(new Set(tiles.map((tile) => tile.id)).size).toBe(tiles.length);
     // Each choice is applied on top of the previous one, as clicks are.
     let settings = defaultSettings("darwin");

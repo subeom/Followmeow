@@ -13,6 +13,7 @@ import {
 } from "../domain/companion-motion";
 import {
   FIT,
+  MODEL_CAT_STAND_IN,
   paintCompanion,
   PoseSampler,
   type DrawOp,
@@ -20,7 +21,10 @@ import {
 } from "../domain/companion-paint";
 import { catGlyphColorForBody } from "../domain/cat-render";
 import type { ClipboardComedyFrame } from "../domain/clipboard-comedy";
+import { modelCatAsset } from "../domain/model-cat-asset";
 import type { MotionState } from "../domain/types";
+import { loadModelCat } from "./model-cat-loader";
+import { ModelCatRenderer } from "./model-cat-renderer";
 import { PhotoRenderer } from "./photo-renderer";
 
 export type StageInput = Readonly<{
@@ -70,14 +74,25 @@ export function groundSpeed(
   return distance / Math.max(0.016, (end - first.at) / 1000);
 }
 
-// One WebGL context per page, shared by every stage (browsers cap the count).
+// One WebGL context per page and renderer, shared by every stage (browsers cap
+// the count).
 const photoRenderers = new WeakMap<Document, PhotoRenderer>();
+const modelRenderers = new WeakMap<Document, ModelCatRenderer>();
 
 function photoRenderer(document: Document): PhotoRenderer {
   let renderer = photoRenderers.get(document);
   if (renderer === undefined) {
     renderer = new PhotoRenderer(document);
     photoRenderers.set(document, renderer);
+  }
+  return renderer;
+}
+
+function modelRenderer(document: Document): ModelCatRenderer {
+  let renderer = modelRenderers.get(document);
+  if (renderer === undefined) {
+    renderer = new ModelCatRenderer(document);
+    modelRenderers.set(document, renderer);
   }
   return renderer;
 }
@@ -114,6 +129,12 @@ export class CompanionStage {
     }
     this.samples.push({ at: nowMs, x: input.x, y: input.y });
     this.input = input;
+    if (input.artStyle === "model" && modelCatAsset() === null && !this.awaitingModel) {
+      this.awaitingModel = true;
+      void loadModelCat(this.canvas.ownerDocument).then((loaded) => {
+        if (loaded) this.redraw();
+      });
+    }
   }
 
   stop(): void {
@@ -132,6 +153,16 @@ export class CompanionStage {
   }
 
   private lastRig: Rig = REST_RIG;
+  private shown: Rig | null = null;
+  private awaitingModel = false;
+
+  // Paints the latest frame again, for assets that finish loading.
+  private redraw(): void {
+    this.lastDrawKey = "";
+    if (this.input !== null && this.shown !== null) {
+      this.draw(this.input, this.shown);
+    }
+  }
 
   tick(nowMs: number): void {
     const input = this.input;
@@ -192,6 +223,7 @@ export class CompanionStage {
   }
 
   private draw(input: StageInput, rig: Rig): void {
+    this.shown = rig;
     const ratio = globalThis.devicePixelRatio || 1;
     const width = Math.round(input.width * ratio);
     const height = Math.round(input.height * ratio);
@@ -204,35 +236,47 @@ export class CompanionStage {
       ...(input.clipboard === undefined ? {} : { clipboard: input.clipboard }),
     };
     let painting = paintCompanion(options);
-    // A ray march is costly, so changes too small to see do not redraw it.
+    // A 3D render is costly, so changes too small to see do not redraw it.
+    const layer = painting.raster;
     const key = JSON.stringify(
       [
         width,
         height,
         painting.ops,
-        painting.raster,
+        layer === undefined || !("model" in layer) ? layer : layer.key,
         painting.overlay,
         painting.label,
         input.glyphs,
       ],
-      painting.raster === undefined
+      layer === undefined
         ? undefined
         : (_key, value: unknown) =>
-            typeof value === "number" ? Math.round(value * 25) / 25 : value,
+            typeof value === "number" && Math.abs(value) < 1e4
+              ? Math.round(value * 25) / 25
+              : value,
     );
     if (key === this.lastDrawKey) {
       return;
     }
     this.lastDrawKey = key;
     let raster: HTMLCanvasElement | null = null;
-    if (painting.raster !== undefined) {
-      // Small renders are supersampled for clean edges, large ones are not.
-      const zoom = Math.min(2, Math.max(1, 150 / width));
-      raster = photoRenderer(this.canvas.ownerDocument).render(
-        painting.raster,
-        Math.round(width * zoom),
-        Math.round(height * zoom),
-      );
+    // Small renders are supersampled for clean edges, large ones are not.
+    const zoom = Math.min(2, Math.max(1, 150 / width));
+    const size = [Math.round(width * zoom), Math.round(height * zoom)] as const;
+    if (painting.raster !== undefined && "model" in painting.raster) {
+      const asset = modelCatAsset();
+      raster =
+        asset === null
+          ? null
+          : modelRenderer(this.canvas.ownerDocument).render(asset, painting.raster, ...size, () =>
+              this.redraw(),
+            );
+      if (raster === null) {
+        painting = paintCompanion({ ...options, artStyle: "photo", coat: MODEL_CAT_STAND_IN });
+      }
+    }
+    if (painting.raster !== undefined && !("model" in painting.raster)) {
+      raster = photoRenderer(this.canvas.ownerDocument).render(painting.raster, ...size);
       if (raster === null) {
         painting = paintCompanion({ ...options, artStyle: "anime" });
       }
@@ -343,7 +387,7 @@ function drawGlyphs(
     const at = y + 0.25;
     if (painting.labelHalo !== undefined) {
       context.strokeStyle = painting.labelHalo;
-      context.lineWidth = 1.2;
+      context.lineWidth = painting.labelHaloWidth ?? 1.2;
       context.lineJoin = "round";
       context.strokeText(text, x, at);
     } else if (input.artStyle === "anime") {

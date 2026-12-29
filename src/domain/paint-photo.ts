@@ -67,13 +67,26 @@ function props(
   clipboard: ClipboardComedyFrame,
   bold: number,
 ): DrawOp[] {
-  const model = buildClipboardPropsModel(clipboard, {
-    mouth: toScreen(anchors.mouth, scene.yaw),
-    faceBridge: toScreen(anchors.face, scene.yaw),
-    saddle: toScreen(anchors.saddle, scene.yaw),
-    facesRight: scene.yaw < Math.PI / 2,
-    isIdle: rig.moveWeight < 0.5,
-  });
+  return clipboardProps(
+    clipboard,
+    {
+      mouth: toScreen(anchors.mouth, scene.yaw),
+      faceBridge: toScreen(anchors.face, scene.yaw),
+      saddle: toScreen(anchors.saddle, scene.yaw),
+      facesRight: scene.yaw < Math.PI / 2,
+      isIdle: rig.moveWeight < 0.5,
+    },
+    bold,
+  );
+}
+
+// The clipboard props at screen anchors, for the 3D cats.
+export function clipboardProps(
+  clipboard: ClipboardComedyFrame,
+  anchors: Parameters<typeof buildClipboardPropsModel>[1],
+  bold: number,
+): DrawOp[] {
+  const model = buildClipboardPropsModel(clipboard, anchors);
   if (model === null || model.opacity <= 0) {
     return [];
   }

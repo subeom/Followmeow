@@ -20,4 +20,8 @@ The original Followmeow application icon is preserved at
 artwork/icon/followmeow-metaphysical-icon.png and copied byte-for-byte to
 build/icon.png. It is licensed with the project under GPL-2.0-only.
 
+The trial 3D cat style uses a modified copy of "Cat named Maggie" by
+ChamberSu1996, licensed under CC BY 4.0. Its source and changes are recorded
+under artwork/source/maggie-cat/.
+
 Deskflow behavior attribution appears in THIRD_PARTY_NOTICES.md.

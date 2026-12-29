@@ -53,7 +53,7 @@ animation style, drawn flat at icon size. Use the tray icon to:
 - enable or disable the cat;
 - open `Gallery…` to see every look as a thumbnail and click one to apply it: the classic Cat (default, first), Copilot, and every companion in every animation style. The current look is marked; hovered, focused and current tiles walk (still under Reduce motion); arrow keys move between tiles;
 - switch Companion style: `Cat`, `Copilot (2026)`, Fox, Bunny, Penguin, Owl, Dragon, Robot, Ghost, Jellyfish, Axolotl, or Hummingbird; Cat remains the default;
-- switch Animation style (every companion but Copilot): Classic Cat (default, Cat only), Anime / Manga, Claymation, Sci-Fi Hologram, Watercolor, Oil Painting, or Realistic. Other companions show Anime / Manga while Classic is selected;
+- switch Animation style (every companion but Copilot): Classic Cat (default, Cat only), Anime / Manga, Claymation, Sci-Fi Hologram, Watercolor, Oil Painting, Realistic, or 3D Cat Model (trial, Cat only). Other companions show Anime / Manga while Classic is selected;
 - use `Copilot (2026)` with official Thinking/Planning/Retrieval gestures, playful walk/run choreography, center `한`/`A`, and a synced menu bar icon;
 - choose automatic or manual torso labeling;
 - choose follow speed;
@@ -158,6 +158,13 @@ canvas in the overlay, with no sprite sheets, images or third-party artwork:
   eyes, soft shadows and fuzzy outlines. No textures or external assets; where
   WebGL2 is unavailable the anime rig is drawn instead. It is a real-time
   rendering, not a photograph.
+- The 3D Cat Model style (a trial, Cat only) draws a rigged, textured model:
+  "Cat named Maggie" by ChamberSu1996 (CC BY 4.0, see
+  `artwork/source/maggie-cat/`). `src/domain/model-cat-pose.ts` poses its
+  skeleton from the same rig (the artist's walk, a procedural gallop, sit and
+  paw-washing) and `src/renderer/model-cat-renderer.ts` draws it with fur
+  layers in WebGL2. The ~2 MB asset is loaded only when the style is used; its
+  coat does not follow the coat colour setting.
 
 The renderer runs its own animation loop only while one of these companions is
 visible; idle redraws are limited to about 25 per second.
@@ -196,6 +203,8 @@ payload.
 
 Followmeow is GPL-2.0-only. It is not part of Deskflow and does not copy the
 Deskflow application. The Cat data is synchronized from Deskflow commit
-`6755739860769c57861d2ac964dff03d340056d4` (tag v2.0.32). See `NOTICE`,
-`THIRD_PARTY_NOTICES.md`, `artwork/source/deskflow-v2.0.32/`, and `PRIVACY.md`
+`6755739860769c57861d2ac964dff03d340056d4` (tag v2.0.32). The trial 3D cat uses
+"Cat named Maggie" by ChamberSu1996, licensed under CC BY 4.0 and modified.
+See `NOTICE`, `THIRD_PARTY_NOTICES.md`, `artwork/source/deskflow-v2.0.32/`,
+`artwork/source/maggie-cat/`, and `PRIVACY.md`
 for source, license, and privacy details.
