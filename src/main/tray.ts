@@ -1,6 +1,14 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
+import {
+  ALTERNATE_COMPANIONS,
+  ART_STYLE_CHOICES,
+  ART_STYLE_LABELS,
+  COMPANION_LABELS,
+  rigArtStyle,
+  type ArtStyleChoice,
+} from "../domain/companion-art";
 import type {
   AppSettings,
   CatColorPreset,
@@ -13,6 +21,7 @@ import type {
 export type TrayAction =
   | { type: "toggle-enabled"; value: boolean }
   | { type: "set-companion-style"; value: CompanionStyle }
+  | { type: "set-art-style"; value: ArtStyleChoice }
   | { type: "set-language"; value: LanguageMode }
   | { type: "set-speed"; value: 75 | 100 | 125 | 150 }
   | { type: "set-cat-size"; value: 50 | 75 | 100 | 125 | 150 }
@@ -144,7 +153,7 @@ export function buildTrayMenuModel(
 
   const companionItems: readonly TrayMenuEntry[] = [
     {
-      label: "Cat (Deskflow)",
+      label: "Cat",
       type: "radio",
       checked: settings.companionStyle === "cat",
       action: { type: "set-companion-style", value: "cat" },
@@ -155,7 +164,30 @@ export function buildTrayMenuModel(
       checked: settings.companionStyle === "copilot",
       action: { type: "set-companion-style", value: "copilot" },
     },
+    ...ALTERNATE_COMPANIONS.map((style) => ({
+      label: COMPANION_LABELS[style],
+      type: "radio" as const,
+      checked: settings.companionStyle === style,
+      action: { type: "set-companion-style" as const, value: style },
+    })),
   ];
+  // The rig styles apply to every companion but Copilot; only the Cat also has
+  // its classic art.
+  const companion = settings.companionStyle;
+  const shownStyle =
+    companion === "copilot"
+      ? null
+      : (rigArtStyle(companion, settings.artStyle) ?? "classic");
+  const artStyleItems: readonly TrayMenuEntry[] = ART_STYLE_CHOICES.map(
+    (value) => ({
+      label: ART_STYLE_LABELS[value],
+      type: "radio",
+      checked: shownStyle === value,
+      enabled:
+        companion !== "copilot" && (value !== "classic" || companion === "cat"),
+      action: { type: "set-art-style", value },
+    }),
+  );
   const entries: TrayMenuEntry[] = [
     { label: `Followmeow ${version}`, enabled: false },
     {
@@ -166,6 +198,7 @@ export function buildTrayMenuModel(
     },
     { label: "separator", type: "separator" },
     { label: "Companion", type: "submenu", items: companionItems },
+    { label: "Animation style", type: "submenu", items: artStyleItems },
     { label: "Torso label", type: "submenu", items: languageItems },
     { label: "Follow speed", type: "submenu", items: speedItems },
     { label: "Cat size", type: "submenu", items: sizeItems },

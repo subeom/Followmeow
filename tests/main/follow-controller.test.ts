@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { defaultSettings } from "../../src/domain/settings";
+import { ALTERNATE_COMPANIONS } from "../../src/domain/companion-art";
 import { desiredOverlayOriginForPlacement } from "../../src/domain/geometry";
+import { isRenderFrame } from "../../src/domain/contracts";
 import { advanceCatLean } from "../../src/domain/facing";
 import {
   advancePursuit,
@@ -68,6 +70,67 @@ describe("follow controller", () => {
       glyph: "한",
       motion: "run",
     });
+
+  });
+
+  it.each(ALTERNATE_COMPANIONS)(
+    "forwards the selected %s style in show frames",
+    (companionStyle) => {
+      const frames: RenderFrame[] = [];
+      const controller = new FollowController(
+        { ...defaultSettings("darwin"), companionStyle },
+        false,
+        (frame) => frames.push(frame),
+      );
+      controller.rendererReady();
+      controller.tick(sample(1, 500, 1_000), 1_000);
+
+      expect(frames.at(-1)).toMatchObject({
+        kind: "show",
+        companionStyle,
+      });
+    },
+  );
+
+  it("forwards a style switch as a new frame and keeps classic Cat frames unstyled", () => {
+    const frames: RenderFrame[] = [];
+    const settings = {
+      ...defaultSettings("darwin"),
+      companionStyle: "fox" as const,
+    };
+    const controller = new FollowController(settings, false, (frame) =>
+      frames.push(frame),
+    );
+    controller.rendererReady();
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    expect(frames.at(-1)).toMatchObject({ artStyle: "anime", catColor: "auto" });
+
+    controller.setSettings({ ...settings, artStyle: "scifi" });
+    controller.tick(sample(2, 500, 1_016), 1_016);
+    expect(frames.at(-1)).toMatchObject({ artStyle: "scifi" });
+
+    // Only the Cat has classic art; other companions fall back to anime.
+    controller.setSettings({ ...settings, artStyle: "classic" });
+    controller.tick(sample(3, 500, 1_032), 1_032);
+    expect(frames.at(-1)).toMatchObject({ artStyle: "anime" });
+
+    controller.setSettings({ ...settings, companionStyle: "cat" });
+    controller.tick(sample(4, 500, 1_048), 1_048);
+    expect(frames.at(-1)).toMatchObject({
+      companionStyle: "cat",
+      artStyle: "anime",
+    });
+    expect(isRenderFrame(frames.at(-1))).toBe(true);
+
+    controller.setSettings({
+      ...settings,
+      companionStyle: "cat",
+      artStyle: "classic",
+    });
+    controller.tick(sample(5, 500, 1_064), 1_064);
+    expect(frames.at(-1)).not.toHaveProperty("artStyle");
+    expect(frames.at(-1)).not.toHaveProperty("companionStyle");
+    expect(isRenderFrame(frames.at(-1))).toBe(true);
   });
 
   it("emits selected appearance and responds to live size changes", () => {
@@ -422,6 +485,35 @@ describe("follow controller", () => {
         ),
     ).toBe(true);
   });
+
+  // One tick of cursor movement that a walking step cannot clear; the second is
+  // about 8 DIP deep, as a fast reversal with uneven ticks can be.
+  it.each([
+    [496, 400],
+    [484, 410],
+  ])(
+    "steps aside instead of blinking when the cursor jumps to %i,%i",
+    (x, y) => {
+      const frames: RenderFrame[] = [];
+      const controller = new FollowController(
+        defaultSettings("darwin"),
+        false,
+        (frame) => frames.push(frame),
+      );
+      controller.rendererReady();
+      controller.tick(sample(1, 500, 1_000), 1_000);
+      controller.tick(
+        { ...sample(2, x, 1_016), cursor: { x, y } },
+        1_016,
+      );
+
+      const last = frames.at(-1);
+      expect(frames.every((frame) => frame.kind === "show")).toBe(true);
+      expect(
+        last?.kind === "show" && excludesExpandedCursor(last, { x, y }, 7),
+      ).toBe(true);
+    },
+  );
 
   it("keeps a routed edge reversal inside the display and continuous", () => {
     const frames: RenderFrame[] = [];

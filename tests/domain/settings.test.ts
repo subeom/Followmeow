@@ -4,6 +4,7 @@ import {
   decodeSettings,
   defaultSettings,
 } from "../../src/domain/settings";
+import { ALTERNATE_COMPANIONS } from "../../src/domain/companion-art";
 
 describe("settings", () => {
   it("uses platform defaults and automatic language mode", () => {
@@ -79,6 +80,7 @@ describe("settings", () => {
       catSizePercent: 50,
       cursorPlacement: "topLeft",
     });
+
     expect(
       decodeSettings({ companionStyle: "copilot" }, "darwin").settings
         .companionStyle,
@@ -86,6 +88,32 @@ describe("settings", () => {
     expect(
       decodeSettings({ companionStyle: "dog" }, "darwin").warnings,
     ).toEqual(["invalid-key:companionStyle"]);
+  });
+
+  it.each(ALTERNATE_COMPANIONS)(
+    "accepts the %s companion style",
+    (companionStyle) => {
+      expect(
+        decodeSettings({ companionStyle }, "darwin").settings.companionStyle,
+      ).toBe(companionStyle);
+      expect(
+        decodeSettings({ companionStyle }, "darwin").warnings,
+      ).toEqual([]);
+    },
+  );
+
+  it("switches and validates the animation style", () => {
+    expect(decodeSettings({}, "darwin").settings.artStyle).toBe("anime");
+    let settings = defaultSettings("darwin");
+    for (const artStyle of ["clay", "scifi", "anime"] as const) {
+      const result = applySettingsPatch(settings, { artStyle }, "darwin");
+      expect(result.warnings).toEqual([]);
+      expect(result.settings.artStyle).toBe(artStyle);
+      settings = result.settings;
+    }
+    expect(decodeSettings({ artStyle: "oil" }, "darwin").warnings).toEqual([
+      "invalid-key:artStyle",
+    ]);
   });
 
   it("migrates missing appearance and placement keys to v0.3 defaults", () => {

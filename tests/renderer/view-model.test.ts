@@ -4,6 +4,7 @@ import type { RenderFrame } from "../../src/domain/types";
 import { REST_CAT_FRAME } from "../helpers/cat-frame";
 import { catPose, catRenderPoint, catBodyPoint } from "../../src/domain/cat-render";
 import { catPointToSvg } from "../../src/renderer/view-model";
+import { ALTERNATE_COMPANIONS } from "../../src/domain/companion-art";
 
 describe("renderer view model", () => {
   it.each(["idle", "walk", "run"] as const)(
@@ -53,6 +54,7 @@ describe("renderer view model", () => {
       height: 62,
       opacity: 0.75,
     });
+
     const right = toViewModel({
       ...base,
       facesRight: true,
@@ -92,6 +94,17 @@ describe("renderer view model", () => {
         formBPath: "",
         auraAlpha: 0,
         auraScale: 1,
+      },
+      alternate: {
+        active: false,
+        species: null,
+        artStyle: "anime",
+        motion: "idle",
+        facesRight: true,
+        coat: null,
+        clipboard: null,
+        startled: false,
+        reducedMotion: false,
       },
       glyphs: {
         previous: "",
@@ -767,6 +780,107 @@ describe("renderer view model", () => {
         }
       }
     }
+  });
+
+  it.each(ALTERNATE_COMPANIONS)(
+    "hands the %s companion to the rigged stage",
+    (companionStyle) => {
+      const base = {
+        kind: "show" as const,
+        sequence: 1,
+        observedAtMs: 1_000,
+        bounds: { x: 2, y: 3, width: 66, height: 62 },
+        companionStyle,
+        catSizePercent: 100 as const,
+        opacityPercent: 75 as const,
+        motion: "walk" as const,
+        facesRight: false,
+        glyph: "한" as const,
+        phaseMs: 123,
+        cat: { ...REST_CAT_FRAME, reducedMotion: false },
+      };
+      const model = toViewModel(base);
+
+      expect(model.companionStyle).toBe(companionStyle);
+      expect(model.alternate).toMatchObject({
+        active: true,
+        species: companionStyle,
+        artStyle: "anime",
+        motion: "walk",
+        facesRight: false,
+        coat: null,
+      });
+      expect(model.copilot.active).toBe(false);
+      expect(model.movingNearPath).toBe("");
+      expect(model.glyphs.current).toBe("한");
+      expect(model.opacity).toBe(0.75);
+    },
+  );
+
+  it("switches the rigged art style, coat and reduced motion per frame", () => {
+    const base = {
+      kind: "show" as const,
+      sequence: 1,
+      observedAtMs: 1_000,
+      bounds: { x: 2, y: 3, width: 66, height: 62 },
+      companionStyle: "fox" as const,
+      artStyle: "clay" as const,
+      catColor: "auto" as const,
+      catSizePercent: 100 as const,
+      opacityPercent: 100 as const,
+      motion: "idle" as const,
+      facesRight: true,
+      glyph: "A" as const,
+      phaseMs: 0,
+      cat: REST_CAT_FRAME,
+    };
+
+    expect(toViewModel(base).alternate.artStyle).toBe("clay");
+    expect(toViewModel({ ...base, artStyle: "scifi" }).alternate.artStyle)
+      .toBe("scifi");
+    expect(toViewModel({ ...base, catColor: "mint" }).alternate.coat)
+      .toBe(REST_CAT_FRAME.bodyColor);
+    expect(
+      toViewModel({
+        ...base,
+        cat: { ...REST_CAT_FRAME, reducedMotion: true },
+      }).alternate.reducedMotion,
+    ).toBe(true);
+  });
+
+  it("hands a styled Cat to the rigged stage with its coat and props", () => {
+    const base = {
+      kind: "show" as const,
+      sequence: 1,
+      observedAtMs: 1_000,
+      bounds: { x: 2, y: 3, width: 66, height: 62 },
+      catSizePercent: 100 as const,
+      opacityPercent: 100 as const,
+      motion: "idle" as const,
+      facesRight: true,
+      glyph: "A" as const,
+      phaseMs: 0,
+      cat: REST_CAT_FRAME,
+    };
+    const styled = toViewModel({
+      ...base,
+      companionStyle: "cat",
+      artStyle: "scifi",
+      catColor: "auto",
+    });
+
+    expect(styled.alternate).toMatchObject({
+      active: true,
+      species: "cat",
+      artStyle: "scifi",
+      // The auto coat still shows the input language.
+      coat: REST_CAT_FRAME.bodyColor,
+      clipboard: REST_CAT_FRAME.clipboard,
+    });
+    expect(styled.movingNearPath).toBe("");
+    // Without a style the classic SVG Cat is drawn, as before.
+    expect(toViewModel(base).alternate.active).toBe(false);
+    expect(toViewModel(base).idleNearPath).not.toBe("");
   });
 
   it("maps Copilot companion mode to two-form XOR geometry, centered 한/A label, and clipboard props", () => {

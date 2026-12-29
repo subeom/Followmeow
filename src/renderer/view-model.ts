@@ -19,11 +19,15 @@ import {
 } from "../domain/cat-props";
 import type { ClipboardComedyFrame } from "../domain/clipboard-comedy";
 import { buildCopilotGeometryFrame } from "../domain/copilot-motion";
+import type {
+  ArtStyle,
+  RigSpecies,
+} from "../domain/companion-art";
 import {
   catBodyPoint,
   catEdgeColorForBody,
-  catGlyphColorForBody,
   catGlyphInkMetrics,
+  catGlyphColorForBody,
   catLabelPreference,
   catPose,
   catRenderedPathData,
@@ -38,7 +42,12 @@ import {
   applyCatTransitionPoint,
   type CatTransitionFrame,
 } from "../domain/cat-transition";
-import type { CompanionStyle, Point, RenderFrame } from "../domain/types";
+import type {
+  CompanionStyle,
+  MotionState,
+  Point,
+  RenderFrame,
+} from "../domain/types";
 
 const CAT_SVG_VERTICAL_OFFSET = 28;
 const CAT_PIVOT = Object.freeze({ x: 15, y: 14 });
@@ -52,6 +61,20 @@ export type CopilotRenderModel = Readonly<{
   auraScale: number;
 }>;
 
+export type AlternateCompanionRenderModel = Readonly<{
+  active: boolean;
+  species: RigSpecies | null;
+  artStyle: ArtStyle;
+  motion: MotionState;
+  facesRight: boolean;
+  // A chosen coat colour; null keeps the species' own colours.
+  coat: string | null;
+  // Clipboard comedy props, for the Cat.
+  clipboard: ClipboardComedyFrame | null;
+  startled: boolean;
+  reducedMotion: boolean;
+}>;
+
 export const EMPTY_COPILOT_RENDER_MODEL: CopilotRenderModel = Object.freeze({
   active: false,
   formAPath: "",
@@ -59,6 +82,19 @@ export const EMPTY_COPILOT_RENDER_MODEL: CopilotRenderModel = Object.freeze({
   auraAlpha: 0,
   auraScale: 1,
 });
+
+const EMPTY_ALTERNATE_COMPANION: AlternateCompanionRenderModel =
+  Object.freeze({
+    active: false,
+    species: null,
+    artStyle: "anime",
+    motion: "idle",
+    facesRight: true,
+    coat: null,
+    clipboard: null,
+    startled: false,
+    reducedMotion: false,
+  });
 
 export type RenderViewModel = Readonly<{
   visible: boolean;
@@ -80,6 +116,7 @@ export type RenderViewModel = Readonly<{
   haloTransform: string;
   haloAlpha: number;
   copilot: CopilotRenderModel;
+  alternate: AlternateCompanionRenderModel;
   glyphs: Readonly<{
     previous: "" | "A" | "한";
     current: "" | "A" | "한";
@@ -127,6 +164,7 @@ const HIDDEN_MODEL: RenderViewModel = {
     `translate(${-CAT_SVG_PIVOT.x} ${-CAT_SVG_PIVOT.y})`,
   haloAlpha: 0,
   copilot: EMPTY_COPILOT_RENDER_MODEL,
+  alternate: EMPTY_ALTERNATE_COMPANION,
   glyphs: {
     previous: "",
     current: "",
@@ -172,6 +210,10 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
   if (companionStyle === "copilot") {
     return toCopilotViewModel(frame);
   }
+  // The Cat uses its classic art unless a rig style is sent with it.
+  if (companionStyle !== "cat" || frame.artStyle !== undefined) {
+    return toRiggedViewModel(frame, companionStyle);
+  }
 
   const edgeColor = catEdgeColorForBody(frame.cat.bodyColor);
   const geometry = renderCatGeometry(frame, edgeColor);
@@ -201,11 +243,59 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
       ? frame.cat.startle.haloAlpha
       : 0,
     copilot: EMPTY_COPILOT_RENDER_MODEL,
+    alternate: EMPTY_ALTERNATE_COMPANION,
     glyphs: renderGlyphModel(frame, geometry),
     props: buildClipboardPropsModel(
       frame.cat.clipboard,
       geometry.propAnchors,
     ),
+    width: frame.bounds.width,
+    height: frame.bounds.height,
+    opacity: frame.opacityPercent / 100,
+  };
+}
+
+// The rigged companions are drawn on their own canvas, including the 한/A
+// label, so this only carries what the performance needs.
+function toRiggedViewModel(
+  frame: Extract<RenderFrame, { kind: "show" }>,
+  species: RigSpecies,
+): RenderViewModel {
+  const current: "" | "A" | "한" =
+    frame.glyph === "hidden" ? "" : frame.glyph;
+  const previous: "" | "A" | "한" =
+    frame.cat.previousGlyph === "hidden" ? "" : frame.cat.previousGlyph;
+  const progress = clamp(frame.cat.sourceTransitionProgress, 0, 1);
+  const same = previous === current;
+  // The Cat's coat follows the input language; others keep their own colours
+  // unless one was chosen.
+  const isCat = species === "cat";
+
+  return {
+    ...HIDDEN_MODEL,
+    visible: true,
+    companionStyle: species,
+    alternate: {
+      active: true,
+      species,
+      artStyle: frame.artStyle ?? "anime",
+      motion: frame.motion,
+      facesRight: frame.facesRight,
+      coat:
+        !isCat && (frame.catColor === undefined || frame.catColor === "auto")
+          ? null
+          : frame.cat.bodyColor,
+      clipboard: isCat ? frame.cat.clipboard : null,
+      startled: frame.cat.startle.active,
+      reducedMotion: frame.cat.reducedMotion,
+    },
+    glyphs: {
+      ...HIDDEN_MODEL.glyphs,
+      previous,
+      current,
+      previousOpacity: previous === "" || same ? 0 : 1 - progress,
+      currentOpacity: current === "" ? 0 : same ? 1 : progress,
+    },
     width: frame.bounds.width,
     height: frame.bounds.height,
     opacity: frame.opacityPercent / 100,
@@ -280,6 +370,7 @@ function toCopilotViewModel(
       auraAlpha: geom.auraAlpha,
       auraScale: geom.auraScale,
     },
+    alternate: EMPTY_ALTERNATE_COMPANION,
     glyphs: {
       previous,
       current,

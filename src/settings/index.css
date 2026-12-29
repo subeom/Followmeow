@@ -63,11 +63,13 @@ section label {
   min-width: 132px;
 }
 
-.companion-fieldset label {
+.companion-fieldset label,
+.style-fieldset label {
   min-width: 156px;
 }
 
-.color-fieldset.is-dimmed {
+.color-fieldset.is-dimmed,
+.style-fieldset.is-dimmed {
   opacity: 0.52;
 }
 

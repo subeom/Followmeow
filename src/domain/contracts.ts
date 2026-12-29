@@ -8,6 +8,12 @@ import {
   type ClipboardWeightTier,
 } from "./clipboard-comedy";
 import {
+  ART_STYLE_CHOICES,
+  ART_STYLES,
+  type ArtStyle,
+  type ArtStyleChoice,
+} from "./companion-art";
+import {
   CAT_COLOR_PRESETS,
   COMPANION_STYLES,
   overlaySizeForPercent,
@@ -139,7 +145,21 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
       return false;
     }
     const expectedSize = overlaySizeForPercent(value.catSizePercent);
-    const keyList = keys.join(",");
+    const rigged = "artStyle" in value || "catColor" in value;
+    if (
+      rigged &&
+      !(
+        "companionStyle" in value &&
+        value.companionStyle !== "copilot" &&
+        ART_STYLES.includes(value.artStyle as ArtStyle) &&
+        CAT_COLOR_PRESETS.includes(value.catColor as CatColorPreset)
+      )
+    ) {
+      return false;
+    }
+    const keyList = keys
+      .filter((key) => key !== "artStyle" && key !== "catColor")
+      .join(",");
     const validKeySet =
       keyList ===
         "bounds,cat,catSizePercent,facesRight,glyph,kind,motion,observedAtMs,opacityPercent,phaseMs,sequence" ||
@@ -303,8 +323,8 @@ export function isAppSettings(value: unknown): value is AppSettings {
   return (
     isRecord(value) &&
     Object.keys(value).sort().join(",") ===
-      "catColor,catSizePercent,clipboardReaction,companionStyle,cursorGapDip,cursorPlacement,enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,opacityPercent,showOverFullScreen" &&
-    typeof value.enabled === "boolean" &&
+      "artStyle,catColor,catSizePercent,clipboardReaction,companionStyle,cursorGapDip,cursorPlacement,enabled,followSpeedPercent,languageMode,launchAtLogin,motionPolicy,opacityPercent,showOverFullScreen" &&
+    ART_STYLE_CHOICES.includes(value.artStyle as ArtStyleChoice) &&
     COMPANION_STYLES.includes(value.companionStyle as CompanionStyle) &&
     LANGUAGE_MODES.includes(value.languageMode as LanguageMode) &&
     isFiniteNumber(value.followSpeedPercent) &&

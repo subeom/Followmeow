@@ -1,0 +1,76 @@
+// SPDX-FileCopyrightText: 2026 subeomlee
+// SPDX-License-Identifier: GPL-2.0-only
+
+export const ALTERNATE_COMPANIONS = [
+  "fox",
+  "bunny",
+  "penguin",
+  "owl",
+  "dragon",
+  "robot",
+  "ghost",
+  "jellyfish",
+  "axolotl",
+  "hummingbird",
+] as const;
+
+export type AlternateCompanionStyle =
+  (typeof ALTERNATE_COMPANIONS)[number];
+
+export function isAlternateCompanion(
+  style: string | undefined,
+): style is AlternateCompanionStyle {
+  return (ALTERNATE_COMPANIONS as readonly (string | undefined)[]).includes(
+    style,
+  );
+}
+
+// Everything drawn by the procedural rig; Cat also keeps its classic art.
+export const RIG_SPECIES = ["cat", ...ALTERNATE_COMPANIONS] as const;
+
+export type RigSpecies = (typeof RIG_SPECIES)[number];
+
+export const COMPANION_LABELS: Readonly<
+  Record<AlternateCompanionStyle, string>
+> = Object.freeze({
+  fox: "Fox",
+  bunny: "Bunny",
+  penguin: "Penguin",
+  owl: "Owl",
+  dragon: "Dragon",
+  robot: "Robot",
+  ghost: "Ghost",
+  jellyfish: "Jellyfish",
+  axolotl: "Axolotl",
+  hummingbird: "Hummingbird",
+});
+
+export const ART_STYLES = ["anime", "clay", "scifi"] as const;
+
+export type ArtStyle = (typeof ART_STYLES)[number];
+
+export const ART_STYLE_CHOICES = [...ART_STYLES, "classic"] as const;
+
+export type ArtStyleChoice = (typeof ART_STYLE_CHOICES)[number];
+
+export const ART_STYLE_LABELS: Readonly<Record<ArtStyleChoice, string>> =
+  Object.freeze({
+    anime: "Anime / Manga",
+    clay: "Claymation",
+    scifi: "Sci-Fi Hologram",
+    classic: "Classic Deskflow (Cat only)",
+  });
+
+// The rig style a companion is drawn in, or null when it uses its own art.
+export function rigArtStyle(
+  companion: string,
+  choice: ArtStyleChoice,
+): ArtStyle | null {
+  if (companion === "copilot") {
+    return null;
+  }
+  if (choice === "classic") {
+    return companion === "cat" ? null : "anime";
+  }
+  return choice;
+}

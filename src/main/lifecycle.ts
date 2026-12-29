@@ -230,6 +230,8 @@ export class AppLifecycle {
         return { ...settings, enabled: action.value };
       case "set-companion-style":
         return { ...settings, companionStyle: action.value };
+      case "set-art-style":
+        return { ...settings, artStyle: action.value };
       case "set-language":
         return { ...settings, languageMode: action.value };
       case "set-speed":

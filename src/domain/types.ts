@@ -8,6 +8,11 @@ import type {
 import type { ClipboardComedyFrame } from "./clipboard-comedy";
 import type { CatStartleFrame } from "./cat-startle";
 import type { CatTransitionFrame } from "./cat-transition";
+import {
+  ALTERNATE_COMPANIONS,
+  type ArtStyle,
+  type ArtStyleChoice,
+} from "./companion-art";
 
 export const OVERLAY_SIZE = Object.freeze({ width: 66, height: 62 });
 export const DISPLAY_MARGIN_DIP = 7;
@@ -57,7 +62,11 @@ export const CAT_COLOR_PRESETS = [
   "charcoal",
 ] as const;
 export type CatColorPreset = (typeof CAT_COLOR_PRESETS)[number];
-export const COMPANION_STYLES = ["cat", "copilot"] as const;
+export const COMPANION_STYLES = [
+  "cat",
+  "copilot",
+  ...ALTERNATE_COMPANIONS,
+] as const;
 export type CompanionStyle = (typeof COMPANION_STYLES)[number];
 export type LanguageGlyph = "hidden" | "A" | "한";
 export type LanguageMode = "automatic" | LanguageGlyph;
@@ -76,6 +85,8 @@ export type HideReason =
 export type AppSettings = Readonly<{
   enabled: boolean;
   companionStyle: CompanionStyle;
+  // Rendering and motion style of the rigged companions, or the classic Cat.
+  artStyle: ArtStyleChoice;
   languageMode: LanguageMode;
   followSpeedPercent: number;
   catSizePercent: 50 | 75 | 100 | 125 | 150;
@@ -119,6 +130,9 @@ export type RenderFrame =
       observedAtMs: number;
       bounds: Rect;
       companionStyle?: CompanionStyle;
+      // Sent together, only for rigged companions.
+      artStyle?: ArtStyle;
+      catColor?: CatColorPreset;
       catSizePercent: 50 | 75 | 100 | 125 | 150;
       opacityPercent: 50 | 75 | 90 | 100;
       motion: MotionState;

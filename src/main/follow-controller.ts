@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
+import { rigArtStyle } from "../domain/companion-art";
 import { isCursorSample } from "../domain/contracts";
 import {
   resolveLanguage,
@@ -13,6 +14,7 @@ import {
   facesRightTowardCursor,
   findContainingDisplay,
   overlayOriginClearsCursor,
+  nudgeOverlayOriginClearOfCursor,
   planCursorAvoidanceRoute,
 } from "../domain/geometry";
 import {
@@ -83,6 +85,9 @@ type CachedPursuitRoute = {
   gap: number;
   waypoints: readonly Point[];
 };
+
+// Deepest cursor contact that is stepped around rather than hidden.
+const CURSOR_GRAZE_DIP = 10;
 
 export class FollowController {
   private overlayReady = false;
@@ -485,9 +490,25 @@ export class FollowController {
         requiredClearanceGap,
       )
     ) {
-      this.lastSample = current;
-      this.emitHide("overlay-unavailable", nowMs);
-      return;
+      // A fast reversal can graze the gap for a tick. A visible companion steps
+      // aside instead of blinking; deep overlaps still hide until clear.
+      const aside = this.lastVisualKey?.startsWith("show")
+        ? nudgeOverlayOriginClearOfCursor(
+            pursuitState.position,
+            current.cursor,
+            display,
+            overlaySize,
+            requiredClearanceGap,
+            CURSOR_GRAZE_DIP,
+          )
+        : null;
+      if (aside === null) {
+        this.lastSample = current;
+        this.emitHide("overlay-unavailable", nowMs);
+        return;
+      }
+      pursuitState = { ...pursuitState, position: aside };
+      this.pursuitState = pursuitState;
     }
 
     const motionState = pursuitState.motionState;
@@ -507,6 +528,10 @@ export class FollowController {
       comedyStep.frame,
     );
 
+    const artStyle = rigArtStyle(
+      this.settings.companionStyle,
+      this.settings.artStyle,
+    );
     const frame: RenderFrame = {
       kind: "show",
       sequence: 0,
@@ -516,8 +541,12 @@ export class FollowController {
         y: pursuitState.position.y,
         ...overlaySize,
       },
-      ...(this.settings.companionStyle === "copilot"
-        ? { companionStyle: "copilot" as const }
+      // The classic Cat is the default shape of a frame.
+      ...(this.settings.companionStyle !== "cat" || artStyle !== null
+        ? { companionStyle: this.settings.companionStyle }
+        : {}),
+      ...(artStyle !== null
+        ? { artStyle, catColor: this.settings.catColor }
         : {}),
       catSizePercent: this.settings.catSizePercent,
       opacityPercent: this.settings.opacityPercent,
@@ -914,6 +943,8 @@ export class FollowController {
     return [
       "show",
       frame.companionStyle ?? "cat",
+      frame.artStyle ?? "",
+      frame.catColor ?? "",
       Math.round(frame.bounds.x),
       Math.round(frame.bounds.y),
       frame.bounds.width,

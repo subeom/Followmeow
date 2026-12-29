@@ -4,6 +4,10 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../src/domain/settings";
+import {
+  ALTERNATE_COMPANIONS,
+  ART_STYLES,
+} from "../../src/domain/companion-art";
 import { REST_CAT_FRAME } from "../helpers/cat-frame";
 import {
   TRAY_MOTION_DWELL_MS,
@@ -17,6 +21,7 @@ import {
   rasterizeTrayCatRgba,
   rasterizeTrayTransitionRgba,
   renderTrayCatPngPair,
+  renderTrayCatRgbaPair,
   trayIconKey,
   trayIconStateFromFrame,
   trayIconStateFromSettings,
@@ -41,11 +46,17 @@ describe("live tray cat icon", () => {
   afterEach(() => vi.useRealTimers());
 
   it("mirrors live pose, direction, lookback, glyph, color, and clipboard props while preserving state across transient hides", () => {
-    const disabled = trayIconStateFromSettings({
+    // These are the classic Cat's icons.
+    const classic = {
       ...defaultSettings("darwin"),
+      artStyle: "classic" as const,
+    };
+    const disabled = trayIconStateFromSettings({
+      ...classic,
       enabled: false,
       languageMode: "한",
     });
+
     expect(disabled).toEqual({
       enabled: false,
       artworkName: "idleNeutral",
@@ -68,7 +79,7 @@ describe("live tray cat icon", () => {
         phaseMs: 260,
         cat: REST_CAT_FRAME,
       },
-      defaultSettings("darwin"),
+      classic,
     );
     expect(walkLeftLatin).toEqual({
       enabled: true,
@@ -102,7 +113,7 @@ describe("live tray cat icon", () => {
           },
         },
       },
-      defaultSettings("darwin"),
+      classic,
     );
     expect(runRightKoreanWithFish).toEqual({
       enabled: true,
@@ -140,7 +151,7 @@ describe("live tray cat icon", () => {
           },
         },
       },
-      defaultSettings("darwin"),
+      classic,
     );
     expect(idleLookBack).toEqual({
       enabled: true,
@@ -157,7 +168,7 @@ describe("live tray cat icon", () => {
         observedAtMs: 616,
         reason: "overlay-unavailable",
       },
-      defaultSettings("darwin"),
+      classic,
       runRightKoreanWithFish,
     );
     expect(afterTransientHide).toEqual({
@@ -878,5 +889,112 @@ describe("live tray cat icon", () => {
       sha256(cache.get(copilotIdle).png2x),
     );
     transitioner.destroy();
+  });
+
+  it("renders distinct colored 1x and 2x tray icons for all ten alternate companions", () => {
+    const signatures = ALTERNATE_COMPANIONS.map((companionStyle) => {
+      const state = trayIconStateFromSettings({
+        ...defaultSettings("darwin"),
+        companionStyle,
+        languageMode: "A",
+      });
+      const pair = renderTrayCatRgbaPair("darwin", state);
+
+      expect(state.companionStyle).toBe(companionStyle);
+      expect(pair.rgba1x).toHaveLength(pair.width1x * pair.height1x * 4);
+      expect(pair.rgba2x).toHaveLength(pair.width2x * pair.height2x * 4);
+      expect(
+        pair.rgba1x.some((_channel, index) => index % 4 === 3 && pair.rgba1x[index]! > 0),
+      ).toBe(true);
+      return sha256(pair.rgba1x);
+    });
+
+    expect(new Set(signatures).size).toBe(ALTERNATE_COMPANIONS.length);
+  });
+
+  it("draws the 한 label on alternate companion tray icons", () => {
+    const base = {
+      enabled: true,
+      companionStyle: "fox" as const,
+      artworkName: "idleNeutral" as const,
+      facesRight: true,
+      lookBackDirection: "none" as const,
+      catColor: "snow" as const,
+    };
+
+    expect(sha256(rasterizeTrayCatRgba(44, 40, { ...base, glyph: "한" })))
+      .not.toBe(
+        sha256(rasterizeTrayCatRgba(44, 40, { ...base, glyph: "hidden" })),
+      );
+  });
+
+  it("preserves an alternate style when deriving tray state from a render frame", () => {
+    const state = trayIconStateFromFrame(
+      {
+        kind: "show",
+        sequence: 1,
+        observedAtMs: 1,
+        bounds: { x: 0, y: 0, width: 33, height: 31 },
+        companionStyle: "fox",
+        catSizePercent: 50,
+        opacityPercent: 100,
+        motion: "walk",
+        facesRight: true,
+        glyph: "A",
+        phaseMs: 100,
+        cat: REST_CAT_FRAME,
+      },
+      defaultSettings("darwin"),
+    );
+
+    expect(state.companionStyle).toBe("fox");
+    expect(state.artStyle).toBe("anime");
+  });
+
+  it("redraws the tray icon when the animation style changes", () => {
+    const states = ART_STYLES.map((artStyle) =>
+      trayIconStateFromSettings({
+        ...defaultSettings("darwin"),
+        companionStyle: "owl",
+        artStyle,
+      }),
+    );
+
+    expect(new Set(states.map((state) => trayIconKey("darwin", state))).size)
+      .toBe(ART_STYLES.length);
+    expect(
+      new Set(
+        states.map((state) => sha256(rasterizeTrayCatRgba(44, 40, state))),
+      ).size,
+    ).toBe(ART_STYLES.length);
+    expect(classifyTrayTransition(states[0]!, states[1]!)).toBe("fade");
+  });
+
+  it("draws the Cat with the rig unless the classic art is chosen", () => {
+    const [styled, classic] = (["anime", "classic"] as const).map((artStyle) =>
+      trayIconStateFromSettings({
+        ...defaultSettings("darwin"),
+        artStyle,
+        languageMode: "A",
+      }),
+    );
+
+    expect(styled).toMatchObject({ companionStyle: "cat", artStyle: "anime" });
+    expect(classic).not.toHaveProperty("artStyle");
+    expect(trayIconKey("darwin", styled!))
+      .not.toBe(trayIconKey("darwin", classic!));
+    expect(sha256(rasterizeTrayCatRgba(44, 40, styled!)))
+      .not.toBe(sha256(rasterizeTrayCatRgba(44, 40, classic!)));
+    expect(classifyTrayTransition(classic!, styled!)).toBe("fade");
+    // A heavy parcel shows on the rigged Cat too.
+    expect(
+      sha256(
+        rasterizeTrayCatRgba(44, 40, {
+          ...styled!,
+          clipboardProp: "fish",
+          clipboardWeight: "heavy",
+        }),
+      ),
+    ).not.toBe(sha256(rasterizeTrayCatRgba(44, 40, styled!)));
   });
 });

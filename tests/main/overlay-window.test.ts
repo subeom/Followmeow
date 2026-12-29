@@ -280,4 +280,57 @@ describe("overlay window", () => {
     overlay.apply({ ...copilotWalk, sequence: 7, phaseMs: 40 });
     expect(window.webContents.send).toHaveBeenCalledTimes(6);
   });
+
+  it("schedules alternate companions at 32 ms while keeping reduced-motion idle static", () => {
+    const window = fakeWindow();
+    const overlay = new OverlayWindow(
+      () => window as never,
+      "/app/dist/renderer/index.html",
+    );
+    const base = {
+      kind: "show" as const,
+      sequence: 1,
+      observedAtMs: 1_000,
+      bounds: { x: 100, y: 200, width: 66, height: 62 },
+      companionStyle: "fox" as const,
+      catSizePercent: 100 as const,
+      opacityPercent: 100 as const,
+      motion: "idle" as const,
+      facesRight: true,
+      glyph: "A" as const,
+      phaseMs: 0,
+      cat: { ...REST_CAT_FRAME, reducedMotion: false },
+    };
+
+    overlay.apply(base);
+    overlay.apply({ ...base, sequence: 2, observedAtMs: 1_016 });
+    expect(window.webContents.send).toHaveBeenCalledTimes(1);
+
+    overlay.apply({ ...base, sequence: 3, observedAtMs: 1_064 });
+    expect(window.webContents.send).toHaveBeenCalledTimes(2);
+
+    const walk = {
+      ...base,
+      sequence: 4,
+      motion: "walk" as const,
+      phaseMs: 0,
+    };
+    overlay.apply(walk);
+    overlay.apply({ ...walk, sequence: 5, phaseMs: 40 });
+    expect(window.webContents.send).toHaveBeenCalledTimes(4);
+
+    const reducedIdle = {
+      ...base,
+      sequence: 6,
+      observedAtMs: 2_000,
+      cat: { ...REST_CAT_FRAME, reducedMotion: true },
+    };
+    overlay.apply(reducedIdle);
+    overlay.apply({
+      ...reducedIdle,
+      sequence: 7,
+      observedAtMs: 2_500,
+    });
+    expect(window.webContents.send).toHaveBeenCalledTimes(5);
+  });
 });

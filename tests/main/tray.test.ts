@@ -20,6 +20,7 @@ describe("tray menu model", () => {
       "Enable Followmeow",
       "separator",
       "Companion",
+      "Animation style",
       "Torso label",
       "Follow speed",
       "Cat size",
@@ -40,12 +41,30 @@ describe("tray menu model", () => {
       menu
         .find((item) => item.label === "Companion")
         ?.items?.map((item) => item.label),
-    ).toEqual(["Cat (Deskflow)", "Copilot (2026)"]);
+    ).toEqual([
+      "Cat",
+      "Copilot (2026)",
+      "Fox",
+      "Bunny",
+      "Penguin",
+      "Owl",
+      "Dragon",
+      "Robot",
+      "Ghost",
+      "Jellyfish",
+      "Axolotl",
+      "Hummingbird",
+    ]);
     expect(
       menu
         .find((item) => item.label === "Companion")
-        ?.items?.find((item) => item.label === "Cat (Deskflow)")?.checked,
+        ?.items?.find((item) => item.label === "Cat")?.checked,
     ).toBe(true);
+    expect(
+      menu
+        .find((item) => item.label === "Companion")
+        ?.items?.find((item) => item.label === "Hummingbird")?.action,
+    ).toEqual({ type: "set-companion-style", value: "hummingbird" });
     expect(
       menu
         .find((item) => item.label === "Torso label")
@@ -133,6 +152,40 @@ describe("tray menu model", () => {
     expect(menu.map((item) => item.label)).not.toContain(
       "Show over full screen",
     );
+  });
+
+  it("switches the animation style, offering classic art to the Cat only", () => {
+    const styleItems = (companionStyle: "cat" | "copilot" | "owl") =>
+      buildTrayMenuModel(
+        "0.1.0",
+        { ...defaultSettings("darwin"), companionStyle, artStyle: "clay" },
+        "darwin",
+      ).find((item) => item.label === "Animation style")!.items!;
+    const states = (companionStyle: "cat" | "copilot" | "owl") =>
+      styleItems(companionStyle).map((item) => [
+        item.label,
+        item.checked,
+        item.enabled,
+      ]);
+
+    expect(states("owl")).toEqual([
+      ["Anime / Manga", false, true],
+      ["Claymation", true, true],
+      ["Sci-Fi Hologram", false, true],
+      ["Classic Deskflow (Cat only)", false, false],
+    ]);
+    expect(states("cat").map(([, checked, enabled]) => [checked, enabled]))
+      .toEqual([
+        [false, true],
+        [true, true],
+        [false, true],
+        [false, true],
+      ]);
+    expect(styleItems("cat")[3]!.action).toEqual({
+      type: "set-art-style",
+      value: "classic",
+    });
+    expect(styleItems("copilot").some((item) => item.enabled)).toBe(false);
   });
 
   it("checks selected appearance and distance presets", () => {

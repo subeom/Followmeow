@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
+import {
+  rigArtStyle,
+  type ArtStyleChoice,
+} from "../domain/companion-art";
 import type { CatColorPreset, CompanionStyle } from "../domain/types";
 import type {
   SettingsPatch,
@@ -67,16 +71,38 @@ export async function mountSettingsWindow(
   });
 
   function setDisabled(disabled: boolean): void {
-    const isCopilot = snapshot.settings.companionStyle === "copilot";
+    const companion = snapshot.settings.companionStyle;
     for (const control of Array.from(
       settingsForm.querySelectorAll<HTMLInputElement>("input"),
     )) {
-      control.disabled = disabled || (isCopilot && control.name === "catColor");
+      control.disabled =
+        disabled ||
+        (companion === "copilot" && control.name === "catColor") ||
+        (control.name === "artStyle" &&
+          !offersStyle(companion, control.value));
     }
   }
 
   function renderSnapshot(next: SettingsSnapshot): void {
-    setValue("companionStyle", next.settings.companionStyle);
+    const companion = next.settings.companionStyle;
+    setValue("companionStyle", companion);
+    // Show the style the companion is actually drawn in.
+    setValue(
+      "artStyle",
+      companion === "copilot"
+        ? ""
+        : (rigArtStyle(companion, next.settings.artStyle) ?? "classic"),
+    );
+    const styleFieldset =
+      settingsForm.querySelector<HTMLFieldSetElement>(".style-fieldset");
+    if (styleFieldset) {
+      styleFieldset.classList.toggle("is-dimmed", companion === "copilot");
+      for (const styleInput of Array.from(
+        styleFieldset.querySelectorAll<HTMLInputElement>('[name="artStyle"]'),
+      )) {
+        styleInput.disabled = !offersStyle(companion, styleInput.value);
+      }
+    }
     setValue("catSizePercent", String(next.settings.catSizePercent));
     setValue("catColor", next.settings.catColor);
     const colorFieldset =
@@ -127,10 +153,17 @@ export async function mountSettingsWindow(
   }
 }
 
+// Copilot has no styles; only the Cat also has its classic art.
+function offersStyle(companion: CompanionStyle, style: string): boolean {
+  return companion !== "copilot" && (style !== "classic" || companion === "cat");
+}
+
 function controlPatch(input: HTMLInputElement): SettingsPatch | null {
   switch (input.name) {
     case "companionStyle":
       return { companionStyle: input.value as CompanionStyle };
+    case "artStyle":
+      return { artStyle: input.value as ArtStyleChoice };
     case "catSizePercent":
       return { catSizePercent: Number(input.value) as 50 | 75 | 100 | 125 | 150 };
     case "catColor":

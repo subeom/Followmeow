@@ -130,6 +130,18 @@ describe("display geometry", () => {
     expect(placed).toEqual({ x: 7, y: 42 });
   });
 
+  it("treats a target that rounds onto the cursor gap edge as clear", () => {
+    const plan = planCursorAvoidanceRoute(
+      { x: 188, y: 778.5 },
+      { x: 189.00000000000003, y: 778.5 },
+      { x: 295, y: 825 },
+      primary,
+      overlaySizeForPercent(150),
+      7,
+    );
+    expect(plan.kind).toBe("direct");
+  });
+
   it("rejects a non-finite origin or a display smaller than the overlay", () => {
     expect(() =>
       desiredOverlayOrigin({ x: Number.POSITIVE_INFINITY, y: 0 }, { x: 1, y: 0 }),

@@ -12,6 +12,7 @@ import {
   type CursorPlacement,
   type PlatformName,
 } from "./types";
+import { ART_STYLE_CHOICES, type ArtStyleChoice } from "./companion-art";
 
 export type SettingsDecodeResult = Readonly<{
   settings: AppSettings;
@@ -32,6 +33,7 @@ export type SettingsUpdateResult =
 const KNOWN_KEYS = [
   "enabled",
   "companionStyle",
+  "artStyle",
   "languageMode",
   "followSpeedPercent",
   "catSizePercent",
@@ -62,6 +64,7 @@ export function defaultSettings(platform: PlatformName): AppSettings {
   return {
     enabled: true,
     companionStyle: "cat",
+    artStyle: "anime",
     languageMode: "automatic",
     followSpeedPercent: 100,
     catSizePercent: 50,
@@ -109,6 +112,13 @@ export function decodeSettings(
     companionStyle = value.companionStyle as CompanionStyle;
   } else if ("companionStyle" in value) {
     warnings.push("invalid-key:companionStyle");
+  }
+
+  let artStyle = defaults.artStyle;
+  if (ART_STYLE_CHOICES.includes(value.artStyle as ArtStyleChoice)) {
+    artStyle = value.artStyle as ArtStyleChoice;
+  } else if ("artStyle" in value) {
+    warnings.push("invalid-key:artStyle");
   }
 
   let languageMode = defaults.languageMode;
@@ -218,6 +228,7 @@ export function decodeSettings(
     settings: {
       enabled,
       companionStyle,
+      artStyle,
       languageMode,
       followSpeedPercent,
       catSizePercent,

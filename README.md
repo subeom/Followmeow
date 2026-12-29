@@ -2,12 +2,14 @@
 
 Followmeow is a tray-only cursor companion for macOS 13+ and Windows 11. It
 supports x64 and arm64, follows the cursor across displays, stays transparent
-and click-through, and renders the Cat synchronized from Deskflow v2.0.32.
+and click-through, and starts with a Cat.
 On macOS, it appears in the menu bar, not the Dock or app switcher.
-The Cat is implemented as local TypeScript state plus an inline SVG; no
-Deskflow native runtime or external artwork is loaded. The Release app icon
-uses an original 1024 x 1024 metaphysical cat/orbit composition; source and
-license provenance are preserved under `artwork/icon/`.
+The Cat and ten original companions are drawn by a local procedural rig in
+three animation styles (anime/manga, claymation and sci-fi hologram). The Cat
+also keeps its classic art synchronized from Deskflow v2.0.32; Copilot has its
+own. No Deskflow native runtime or external artwork is loaded. The Release app
+icon uses an original 1024 x 1024 metaphysical cat/orbit composition; source
+and license provenance are preserved under `artwork/icon/`.
 
 ![Followmeow live cursor following, IME switch, and clipboard comedy demo](docs/media/followmeow-cursor-demo.gif)
 
@@ -41,14 +43,15 @@ Screen Recording permission and makes no network request.
 
 ## Controls
 
-The menu bar / system tray icon renders the live Deskflow Cat artwork at `@1x`
-and `@2x` DPI inside a unified ground-anchored frame, mirroring pose (idle,
-walk, run, lookback), facing direction, coat color, `A` / `한` torso glyph, and
-clipboard props/parcels, with 160 ms motion-blip debouncing, 12-frame (360 ms)
-geometric direction turns, and 10-frame (320 ms) pose morphs. Use the tray icon to:
+The menu bar / system tray icon renders the selected companion at `@1x` and
+`@2x` DPI. The classic Cat retains its unified ground-anchored frame and
+lookback/turn/pose transitions; rigged companions reuse their overlay rig and
+animation style, drawn flat at icon size. Use the tray icon to:
 
 - enable or disable the cat;
-- switch Companion style (`Cat (Deskflow)` or `Copilot (2026)` with official Thinking/Planning/Retrieval gestures, playful walk/run choreography, center `한`/`A`, and synced menu bar icon);
+- switch Companion style: `Cat`, `Copilot (2026)`, Fox, Bunny, Penguin, Owl, Dragon, Robot, Ghost, Jellyfish, Axolotl, or Hummingbird; Cat remains the default;
+- switch Animation style (every companion but Copilot): Anime / Manga (default), Claymation, Sci-Fi Hologram, or Classic Deskflow (Cat only);
+- use `Copilot (2026)` with official Thinking/Planning/Retrieval gestures, playful walk/run choreography, center `한`/`A`, and a synced menu bar icon;
 - choose automatic or manual torso labeling;
 - choose follow speed;
 - choose Cat size (50%, 75%, 100%, 125%, or 150%; default 50%);
@@ -76,21 +79,50 @@ reduced-motion, full-screen, and launch-at-login controls.
 
 ## Cat motion
 
-The v0.4 Cat uses Deskflow v2.0.32 rear-facing seated idle artwork and an exact
-bounded pursuit model: 120 pt/s Walk, 720 pt/s Run, 8 ms substeps, 180 ms Idle
-settle, 280 ms facing transition, and bounded cursor lean. Cursor distance uses
-Close 4 DIP, Normal 7 DIP, and Far 10 DIP.
+Every companion follows with Deskflow v2.0.32's bounded pursuit model: 120 pt/s
+Walk, 720 pt/s Run, 8 ms substeps, 180 ms Idle settle, 280 ms facing
+transition, and bounded cursor lean. Cursor distance uses Close 4 DIP, Normal
+7 DIP, and Far 10 DIP. When a fast reversal grazes that gap, a visible
+companion steps up to 10 DIP aside instead of hiding.
 
-The Cat keeps its 6.2-second lookback/tail cycle, reversible 320 ms pose
-transition, and 300 ms source-change startle. Latin and Korean body colors
-remain distinct. `A` and `한` are clipped SVG text inside the Cat silhouette
-and 8 x 7 language target; the glyph stays upright while the body mirrors and
-leans. At 50% the complete overlay is 33 x 31 DIP with Deskflow's 1.1 source
-scale.
+The classic Cat uses Deskflow's rear-facing seated idle artwork. It keeps its
+6.2-second lookback/tail cycle, reversible 320 ms pose transition, and 300 ms
+source-change startle. Latin and Korean body colors remain distinct. `A` and
+`한` are clipped SVG text inside the Cat silhouette and 8 x 7 language target;
+the glyph stays upright while the body mirrors and leans. At 50% the complete
+overlay is 33 x 31 DIP with Deskflow's 1.1 source scale. The rigged Cat keeps
+the 한/A coat colour, the startle and the clipboard props, and sits down when
+it rests.
 
 Reduced Motion selects exact endpoints and disables lookback, tail, transition
-micro motion, startle, and halo. Settled idle rendering uses the 75 ms
+micro motion, startle, and halo. Rigged companions also settle into a fixed
+rest pose with no animation loop. Settled idle rendering uses the 75 ms
 low-duty cadence; static Reduced Motion still deduplicates repeated ticks.
+
+## Companion animation
+
+The rigged Cat and the ten companions are original procedural rigs drawn on a
+canvas in the overlay, with no sprite sheets, images or third-party artwork:
+
+- `src/domain/companion-motion.ts` keeps the performance state: gait phase,
+  eased idle/walk/run weights, squash, lean and follow-through springs, blinks,
+  glances and turns. A planted foot is anchored to the desktop: it moves back
+  exactly as far as the window moves, and lifts when the gait says so or the
+  leg cannot reach. At run speed the feet touch only briefly.
+- `src/domain/companion-species.ts` builds each animal's side pose and gait
+  (cat walk, gallop and sit, fox walk and gallop, bunny hop, penguin waddle and
+  belly slide, owl and dragon flight, robot march, jellyfish pulse, axolotl
+  swim, hummingbird hover).
+- `src/domain/companion-turn.ts` projects three-quarter and front poses, so a
+  turn shows the face instead of squashing the side pose.
+- `src/domain/companion-paint.ts` turns one rig into three styles that differ
+  in shape, shading, effects and timing: clay (12 fps stop motion, soft
+  lighting, thumbed surface), anime (ink line, cel shading, held key poses,
+  effect marks) and sci-fi (faceted hologram armor, visor eyes, thrusters,
+  servo easing). Small sizes get bolder lines, larger eyes and a larger label.
+
+The renderer runs its own animation loop only while one of these companions is
+visible; idle redraws are limited to about 25 per second.
 
 ## Development
 

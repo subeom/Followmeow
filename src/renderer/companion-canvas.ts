@@ -1,0 +1,308 @@
+// SPDX-FileCopyrightText: 2026 subeomlee
+// SPDX-License-Identifier: GPL-2.0-only
+//
+// Draws a rigged companion on a canvas and keeps it performing between the
+// frames the main process sends. The preview page uses this same class.
+
+import type { ArtStyle, RigSpecies } from "../domain/companion-art";
+import {
+  CompanionAnimator,
+  REST_RIG,
+  stillRig,
+  type Rig,
+} from "../domain/companion-motion";
+import {
+  FIT,
+  paintCompanion,
+  PoseSampler,
+  type DrawOp,
+  type Painting,
+} from "../domain/companion-paint";
+import { catGlyphColorForBody } from "../domain/cat-render";
+import type { ClipboardComedyFrame } from "../domain/clipboard-comedy";
+import type { MotionState } from "../domain/types";
+
+export type StageInput = Readonly<{
+  species: RigSpecies;
+  artStyle: ArtStyle;
+  motion: MotionState;
+  facesRight: boolean;
+  // Window origin and size on the desktop, used to measure ground speed.
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  coat: string | null;
+  // Clipboard comedy props, for the Cat.
+  clipboard?: ClipboardComedyFrame;
+  startled: boolean;
+  reducedMotion: boolean;
+  glyphs: readonly Readonly<{ text: "" | "A" | "한"; opacity: number }>[];
+}>;
+
+const SPEED_WINDOW_MS = 120;
+// Idle acting is slow, so it does not need the full display refresh rate.
+const IDLE_TICK_MS = 40;
+
+export type WindowSample = Readonly<{ at: number; x: number; y: number }>;
+
+// Desktop pixels per second the window covered over the recent samples.
+export function groundSpeed(
+  samples: readonly WindowSample[],
+  nowMs: number,
+): number {
+  const first = samples[0];
+  const last = samples.at(-1);
+  if (first === undefined || last === undefined) {
+    return 0;
+  }
+  let distance = 0;
+  for (let i = 1; i < samples.length; i += 1) {
+    const from = samples[i - 1]!;
+    const to = samples[i]!;
+    // Climbing moves the feet less than walking along the ground.
+    distance += Math.hypot(to.x - from.x, (to.y - from.y) * 0.4);
+  }
+  // While frames keep arriving, measure between them; once they stop, the
+  // elapsed time grows and the speed decays.
+  const end = nowMs - last.at < 40 ? last.at : nowMs;
+  return distance / Math.max(0.016, (end - first.at) / 1000);
+}
+
+export class CompanionStage {
+  private input: StageInput | null = null;
+  private animator: CompanionAnimator | null = null;
+  private sampler = new PoseSampler();
+  private actor = "";
+  private samples: WindowSample[] = [];
+  private lastTickMs: number | null = null;
+  private lastDrawKey = "";
+  private jumped = false;
+
+  constructor(private readonly canvas: HTMLCanvasElement) {}
+
+  update(input: StageInput, nowMs: number): void {
+    const actor = `${input.species}:${input.artStyle}`;
+    if (actor !== this.actor) {
+      this.actor = actor;
+      this.animator = new CompanionAnimator(input.species, input.artStyle);
+      this.sampler = new PoseSampler();
+    }
+    const last = this.samples.at(-1);
+    if (last !== undefined && Math.hypot(input.x - last.x, input.y - last.y) > 200) {
+      this.samples = [];
+      this.jumped = true;
+    }
+    if (
+      this.input !== null &&
+      (this.input.width !== input.width || this.input.height !== input.height)
+    ) {
+      this.jumped = true;
+    }
+    this.samples.push({ at: nowMs, x: input.x, y: input.y });
+    this.input = input;
+  }
+
+  stop(): void {
+    this.input = null;
+    this.actor = "";
+    this.animator = null;
+    this.samples = [];
+    this.lastTickMs = null;
+    this.lastDrawKey = "";
+    this.jumped = false;
+  }
+
+  // The animation state after the latest tick, for inspection and tests.
+  get pose(): Rig {
+    return this.lastRig;
+  }
+
+  private lastRig: Rig = REST_RIG;
+
+  tick(nowMs: number): void {
+    const input = this.input;
+    if (input === null || this.animator === null) {
+      return;
+    }
+    const elapsed =
+      this.lastTickMs === null ? 0 : (nowMs - this.lastTickMs) / 1000;
+    if (
+      !input.reducedMotion &&
+      input.motion === "idle" &&
+      this.lastTickMs !== null &&
+      nowMs - this.lastTickMs < IDLE_TICK_MS
+    ) {
+      return;
+    }
+    this.lastTickMs = nowMs;
+    let rig: Rig;
+    if (input.reducedMotion) {
+      rig = {
+        ...stillRig(input.species, "idle", 0),
+        facing: input.facesRight ? 1 : -1,
+      };
+    } else {
+      this.lastRig = this.animator.step(
+        {
+          motion: input.motion,
+          speed: this.speed(input, nowMs),
+          // Rounded like the window bounds, so planted feet stay on one pixel.
+          travel:
+            Math.round(input.x) / viewScale(input.width, input.height) / FIT,
+          facesRight: input.facesRight,
+          startled: input.startled,
+          jumped: this.jumped,
+        },
+        elapsed,
+      );
+      this.jumped = false;
+      rig = this.sampler.sample(this.lastRig, input.artStyle);
+    }
+    this.draw(input, rig);
+  }
+
+  // View-box units per second, from how far the window actually travelled.
+  // The painter draws at FIT scale, so the rig has to stride that much further.
+  private speed(input: StageInput, nowMs: number): number {
+    while (
+      this.samples.length > 1 &&
+      this.samples[0]!.at < nowMs - SPEED_WINDOW_MS
+    ) {
+      this.samples.shift();
+    }
+    return (
+      groundSpeed(this.samples, nowMs) /
+      viewScale(input.width, input.height) /
+      FIT
+    );
+  }
+
+  private draw(input: StageInput, rig: Rig): void {
+    const ratio = globalThis.devicePixelRatio || 1;
+    const width = Math.round(input.width * ratio);
+    const height = Math.round(input.height * ratio);
+    const painting = paintCompanion({
+      species: input.species,
+      artStyle: input.artStyle,
+      rig,
+      coat: input.coat,
+      pixelsPerUnit: viewScale(input.width, input.height),
+      ...(input.clipboard === undefined ? {} : { clipboard: input.clipboard }),
+    });
+    const key = JSON.stringify([width, height, painting.ops, painting.label, input.glyphs]);
+    if (key === this.lastDrawKey) {
+      return;
+    }
+    this.lastDrawKey = key;
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+    }
+    const context = this.canvas.getContext("2d");
+    if (context === null) {
+      return;
+    }
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, width, height);
+    drawPainting(context, input, painting, width, height);
+  }
+}
+
+function viewScale(width: number, height: number): number {
+  return Math.max(0.1, Math.min(width / 30, height / 28));
+}
+
+function drawPainting(
+  context: CanvasRenderingContext2D,
+  input: Pick<StageInput, "artStyle" | "glyphs">,
+  painting: Painting,
+  width: number,
+  height: number,
+): void {
+  const scale = viewScale(width, height);
+  context.save();
+  context.translate((width - 30 * scale) / 2, (height - 28 * scale) / 2);
+  context.scale(scale, scale);
+  context.lineJoin = "round";
+  context.lineCap = "round";
+  for (const op of painting.ops) {
+    drawOp(context, op, scale);
+  }
+  drawGlyphs(context, input, painting, scale);
+  context.restore();
+}
+
+function drawOp(
+  context: CanvasRenderingContext2D,
+  op: DrawOp,
+  scale: number,
+): void {
+  const path = new Path2D(op.path);
+  context.save();
+  if (op.clip !== undefined) {
+    context.clip(new Path2D(op.clip));
+  }
+  context.globalAlpha = Math.min(1, Math.max(0, op.alpha ?? 1));
+  let paint: string | CanvasGradient = op.color;
+  if (op.gradient !== undefined) {
+    const { x0, y0, r0, x1, y1, r1, stops } = op.gradient;
+    const gradient = context.createRadialGradient(x0, y0, r0, x1, y1, r1);
+    for (const [offset, color] of stops) {
+      gradient.addColorStop(offset, color);
+    }
+    paint = gradient;
+  }
+  if (op.blur !== undefined && op.blur > 0) {
+    // Shadow blur is measured in device pixels, not view units.
+    context.shadowColor = op.color;
+    context.shadowBlur = op.blur * scale;
+  }
+  if (op.kind === "fill") {
+    context.fillStyle = paint;
+    context.fill(path);
+  } else {
+    context.strokeStyle = paint;
+    context.lineWidth = op.width ?? 0.5;
+    context.stroke(path);
+  }
+  context.restore();
+}
+
+function drawGlyphs(
+  context: CanvasRenderingContext2D,
+  input: Pick<StageInput, "artStyle" | "glyphs">,
+  painting: Painting,
+  scale: number,
+): void {
+  for (const { text, opacity } of input.glyphs) {
+    if (text === "" || opacity <= 0) {
+      continue;
+    }
+    const color = catGlyphColorForBody(text, painting.labelSurface);
+    const size = (text === "한" ? 6 : 6.8) * painting.glyphScale;
+    context.save();
+    context.globalAlpha = Math.min(1, opacity);
+    context.font = `800 ${size}px "SF Pro Rounded", "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    const { x, y } = painting.label;
+    const at = y + 0.25;
+    if (input.artStyle === "anime") {
+      context.strokeStyle = "#ffffff";
+      context.lineWidth = 1.3;
+      context.lineJoin = "round";
+      context.strokeText(text, x, at);
+    } else if (input.artStyle === "clay") {
+      // Pressed into the clay: a light lip below the letter.
+      context.fillStyle = "rgba(255,255,255,0.8)";
+      context.fillText(text, x + 0.25, at + 0.35);
+    } else {
+      context.shadowColor = color;
+      context.shadowBlur = 1.4 * scale;
+    }
+    context.fillStyle = color;
+    context.fillText(text, x, at);
+    context.restore();
+  }
+}

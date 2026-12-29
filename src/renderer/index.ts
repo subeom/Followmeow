@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 import type { RenderFrame } from "../domain/types";
-import { toViewModel } from "./view-model";
+import { CompanionStage } from "./companion-canvas";
+import { toViewModel, type RenderViewModel } from "./view-model";
 
 declare global {
   interface Window {
@@ -62,6 +63,9 @@ const copilotKnockoutA = document.querySelector<SVGPathElement>(
 const copilotKnockoutB = document.querySelector<SVGPathElement>(
   "#copilot-knockout-b",
 );
+const riggedCanvas = document.querySelector<HTMLCanvasElement>(
+  "#alternate-companion-canvas",
+);
 
 if (
   canvas === null ||
@@ -88,10 +92,14 @@ if (
   copilotFormA === null ||
   copilotFormB === null ||
   copilotKnockoutA === null ||
-  copilotKnockoutB === null
+  copilotKnockoutB === null ||
+  riggedCanvas === null
 ) {
   throw new Error("Followmeow renderer DOM is incomplete");
 }
+
+const stage = new CompanionStage(riggedCanvas);
+let performing: number | null = null;
 
 let lastSequence = -1;
 let lastVisualKey: string | null = null;
@@ -101,6 +109,7 @@ window.followmeow.onFrame((frame) => {
   }
   lastSequence = frame.sequence;
   const model = toViewModel(frame);
+  direct(frame, model);
   const visualKey = [
     model.visible ? 1 : 0,
     model.companionStyle,
@@ -109,6 +118,7 @@ window.followmeow.onFrame((frame) => {
     model.copilot.formBPath,
     model.copilot.auraAlpha,
     model.copilot.auraScale,
+    model.alternate.active ? 1 : 0,
     model.movingFarPath,
     model.movingNearPath,
     model.idleFarPath,
@@ -153,6 +163,7 @@ window.followmeow.onFrame((frame) => {
   lastVisualKey = visualKey;
   canvas.dataset.visible = String(model.visible);
   canvas.dataset.companion = model.companionStyle;
+  canvas.dataset.rigged = String(model.alternate.active);
   canvas.dataset.reducedMotion =
     frame.kind === "show" ? String(frame.cat.reducedMotion) : "false";
   canvas.dataset.facing =
@@ -241,6 +252,58 @@ window.followmeow.onFrame((frame) => {
   setAttribute(propSweat, "d", model.props.sweatPath);
   setAttribute(propSweat, "fill", "#5BC0EB");
 });
+
+// Rigged companions keep acting between frames, so they run their own loop.
+function direct(frame: RenderFrame, model: RenderViewModel): void {
+  const { species } = model.alternate;
+  if (frame.kind === "hide" || species === null) {
+    stage.stop();
+    rest();
+    return;
+  }
+  const now = window.performance.now();
+  stage.update(
+    {
+      species,
+      artStyle: model.alternate.artStyle,
+      motion: model.alternate.motion,
+      facesRight: model.alternate.facesRight,
+      x: frame.bounds.x,
+      y: frame.bounds.y,
+      width: model.width,
+      height: model.height,
+      coat: model.alternate.coat,
+      ...(model.alternate.clipboard === null
+        ? {}
+        : { clipboard: model.alternate.clipboard }),
+      startled: model.alternate.startled,
+      reducedMotion: model.alternate.reducedMotion,
+      glyphs: [
+        { text: model.glyphs.previous, opacity: model.glyphs.previousOpacity },
+        { text: model.glyphs.current, opacity: model.glyphs.currentOpacity },
+      ],
+    },
+    now,
+  );
+  stage.tick(now);
+  if (model.alternate.reducedMotion) {
+    rest();
+  } else if (performing === null) {
+    performing = window.requestAnimationFrame(perform);
+  }
+}
+
+function perform(): void {
+  stage.tick(window.performance.now());
+  performing = window.requestAnimationFrame(perform);
+}
+
+function rest(): void {
+  if (performing !== null) {
+    window.cancelAnimationFrame(performing);
+    performing = null;
+  }
+}
 
 function renderGlyph(
   element: SVGTextElement,

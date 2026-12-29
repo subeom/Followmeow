@@ -6,6 +6,7 @@ import type {
   BrowserWindow,
   BrowserWindowConstructorOptions,
 } from "electron";
+import { isAlternateCompanion } from "../domain/companion-art";
 import { isRenderFrame } from "../domain/contracts";
 import { OVERLAY_SIZE, type RenderFrame } from "../domain/types";
 
@@ -117,20 +118,26 @@ export class OverlayWindow {
 
     const roundedX = Math.round(frame.bounds.x);
     const roundedY = Math.round(frame.bounds.y);
-    const isCopilot = frame.companionStyle === "copilot";
+    const companionStyle = frame.companionStyle ?? "cat";
+    const isCopilot = companionStyle === "copilot";
+    const animatedCompanion = isCopilot || frame.artStyle !== undefined ||
+      isAlternateCompanion(companionStyle);
     const phaseBucket =
       frame.motion === "walk" || frame.motion === "run"
         ? Math.floor(
-            frame.phaseMs / (isCopilot && !frame.cat.reducedMotion ? 32 : 250),
+            frame.phaseMs /
+              (animatedCompanion && !frame.cat.reducedMotion ? 32 : 250),
           )
         : 0;
-    const copilotIdleBucket =
-      isCopilot && !frame.cat.reducedMotion && frame.motion === "idle"
-        ? Math.floor(frame.observedAtMs / 45)
+    const idleAnimationBucket =
+      animatedCompanion && !frame.cat.reducedMotion && frame.motion === "idle"
+        ? Math.floor(frame.observedAtMs / (isCopilot ? 45 : 64))
         : 0;
     const showKey = [
       "show",
       frame.companionStyle ?? "cat",
+      frame.artStyle ?? "",
+      frame.catColor ?? "",
       roundedX,
       roundedY,
       Math.round(frame.bounds.width),
@@ -139,7 +146,7 @@ export class OverlayWindow {
       frame.opacityPercent,
       frame.motion,
       phaseBucket,
-      copilotIdleBucket,
+      idleAnimationBucket,
       frame.facesRight ? 1 : 0,
       frame.glyph,
       JSON.stringify(frame.cat),

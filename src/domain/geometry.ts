@@ -515,6 +515,39 @@ export function overlayOriginClearsCursor(
   );
 }
 
+// The shortest move back outside the cursor gap, or null when it would need a
+// longer jump than maximumDistance or would leave the display.
+export function nudgeOverlayOriginClearOfCursor(
+  origin: Point,
+  cursor: Point,
+  display: DisplaySnapshot,
+  size: Size,
+  gap: number,
+  maximumDistance: number,
+): Point | null {
+  const obstacle = cursorOriginObstacle(cursor, size, gap);
+  let best: { point: Point; distance: number } | null = null;
+  for (const candidate of [
+    { x: obstacle.left, y: origin.y },
+    { x: obstacle.right, y: origin.y },
+    { x: origin.x, y: obstacle.top },
+    { x: origin.x, y: obstacle.bottom },
+  ]) {
+    const point = clampOverlayOrigin(candidate, display, size);
+    if (point === null || !clearOfCursorOrigin(point, obstacle)) {
+      continue;
+    }
+    const distance = Math.hypot(point.x - origin.x, point.y - origin.y);
+    if (
+      distance <= maximumDistance &&
+      (best === null || distance < best.distance)
+    ) {
+      best = { point, distance };
+    }
+  }
+  return best?.point ?? null;
+}
+
 type CursorCorridorSide = "above" | "below";
 
 type OriginObstacle = Readonly<{
@@ -541,11 +574,13 @@ function clearOfCursorOrigin(
   origin: Point,
   obstacle: OriginObstacle,
 ): boolean {
+  // Targets are placed exactly on an edge, so rounding must not count as inside.
+  const slack = 1e-6;
   return (
-    origin.x <= obstacle.left ||
-    origin.x >= obstacle.right ||
-    origin.y <= obstacle.top ||
-    origin.y >= obstacle.bottom
+    origin.x <= obstacle.left + slack ||
+    origin.x >= obstacle.right - slack ||
+    origin.y <= obstacle.top + slack ||
+    origin.y >= obstacle.bottom - slack
   );
 }
 

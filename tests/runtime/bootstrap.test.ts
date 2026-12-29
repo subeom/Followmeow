@@ -214,6 +214,34 @@ describe("packaged browser runtime", () => {
       document.querySelector<HTMLElement>("#followmeow-canvas")?.dataset
         .visible,
     ).toBe("true");
+
+    // A rigged companion switches the page over to its own canvas.
+    Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value: () => null,
+    });
+    onFrame?.({
+      ...firstFrame,
+      sequence: 6,
+      observedAtMs: 7,
+      companionStyle: "fox",
+      artStyle: "scifi",
+      catColor: "auto",
+    });
+    const rigged = document.querySelector<HTMLCanvasElement>(
+      "#alternate-companion-canvas",
+    )!;
+    expect(canvas?.dataset.rigged).toBe("true");
+    expect(window.getComputedStyle(rigged).display).toBe("block");
+    expect(window.getComputedStyle(cat!).display).toBe("none");
+    expect(rigged.width).toBe(99);
+    onFrame?.({
+      kind: "hide",
+      sequence: 7,
+      observedAtMs: 8,
+      reason: "stale-cursor",
+    });
+    expect(canvas?.dataset.visible).toBe("false");
   });
 });
 

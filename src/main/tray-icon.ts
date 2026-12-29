@@ -13,6 +13,15 @@ import {
   type ClipboardWeightTier,
 } from "../domain/clipboard-comedy";
 import {
+  isAlternateCompanion,
+  rigArtStyle,
+  type ArtStyle,
+  type ArtStyleChoice,
+  type RigSpecies,
+} from "../domain/companion-art";
+import { stillRig } from "../domain/companion-motion";
+import { paintCompanion } from "../domain/companion-paint";
+import {
   applyClipboardLoadPoint,
   buildClipboardPropsModel,
   sourcePropAnchorsForPose,
@@ -55,13 +64,17 @@ import type {
   Point,
   RenderFrame,
 } from "../domain/types";
-import { catPointToSvg, toViewModel } from "../renderer/view-model";
+import {
+  catPointToSvg,
+  toViewModel,
+} from "../renderer/view-model";
 
 export type TrayLookBackDirection = "none" | "left" | "right";
 
 export type TrayCatIconState = Readonly<{
   enabled: boolean;
   companionStyle?: CompanionStyle;
+  artStyle?: ArtStyle;
   artworkName: CatArtworkName;
   facesRight: boolean;
   glyph: LanguageGlyph;
@@ -103,7 +116,8 @@ export function classifyTrayTransition(
   if (
     !from.enabled ||
     !to.enabled ||
-    (from.companionStyle ?? "cat") !== (to.companionStyle ?? "cat")
+    (from.companionStyle ?? "cat") !== (to.companionStyle ?? "cat") ||
+    from.artStyle !== to.artStyle
   ) {
     return "fade";
   }
@@ -281,14 +295,33 @@ const KOREAN_HAN_VECTOR: readonly CatPathCommand[] = Object.freeze([
   { type: "close" },
 ]);
 
+function companionFields(
+  style: CompanionStyle,
+  artStyle: ArtStyleChoice,
+): Pick<TrayCatIconState, "companionStyle" | "artStyle"> {
+  const rigStyle = rigArtStyle(style, artStyle);
+  if (rigStyle !== null) {
+    return { companionStyle: style, artStyle: rigStyle };
+  }
+  return style === "cat" ? {} : { companionStyle: style };
+}
+
+// Drawn by the rig rather than the classic Cat or Copilot art.
+function isRiggedState(state: TrayCatIconState): boolean {
+  return (
+    state.artStyle !== undefined ||
+    isAlternateCompanion(state.companionStyle)
+  );
+}
+
 export function trayIconStateFromSettings(
   settings: AppSettings,
   current?: TrayCatIconState,
 ): TrayCatIconState {
-  const companionSuffix =
-    settings.companionStyle === "copilot"
-      ? { companionStyle: "copilot" as const }
-      : {};
+  const companionSuffix = companionFields(
+    settings.companionStyle,
+    settings.artStyle,
+  );
   if (!settings.enabled) {
     return {
       enabled: false,
@@ -367,7 +400,7 @@ export function trayIconStateFromFrame(
   const companionStyle = frame.companionStyle ?? settings.companionStyle;
   return {
     enabled: true,
-    ...(companionStyle === "copilot" ? { companionStyle: "copilot" as const } : {}),
+    ...companionFields(companionStyle, frame.artStyle ?? settings.artStyle),
     artworkName: canonicalArtwork,
     facesRight: frame.facesRight,
     glyph: frame.glyph,
@@ -392,8 +425,11 @@ export function trayIconKey(
   platform: PlatformName,
   state: TrayCatIconState,
 ): string {
+  const companionStyle = state.companionStyle ?? "cat";
   const companionSuffix =
-    state.companionStyle === "copilot" ? ":copilot" : "";
+    companionStyle === "cat" && state.artStyle === undefined
+      ? ""
+      : `:${companionStyle}${state.artStyle === undefined ? "" : `:${state.artStyle}`}`;
   const colorSuffix =
     state.catColor === undefined || state.catColor === "auto"
       ? ""
@@ -759,6 +795,7 @@ function isImmediateTrayChange(
   return (
     previous.enabled !== next.enabled ||
     (previous.companionStyle ?? "cat") !== (next.companionStyle ?? "cat") ||
+    previous.artStyle !== next.artStyle ||
     previous.glyph !== next.glyph ||
     (previous.catColor ?? "auto") !== (next.catColor ?? "auto") ||
     previous.clipboardProp !== next.clipboardProp ||
@@ -1127,6 +1164,13 @@ export function rasterizeTrayTransitionRgba(
   }
   if (from.companionStyle === "copilot" && to.companionStyle === "copilot") {
     return rasterizeCopilotTrayTransitionRgba(width, height, from, to, clamped);
+  }
+  if (isRiggedState(from) || isRiggedState(to)) {
+    return blendTrayRgba(
+      rasterizeTrayCatRgba(width, height, from),
+      rasterizeTrayCatRgba(width, height, to),
+      smoothstep(clamped),
+    );
   }
 
   const e = smoothstep(clamped);
@@ -1727,6 +1771,114 @@ function downsampleSubPixels(
   return out;
 }
 
+// The icon reuses the overlay's rig and art style, drawn flat at icon size.
+function rasterizeRiggedTrayRgba(
+  width: number,
+  height: number,
+  state: TrayCatIconState,
+  species: RigSpecies,
+): Buffer {
+  const { motion, phaseMs } = artworkMotionAndPhase(state.artworkName);
+  const glyph = state.enabled ? state.glyph : "hidden";
+  const isCat = species === "cat";
+  const painting = paintCompanion({
+    species,
+    artStyle: state.artStyle ?? "anime",
+    rig: {
+      ...stillRig(species, motion, phaseMs),
+      facing: state.facesRight ? 1 : -1,
+    },
+    coat: isCat
+      ? catCoatHex(glyph, state.catColor ?? "auto")
+      : state.catColor === undefined || state.catColor === "auto"
+        ? null
+        : catCoatHex(glyph, state.catColor),
+    ...(isCat ? { clipboard: clipboardFrameForState(state) } : {}),
+    flat: true,
+  });
+  const shapes = painting.ops.map((op) => ({
+    op,
+    polys: flattenPath(op.path),
+  }));
+
+  const bounds = polygonBounds(shapes.flatMap((shape) => shape.polys));
+  const margin = Math.max(0.75, Math.min(width, height) * 0.05);
+  const scale = Math.min(
+    (width - margin * 2) / Math.max(1, bounds.maxX - bounds.minX),
+    (height - margin * 2) / Math.max(1, bounds.maxY - bounds.minY),
+  );
+  const midX = (bounds.minX + bounds.maxX) / 2;
+  const midY = (bounds.minY + bounds.maxY) / 2;
+  const mapPolys = (polys: readonly Poly[]): Poly[] =>
+    polys.map((poly) =>
+      poly.map(
+        ([x, y]) =>
+          [
+            width / 2 + (x - midX) * scale,
+            height / 2 + (y - midY) * scale,
+          ] as const,
+      ),
+    );
+
+  const sub = 4;
+  const subW = width * sub;
+  const subH = height * sub;
+  const subPixels = new Float32Array(subW * subH * 4);
+  const mask = new Uint8Array(subW * subH);
+  for (const { op, polys } of shapes) {
+    if (op.kind === "fill") {
+      paintUnionPolygonsOr(mask, subW, subH, sub, mapPolys(polys));
+    } else {
+      paintStrokedPolygons(
+        mask,
+        subW,
+        subH,
+        sub,
+        mapPolys(polys),
+        Math.max(0.55, (op.width ?? 0.5) * 0.5 * scale),
+      );
+    }
+    compositeMask(subPixels, mask, hexToRgba(op.color, op.alpha ?? 1));
+    mask.fill(0);
+  }
+
+  if (glyph === "A" || glyph === "한") {
+    const center = painting.label;
+    // At icon size the thin glyph needs a clean patch behind it.
+    const patch: Poly = Array.from({ length: 25 }, (_unused, i) => {
+      const angle = (i / 24) * Math.PI * 2;
+      return [
+        center.x + Math.cos(angle) * 3.5,
+        center.y + Math.sin(angle) * 3.3,
+      ] as const;
+    });
+    paintUnionPolygonsOr(mask, subW, subH, sub, mapPolys([patch]));
+    compositeMask(subPixels, mask, hexToRgba(painting.labelSurface, 1));
+    mask.fill(0);
+    const glyphPath = catRenderedPathData(
+      glyph === "A" ? LATIN_A_VECTOR : KOREAN_HAN_VECTOR,
+      (point) => ({
+        x: center.x + point.x * 6.2,
+        y: center.y + point.y * 6.2,
+      }),
+    );
+    paintFilledPolygons(mask, subW, subH, sub, mapPolys(flattenPath(glyphPath)));
+    compositeMask(
+      subPixels,
+      mask,
+      hexToRgba(catGlyphColorForBody(glyph, painting.labelSurface), 1),
+    );
+  }
+
+  return downsampleSubPixels(
+    subPixels,
+    width,
+    height,
+    sub,
+    state.enabled ? 1 : 0.45,
+  );
+}
+
 export function rasterizeTrayCatRgba(
   width: number,
   height: number,
@@ -1734,6 +1886,14 @@ export function rasterizeTrayCatRgba(
 ): Buffer {
   if (state.companionStyle === "copilot") {
     return rasterizeCopilotTrayRgba(width, height, state);
+  }
+  if (isRiggedState(state)) {
+    return rasterizeRiggedTrayRgba(
+      width,
+      height,
+      state,
+      (state.companionStyle ?? "cat") as RigSpecies,
+    );
   }
   const { motion, phaseMs } = artworkMotionAndPhase(state.artworkName);
   const pose = catPose(motion, phaseMs, false);

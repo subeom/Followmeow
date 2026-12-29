@@ -5,6 +5,7 @@ import {
   isRenderFrame,
 } from "../../src/domain/contracts";
 import { defaultSettings } from "../../src/domain/settings";
+import { ALTERNATE_COMPANIONS } from "../../src/domain/companion-art";
 import type {
   CatRenderFrame,
   CursorSample,
@@ -160,6 +161,61 @@ describe("runtime contracts", () => {
       }),
     ).toBe(true);
     expect(isRenderFrame({ ...show, sequence: -1 })).toBe(false);
+  });
+
+  it.each(ALTERNATE_COMPANIONS)(
+    "validates the %s companion style in settings and render frames",
+    (companionStyle) => {
+      const show: RenderFrame = {
+        kind: "show",
+        sequence: 1,
+        observedAtMs: 1,
+        bounds: { x: 10, y: 20, width: 66, height: 62 },
+        companionStyle,
+        catSizePercent: 100,
+        opacityPercent: 100,
+        motion: "walk",
+        facesRight: true,
+        glyph: "A",
+        phaseMs: 0,
+        cat,
+      };
+
+      expect(isRenderFrame(show)).toBe(true);
+      expect(
+        isAppSettings({
+          ...defaultSettings("darwin"),
+          companionStyle,
+        }),
+      ).toBe(true);
+    },
+  );
+
+  it("accepts an animation style only as part of a rigged companion frame", () => {
+    const show = {
+      kind: "show",
+      sequence: 1,
+      observedAtMs: 1,
+      bounds: { x: 10, y: 20, width: 66, height: 62 },
+      companionStyle: "fox",
+      artStyle: "clay",
+      catColor: "auto",
+      catSizePercent: 100,
+      opacityPercent: 100,
+      motion: "walk",
+      facesRight: true,
+      glyph: "A",
+      phaseMs: 0,
+      cat,
+    } as const satisfies RenderFrame;
+
+    expect(isRenderFrame(show)).toBe(true);
+    expect(isRenderFrame({ ...show, artStyle: "oil" })).toBe(false);
+    expect(isRenderFrame({ ...show, catColor: "neon" })).toBe(false);
+    const { catColor: _catColor, ...withoutCoat } = show;
+    expect(isRenderFrame(withoutCoat)).toBe(false);
+    const { companionStyle: _style, ...withoutCompanion } = show;
+    expect(isRenderFrame(withoutCompanion)).toBe(false);
   });
 
   it("strictly validates Cat animation frames", () => {
