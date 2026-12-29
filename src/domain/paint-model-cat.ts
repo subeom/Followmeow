@@ -272,6 +272,7 @@ export function paintModelCat(
     labelRegion: modelCatRegion(asset, raster, props),
     labelFootprint: labelFootprint(glyphScale, HALO_WIDTH / 2),
     ops: shadow,
+    backdrop: shadow.length,
     raster,
     overlay: props,
   };

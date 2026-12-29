@@ -50,6 +50,7 @@ import {
   type LabelCells,
   type LabelRegion,
 } from "../domain/label-fit";
+import { headingPitch, pitchTransform, transformPoint } from "../domain/pitch";
 import type {
   CompanionStyle,
   MotionState,
@@ -83,6 +84,8 @@ export type AlternateCompanionRenderModel = Readonly<{
   clipboard: ClipboardComedyFrame | null;
   startled: boolean;
   reducedMotion: boolean;
+  // Tip toward travel, nose-up positive.
+  pitch: number;
 }>;
 
 export const EMPTY_COPILOT_RENDER_MODEL: CopilotRenderModel = Object.freeze({
@@ -104,6 +107,7 @@ const EMPTY_ALTERNATE_COMPANION: AlternateCompanionRenderModel =
     clipboard: null,
     startled: false,
     reducedMotion: false,
+    pitch: 0,
   });
 
 export type RenderViewModel = Readonly<{
@@ -294,6 +298,7 @@ function toRiggedViewModel(
       clipboard: isCat ? frame.cat.clipboard : null,
       startled: frame.cat.startle.active,
       reducedMotion: frame.cat.reducedMotion,
+      pitch: headingPitch(frame.cat.bodyHeadingRadians),
     },
     glyphs: {
       ...HIDDEN_MODEL.glyphs,
@@ -523,10 +528,12 @@ function renderCatGeometry(
             1.08 -
             0.08 * smoothstep((idleWeight - SEATED_SWAP) / (1 - SEATED_SWAP)),
         };
+  // The drawing is level; the whole of it, label spot and prop anchors
+  // included, then tips toward travel.
   const options: Omit<CatRenderPointOptions, "part"> = {
     facingRight: frame.facesRight,
     facingScaleX: frame.cat.facingScaleX,
-    headingRadians: frame.cat.bodyHeadingRadians,
+    headingRadians: frame.facesRight ? 0 : Math.PI,
     lookBack: !transition.active
       ? frame.cat.lookBack
       : side
@@ -552,12 +559,19 @@ function renderCatGeometry(
     }
     return applyClipboardLoadPoint(point, clipboard);
   };
+  const tip = pitchTransform(
+    "classic",
+    "cat",
+    headingPitch(frame.cat.bodyHeadingRadians),
+    frame.facesRight ? 1 : -1,
+  );
+  const toSvg = (point: Point): Point => transformPoint(tip, catPointToSvg(point));
   const pathFor = (
     commands: readonly CatPathCommand[],
     pointOptions: CatRenderPointOptions,
   ): string =>
     catRenderedPathData(commands, (point) =>
-      catPointToSvg(place(point, pointOptions)),
+      toSvg(place(point, pointOptions)),
     );
 
   const farPath = pathFor(pose.artwork.far, { ...options, part: "far" });
@@ -566,9 +580,9 @@ function renderCatGeometry(
     pose.artwork.drawn === undefined
       ? ""
       : pathFor(pose.artwork.drawn.detail, near);
-  const glyphCenter = catPointToSvg(place(languageCenter(pose), near));
+  const glyphCenter = toSvg(place(languageCenter(pose), near));
   const anchors = sourcePropAnchorsForPose(pose);
-  const mapAnchor = (point: Point): Point => catPointToSvg(place(point, near));
+  const mapAnchor = (point: Point): Point => toSvg(place(point, near));
   return {
     movingFarPath: side ? farPath : "",
     movingNearPath: side ? nearPath : "",

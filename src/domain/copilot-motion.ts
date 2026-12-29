@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
 import type { ClipboardComedyFrame } from "./clipboard-comedy";
+import { headingPitch } from "./pitch";
 import type { MotionState, Point } from "./types";
 
 export const COPILOT_CENTER_X = 15;
@@ -295,16 +296,6 @@ function blendPose(a: CopilotFormPose, b: CopilotFormPose, t: number): CopilotFo
   };
 }
 
-function headingTiltRadians(
-  bodyHeadingRadians: number,
-  facesRight: boolean,
-  maxTiltRad: number,
-): number {
-  const sinY = Math.sin(bodyHeadingRadians);
-  const raw = (facesRight ? -sinY : sinY) * maxTiltRad;
-  return clamp(raw, -maxTiltRad, maxTiltRad);
-}
-
 function copilotFormBounds(pose: CopilotFormPose): Readonly<{
   minX: number;
   maxX: number;
@@ -474,18 +465,13 @@ export function buildCopilotGeometryFrame(
     const gaitAngle = ((input.phaseMs % cycleMs) / cycleMs) * TWO_PI;
     const wave = Math.sin(gaitAngle);
     const waveOpp = Math.sin(gaitAngle + Math.PI);
-    const tilt = headingTiltRadians(
-      input.bodyHeadingRadians,
-      input.facesRight,
-      isRun ? 0.24 : 0.14,
-    );
 
     if (isRun) {
       // Turbo Split-Stream Sprint: leading tile reaches forward & stretches aerodynamically,
       // trailing tile drafts dynamically behind with an energetic stride pulse!
       const sprintSpread = 1.65 + 0.55 * Math.sin(gaitAngle * 2);
       const bob = Math.abs(wave) * 0.85;
-      const bank = dirSign * 0.14 + tilt;
+      const bank = dirSign * 0.14;
       const skew = COPILOT_SKEW_K * dirSign + dirSign * 0.12;
       movA = {
         cx: COPILOT_CENTER_X - (COPILOT_REST_DX + sprintSpread) * dirSign + wave * 0.75 * dirSign,
@@ -509,7 +495,7 @@ export function buildCopilotGeometryFrame(
       const hopA = Math.max(0, wave) * 1.45;
       const hopB = Math.max(0, waveOpp) * 1.45;
       const stride = wave * 0.95 * dirSign;
-      const bank = dirSign * 0.07 + tilt;
+      const bank = dirSign * 0.07;
       const skew = COPILOT_SKEW_K * dirSign + dirSign * 0.05;
       movA = {
         cx: COPILOT_CENTER_X - COPILOT_REST_DX * dirSign + stride,
@@ -596,6 +582,24 @@ export function buildCopilotGeometryFrame(
     });
     formA = applyLoad(formA);
     formB = applyLoad(formB);
+  }
+
+  // Tips toward the way it is travelling; containment below keeps it in view.
+  const pitch = input.reducedMotion ? 0 : headingPitch(input.bodyHeadingRadians);
+  if (Math.abs(pitch) > 1e-4) {
+    const angle = -pitch * dirSign;
+    const tipped = (pose: CopilotFormPose): CopilotFormPose => {
+      const dx = pose.cx - COPILOT_CENTER_X;
+      const dy = pose.cy - COPILOT_CENTER_Y;
+      return {
+        ...pose,
+        cx: COPILOT_CENTER_X + dx * Math.cos(angle) - dy * Math.sin(angle),
+        cy: COPILOT_CENTER_Y + dx * Math.sin(angle) + dy * Math.cos(angle),
+        rotateRad: pose.rotateRad + angle,
+      };
+    };
+    formA = tipped(formA);
+    formB = tipped(formB);
   }
 
   // Softly contain combined forms within the 30x28 overlay viewport (reserving headroom for dorsal parcels)

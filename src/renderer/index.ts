@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
+import { headingPitch, pitchTransform } from "../domain/pitch";
 import type { RenderFrame } from "../domain/types";
 import { CompanionStage } from "./companion-canvas";
 import { GagPlayer } from "./gag-player";
@@ -255,6 +256,7 @@ function clown(frame: RenderFrame, model: RenderViewModel): void {
     gags.stop();
     return;
   }
+  tipGags(frame, model);
   const playing = gags.update(
     {
       gag: frame.gag ?? null,
@@ -268,6 +270,27 @@ function clown(frame: RenderFrame, model: RenderViewModel): void {
   if (playing && gagTick === null) {
     gagTick = window.requestAnimationFrame(clownOn);
   }
+}
+
+// The props of a copy routine tip with the companion under them.
+function tipGags(
+  frame: Extract<RenderFrame, { kind: "show" }>,
+  model: RenderViewModel,
+): void {
+  const species = model.alternate.species;
+  const look = species ?? (model.companionStyle === "copilot" ? "copilot" : "classic");
+  const [a, b, c, d, e, f] = pitchTransform(
+    look,
+    model.companionStyle,
+    headingPitch(frame.cat.bodyHeadingRadians),
+    frame.facesRight ? 1 : -1,
+  );
+  // The same tip in CSS pixels: the view box sits centred in the overlay.
+  const scale = Math.min(model.width / 30, model.height / 28);
+  const x = (model.width - 30 * scale) / 2;
+  const y = (model.height - 28 * scale) / 2;
+  gagLayer!.style.transformOrigin = "0 0";
+  gagLayer!.style.transform = `matrix(${a}, ${b}, ${c}, ${d}, ${x - (a * x + c * y) + scale * e}, ${y - (b * x + d * y) + scale * f})`;
 }
 
 function clownOn(): void {
@@ -301,6 +324,7 @@ function direct(frame: RenderFrame, model: RenderViewModel): void {
         : { clipboard: model.alternate.clipboard }),
       startled: model.alternate.startled,
       reducedMotion: model.alternate.reducedMotion,
+      pitch: model.alternate.pitch,
       glyphs: [
         { text: model.glyphs.previous, opacity: model.glyphs.previousOpacity },
         { text: model.glyphs.current, opacity: model.glyphs.currentOpacity },

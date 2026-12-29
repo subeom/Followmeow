@@ -30,6 +30,7 @@ import {
   LABEL_GLYPHS,
   LabelStabilizer,
 } from "../domain/label-fit";
+import { pitchTransform } from "../domain/pitch";
 import { modelCatAsset } from "../domain/model-cat-asset";
 import type { MotionState } from "../domain/types";
 import { loadModelCat } from "./model-cat-loader";
@@ -51,6 +52,8 @@ export type StageInput = Readonly<{
   clipboard?: ClipboardComedyFrame;
   startled: boolean;
   reducedMotion: boolean;
+  // Tip toward travel, nose-up positive.
+  pitch?: number;
   glyphs: readonly Readonly<{ text: "" | "A" | "한"; opacity: number }>[];
 }>;
 
@@ -74,8 +77,8 @@ export function groundSpeed(
   for (let i = 1; i < samples.length; i += 1) {
     const from = samples[i - 1]!;
     const to = samples[i]!;
-    // Climbing moves the feet less than walking along the ground.
-    distance += Math.hypot(to.x - from.x, (to.y - from.y) * 0.4);
+    // The body tips toward its travel, so climbing strides like walking.
+    distance += Math.hypot(to.x - from.x, to.y - from.y);
   }
   // While frames keep arriving, measure between them; once they stop, the
   // elapsed time grows and the speed decays.
@@ -116,6 +119,9 @@ export class CompanionStage {
   private lastTickMs: number | null = null;
   private lastDrawKey = "";
   private jumped = false;
+  // Distance walked along the body, in rig units, for the planted feet.
+  private travel = 0;
+  private lastPoint: Readonly<{ x: number; y: number }> | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
@@ -140,6 +146,7 @@ export class CompanionStage {
     }
     this.samples.push({ at: nowMs, x: input.x, y: input.y });
     this.input = input;
+    this.advanceTravel(input);
     if (input.artStyle === "model" && modelCatAsset() === null && !this.awaitingModel) {
       this.awaitingModel = true;
       void loadModelCat(this.canvas.ownerDocument).then((loaded) => {
@@ -156,6 +163,26 @@ export class CompanionStage {
     this.lastTickMs = null;
     this.lastDrawKey = "";
     this.jumped = false;
+    this.lastPoint = null;
+  }
+
+  // Positions are rounded like the window bounds, so planted feet stay on one
+  // pixel. Moving on a tipped body, its feet stride along the tip.
+  private advanceTravel(input: StageInput): void {
+    const x = Math.round(input.x);
+    const y = Math.round(input.y);
+    const units = viewScale(input.width, input.height) * FIT;
+    if (this.lastPoint === null || this.jumped) {
+      this.travel = x / units;
+    } else {
+      const facing = input.facesRight ? 1 : -1;
+      const pitch = input.pitch ?? 0;
+      this.travel +=
+        ((x - this.lastPoint.x) * Math.cos(pitch) -
+          facing * (y - this.lastPoint.y) * Math.sin(pitch)) /
+        units;
+    }
+    this.lastPoint = { x, y };
   }
 
   // The animation state after the latest tick, for inspection and tests.
@@ -202,9 +229,7 @@ export class CompanionStage {
         {
           motion: input.motion,
           speed: this.speed(input, nowMs),
-          // Rounded like the window bounds, so planted feet stay on one pixel.
-          travel:
-            Math.round(input.x) / viewScale(input.width, input.height) / FIT,
+          travel: this.travel,
           facesRight: input.facesRight,
           startled: input.startled,
           jumped: this.jumped,
@@ -258,6 +283,9 @@ export class CompanionStage {
         painting.overlay,
         painting.label,
         input.glyphs,
+        // The tip toward travel, to about a third of a degree.
+        Math.round((input.pitch ?? 0) * 200),
+        Math.round(rig.facing * 50),
       ],
       layer === undefined
         ? undefined
@@ -304,7 +332,8 @@ export class CompanionStage {
     context.clearRect(0, 0, width, height);
     // The label is fitted only when the picture changes.
     const placed = placeLabel(painting, input.reducedMotion ? undefined : this.stabilizer, rig);
-    drawPainting(context, input, placed, raster, width, height);
+    const tip = pitchTransform(input.species, input.species, input.pitch ?? 0, rig.facing);
+    drawPainting(context, input, placed, raster, width, height, tip);
   }
 }
 
@@ -312,6 +341,8 @@ function viewScale(width: number, height: number): number {
   return Math.max(0.1, Math.min(width / 30, height / 28));
 }
 
+// tip rotates the companion toward its travel; the ground under it stays level
+// and fades as the body leaves it.
 export function drawPainting(
   context: CanvasRenderingContext2D,
   input: Pick<StageInput, "artStyle" | "glyphs">,
@@ -319,21 +350,29 @@ export function drawPainting(
   raster: HTMLCanvasElement | null,
   width: number,
   height: number,
+  tip: readonly [number, number, number, number, number, number] = [1, 0, 0, 1, 0, 0],
 ): void {
   const scale = viewScale(width, height);
+  const left = (width - 30 * scale) / 2;
+  const top = (height - 28 * scale) / 2;
   context.save();
-  context.translate((width - 30 * scale) / 2, (height - 28 * scale) / 2);
+  context.translate(left, top);
   context.scale(scale, scale);
   context.lineJoin = "round";
   context.lineCap = "round";
-  for (const op of painting.ops) {
+  const ground = painting.backdrop ?? 0;
+  const lifted = Math.min(1, Math.abs(Math.atan2(tip[1], tip[0])) / 0.55);
+  for (const op of painting.ops.slice(0, ground)) {
+    drawOp(context, { ...op, alpha: (op.alpha ?? 1) * (1 - 0.75 * lifted) }, scale);
+  }
+  context.transform(...tip);
+  for (const op of painting.ops.slice(ground)) {
     drawOp(context, op, scale);
   }
   if (raster !== null) {
     context.save();
-    context.setTransform(1, 0, 0, 1, 0, 0);
     context.imageSmoothingQuality = "high";
-    context.drawImage(raster, 0, 0, width, height);
+    context.drawImage(raster, -left / scale, -top / scale, width / scale, height / scale);
     context.restore();
   }
   for (const op of painting.overlay ?? []) {

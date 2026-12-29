@@ -351,10 +351,12 @@ export function paintPhoto(
     };
   }
   const overlay = [...blurred(scene, true), ...whiskers(scene), ...carried];
+  const shadow = contactShadow(scene);
   return {
     ...painting,
     labelRegion: photoRegion(scene, [...whiskers(scene), ...carried]),
-    ops: [...contactShadow(scene), ...blurred(scene, false)],
+    ops: [...shadow, ...blurred(scene, false)],
+    backdrop: shadow.length,
     raster: scene,
     overlay,
   };

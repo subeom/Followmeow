@@ -5,6 +5,7 @@ import { REST_CAT_FRAME } from "../helpers/cat-frame";
 import { catPose, catRenderPoint, catBodyPoint } from "../../src/domain/cat-render";
 import { catPointToSvg } from "../../src/renderer/view-model";
 import { ALTERNATE_COMPANIONS } from "../../src/domain/companion-art";
+import { headingPitch, pitchTransform } from "../../src/domain/pitch";
 
 describe("renderer view model", () => {
   it.each(["idle", "walk", "run"] as const)(
@@ -103,6 +104,7 @@ describe("renderer view model", () => {
         clipboard: null,
         startled: false,
         reducedMotion: false,
+        pitch: 0,
       },
       glyphs: {
         previous: "",
@@ -576,8 +578,12 @@ describe("renderer view model", () => {
       if (glyph === "") return;
       const fontSize = model.glyphs.currentFontSize;
       // Fitted to the trunk alone, it gives up some size where the trunk is
-      // narrow, as halfway through sitting down.
-      expect(fontSize, `${context} label shrank`).toBeGreaterThan(4.4);
+      // narrow, as halfway through sitting down, and with the body where a tipped
+      // Cat shrinks to stay in view.
+      const facing = frame.kind === "show" && !frame.facesRight ? -1 : 1;
+      const pitch = frame.kind === "show" ? headingPitch(frame.cat.bodyHeadingRadians) : 0;
+      const [a, b] = pitchTransform("classic", "cat", pitch, facing);
+      expect(fontSize, `${context} label shrank`).toBeGreaterThan(4.4 * Math.min(1, Math.hypot(a, b)) - 0.01);
       const inkWidth = fontSize * (glyph === "한" ? 0.831 : 0.646);
       const inkHeight = fontSize * (glyph === "한" ? 0.867 : 0.705);
       const opaqueShapes = [
@@ -616,7 +622,7 @@ describe("renderer view model", () => {
         for (const movingPhase of [0, 0.17, 0.34, 0.5, 0.67, 0.83]) {
           for (const facesRight of [true, false]) {
             for (const facingScaleX of [1, 0.8]) {
-              for (const bodyHeadingRadians of [-0.35, 0, 0.35]) {
+              for (const bodyHeadingRadians of [-0.56, -0.35, 0, 0.35, 0.56]) {
                 assertGlyphContained(
                   {
                     kind: "show",

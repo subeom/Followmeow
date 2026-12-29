@@ -435,6 +435,73 @@ describe("rigged companions", () => {
     vi.unstubAllGlobals();
   });
 
+  it("tips the body, label included, about its middle and leaves the ground level", () => {
+    vi.stubGlobal("Path2D", class {});
+    type Matrix = [number, number, number, number, number, number];
+    const times = (m: Matrix, [a, b, c, d, e, f]: Matrix): Matrix => [
+      m[0] * a + m[2] * b,
+      m[1] * a + m[3] * b,
+      m[0] * c + m[2] * d,
+      m[1] * c + m[3] * d,
+      m[0] * e + m[2] * f + m[4],
+      m[1] * e + m[3] * f + m[5],
+    ];
+    let matrix: Matrix = [1, 0, 0, 1, 0, 0];
+    const stack: Matrix[] = [];
+    // The transform in force for each shape and letter drawn.
+    const drawn: { kind: string; angle: number }[] = [];
+    const record = (kind: string) => () => drawn.push({ kind, angle: Math.atan2(matrix[1], matrix[0]) });
+    const context = {
+      save: () => stack.push(matrix),
+      restore: () => (matrix = stack.pop()!),
+      translate: (x: number, y: number) => (matrix = times(matrix, [1, 0, 0, 1, x, y])),
+      scale: (x: number, y: number) => (matrix = times(matrix, [x, 0, 0, y, 0, 0])),
+      transform: (...m: Matrix) => (matrix = times(matrix, m)),
+      setTransform: () => (matrix = [1, 0, 0, 1, 0, 0]),
+      clearRect: () => {},
+      clip: () => {},
+      fill: record("fill"),
+      stroke: record("stroke"),
+      fillText: record("label"),
+      strokeText: record("label"),
+      createRadialGradient: () => ({ addColorStop: () => {} }),
+    };
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => context,
+      addEventListener: () => {},
+      ownerDocument: {},
+    } as unknown as HTMLCanvasElement;
+    const stage = new CompanionStage(canvas);
+    stage.update(
+      {
+        species: "fox",
+        artStyle: "anime",
+        motion: "walk",
+        facesRight: true,
+        x: 0,
+        y: 0,
+        width: 132,
+        height: 124,
+        coat: null,
+        startled: false,
+        reducedMotion: false,
+        pitch: 0.4,
+        glyphs: [{ text: "한", opacity: 1 }],
+      },
+      0,
+    );
+    stage.tick(0);
+    const ground = paintCompanion({ species: "fox", artStyle: "anime", rig: stage.pose }).backdrop!;
+    expect(ground).toBeGreaterThan(0);
+    expect(drawn.slice(0, ground).map((d) => d.angle)).toEqual(Array(ground).fill(0));
+    // Facing right, nose up turns counter-clockwise; everything else with it.
+    for (const { angle } of drawn.slice(ground)) expect(angle).toBeCloseTo(-0.4, 6);
+    expect(drawn.some((d) => d.kind === "label")).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
   it("draws different shapes, not recolours", () => {
     // The 3D model draws its own mesh; its flat stand-in is the Realistic cat.
     const styles = ART_STYLES.filter((artStyle) => artStyle !== "model");

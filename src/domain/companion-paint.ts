@@ -87,6 +87,9 @@ export type DrawOp = Readonly<{
 
 export type Painting = Readonly<{
   ops: readonly DrawOp[];
+  // Leading ops that lie on the ground (shadows, floor rings), which stay level
+  // while the body tips toward its travel.
+  backdrop?: number;
   // A ray-marched layer over the ops, with more ops drawn on top of it.
   raster?: PhotoScene | ModelCatJob;
   overlay?: readonly DrawOp[];
@@ -988,6 +991,8 @@ export function paintCompanion(options: PaintOptions): Painting {
       scifiBase(context);
     }
   }
+  // The hologram's floor rings stay level; its running after-images do not.
+  const backdrop = artStyle === "scifi" && !flat ? 2 : context.ops.length;
   // Turned toward the viewer, the back and its parcel are behind the head.
   const props =
     clipboard !== undefined && scene.anchors !== undefined
@@ -1050,6 +1055,7 @@ export function paintCompanion(options: PaintOptions): Painting {
   const glyphScale = 1 + 0.18 * bold;
   return {
     ops: context.ops,
+    backdrop,
     label,
     labelSurface:
       painter?.labelSurface(palette) ??
