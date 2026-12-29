@@ -210,7 +210,7 @@ describe("runtime contracts", () => {
     } as const satisfies RenderFrame;
 
     expect(isRenderFrame(show)).toBe(true);
-    expect(isRenderFrame({ ...show, artStyle: "oil" })).toBe(false);
+    expect(isRenderFrame({ ...show, artStyle: "mosaic" })).toBe(false);
     expect(isRenderFrame({ ...show, catColor: "neon" })).toBe(false);
     const { catColor: _catColor, ...withoutCoat } = show;
     expect(isRenderFrame(withoutCoat)).toBe(false);

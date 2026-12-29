@@ -7,10 +7,11 @@ On macOS, it appears in the menu bar, not the Dock or app switcher.
 The classic Cat is the default; its seated idle art is synchronized from
 Deskflow v2.0.32 and its walk and gallop are Followmeow's own drawing. The Cat
 and ten original companions can also be drawn by a local procedural rig in
-anime/manga, claymation, sci-fi hologram or watercolor styles; Copilot
-has its own art. No Deskflow native runtime or external artwork is loaded. The
-Release app icon uses an original 1024 x 1024 metaphysical cat/orbit
-composition; source and license provenance are preserved under `artwork/icon/`.
+anime/manga, claymation, sci-fi hologram, watercolor or oil painting styles;
+Copilot has its own art. No Deskflow native runtime or external artwork is
+loaded. The Release app icon uses an original 1024 x 1024 metaphysical
+cat/orbit composition; source and license provenance are preserved under
+`artwork/icon/`.
 
 ![Followmeow live cursor following, IME switch, and clipboard comedy demo](docs/media/followmeow-cursor-demo.gif)
 
@@ -51,7 +52,7 @@ animation style, drawn flat at icon size. Use the tray icon to:
 
 - enable or disable the cat;
 - switch Companion style: `Cat`, `Copilot (2026)`, Fox, Bunny, Penguin, Owl, Dragon, Robot, Ghost, Jellyfish, Axolotl, or Hummingbird; Cat remains the default;
-- switch Animation style (every companion but Copilot): Classic Cat (default, Cat only), Anime / Manga, Claymation, Sci-Fi Hologram, or Watercolor. Other companions show Anime / Manga while Classic is selected;
+- switch Animation style (every companion but Copilot): Classic Cat (default, Cat only), Anime / Manga, Claymation, Sci-Fi Hologram, Watercolor, or Oil Painting. Other companions show Anime / Manga while Classic is selected;
 - use `Copilot (2026)` with official Thinking/Planning/Retrieval gestures, playful walk/run choreography, center `한`/`A`, and a synced menu bar icon;
 - choose automatic or manual torso labeling;
 - choose follow speed;
@@ -144,8 +145,10 @@ canvas in the overlay, with no sprite sheets, images or third-party artwork:
   lighting, thumbed surface), anime (ink line, cel shading, held key poses,
   effect marks) and sci-fi (faceted hologram armor, visor eyes, thrusters,
   servo easing). `src/domain/paint-watercolor.ts` paints washes on paper with
-  wandering, bleeding edges and a jelly wobble that leaves the paws planted.
-  Small sizes get bolder lines, larger eyes and a larger label.
+  wandering, bleeding edges and a jelly wobble that leaves the paws planted;
+  `src/domain/paint-oil.ts` paints a heavy contour and thick strokes that
+  follow each form and travel with it, under one light and a canvas weave, with
+  weightier motion. Small sizes get bolder lines, larger eyes and a larger label.
 
 The renderer runs its own animation loop only while one of these companions is
 visible; idle redraws are limited to about 25 per second.

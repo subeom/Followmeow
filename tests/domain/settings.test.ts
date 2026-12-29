@@ -4,7 +4,7 @@ import {
   decodeSettings,
   defaultSettings,
 } from "../../src/domain/settings";
-import { ALTERNATE_COMPANIONS } from "../../src/domain/companion-art";
+import { ALTERNATE_COMPANIONS, ART_STYLES } from "../../src/domain/companion-art";
 
 describe("settings", () => {
   it("uses platform defaults and automatic language mode", () => {
@@ -105,13 +105,13 @@ describe("settings", () => {
   it("switches and validates the animation style", () => {
     expect(decodeSettings({}, "darwin").settings.artStyle).toBe("classic");
     let settings = defaultSettings("darwin");
-    for (const artStyle of ["anime", "clay", "scifi", "classic"] as const) {
+    for (const artStyle of [...ART_STYLES, "classic"] as const) {
       const result = applySettingsPatch(settings, { artStyle }, "darwin");
       expect(result.warnings).toEqual([]);
       expect(result.settings.artStyle).toBe(artStyle);
       settings = result.settings;
     }
-    expect(decodeSettings({ artStyle: "oil" }, "darwin").warnings).toEqual([
+    expect(decodeSettings({ artStyle: "mosaic" }, "darwin").warnings).toEqual([
       "invalid-key:artStyle",
     ]);
   });

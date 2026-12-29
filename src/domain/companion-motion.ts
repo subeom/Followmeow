@@ -155,7 +155,7 @@ export type MotionInput = Readonly<{
   jumped?: boolean;
 }>;
 
-export type MotionFeel = "clay" | "anime" | "scifi" | "watercolor";
+export type MotionFeel = "clay" | "anime" | "scifi" | "watercolor" | "oil";
 
 const NEVER = 1e6;
 // Turns start past the side pose: the app already took a beat to flip.
@@ -198,6 +198,8 @@ export const FEELS: Readonly<
   scifi: { stiffness: 420, damping: 34, squash: 0.2, lean: 1 },
   // Loose springs: it keeps quaking after the body has arrived.
   watercolor: { stiffness: 130, damping: 10, squash: 1.1, lean: 1 },
+  // Heavy and settled: a deep, well-damped give that arrives once.
+  oil: { stiffness: 150, damping: 19, squash: 1.1, lean: 0.9 },
 };
 
 class Spring {

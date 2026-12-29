@@ -13,8 +13,14 @@ import {
   type MotionInput,
   type Rig,
 } from "../../src/domain/companion-motion";
-import { paintCompanion, turnYaw } from "../../src/domain/companion-paint";
+import {
+  paintCompanion,
+  SPECIES_PALETTES,
+  turnYaw,
+  type DrawOp,
+} from "../../src/domain/companion-paint";
 import { GROUND_Y, type Scene } from "../../src/domain/companion-parts";
+import { OIL_PAINTER } from "../../src/domain/paint-oil";
 import { jellyWarp } from "../../src/domain/paint-watercolor";
 import { buildScene } from "../../src/domain/companion-species";
 import { buildTurnScene } from "../../src/domain/companion-turn";
@@ -266,6 +272,39 @@ describe("rigged companions", () => {
     );
     // Reduce motion draws a still pose, which the jelly leaves alone.
     expect(jellyWarp(ear, stillRig("cat", "idle", 0))).toEqual(ear);
+  });
+
+  it("carries oil brush strokes with a moving form instead of re-rolling them", () => {
+    const rig = stillRig("cat", "idle", 0);
+    const paint = (dx: number): DrawOp[] => {
+      const ops: DrawOp[] = [];
+      const points = [[8, 16], [16, 12], [22, 18], [15, 23]].map(([x, y]) => ({
+        x: x! + dx,
+        y: y!,
+      }));
+      OIL_PAINTER.parts({
+        ops,
+        palette: SPECIES_PALETTES.cat,
+        rig,
+        scene: {
+          ...buildScene("cat", rig),
+          parts: [{ kind: "solid", role: "main", form: "blob", points }],
+        },
+        screen: { x: (v) => v, y: (v) => v, point: (p) => p, direction: 1 },
+        flat: false,
+        bold: 1,
+      });
+      return ops;
+    };
+    const [still, moved] = [paint(0), paint(3)];
+    expect(still.length).toBeGreaterThan(10);
+    expect(moved.map((op) => [op.kind, op.color])).toEqual(
+      still.map((op) => [op.kind, op.color]),
+    );
+    const startX = (op: DrawOp) => Number(op.path.split(" ")[1]);
+    for (const [i, op] of moved.entries()) {
+      expect(startX(op) - startX(still[i]!)).toBeCloseTo(3, 1);
+    }
   });
 
   it("draws different shapes, not recolours", () => {
