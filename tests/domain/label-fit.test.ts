@@ -92,16 +92,24 @@ function screenParts(species: RigSpecies, artStyle: ArtStyle, rig: Rig): Part[] 
   );
 }
 
+// The parts as outlines, built once per pose.
+type Outline = Readonly<{ part: Part; shape: readonly Point[] }>;
+const outlines = (parts: readonly Part[]): Outline[] =>
+  parts.map((part) => ({
+    part,
+    shape: part.kind === "solid" ? pathPolygons(smoothPath(part.points))[0]! : [],
+  }));
+
 // Whether the trunk shows at a point: inside a body part, and no head, tail or
 // ear drawn later covers it. Legs, folded wings and necks run into the trunk
 // (lower legs are checked by the measurement tool, which knows the knees).
-function onTrunk(parts: readonly Part[], point: Point): boolean {
+function onTrunk(parts: readonly Outline[], point: Point): boolean {
   let trunk = false;
-  for (const part of parts) {
+  for (const { part, shape } of parts) {
     if (part.kind === "solid" && (part.tag === "torso" || part.tag === "core")) {
-      trunk ||= inside(pathPolygons(smoothPath(part.points))[0]!, point);
+      trunk ||= inside(shape, point);
     } else if (part.kind === "solid" && part.tag !== "leg" && part.tag !== "joined") {
-      if (inside(pathPolygons(smoothPath(part.points))[0]!, point)) trunk = false;
+      if (inside(shape, point)) trunk = false;
     } else if (part.kind === "eye" && Math.hypot(point.x - part.x, point.y - part.y) < part.r) {
       trunk = false;
     }
@@ -140,7 +148,7 @@ function offTrunk(species: RigSpecies, artStyle: ArtStyle): string[] {
       );
       // The parcel squashes the Cat, so its trunk moves too.
       const posed = clipboard === undefined ? rig : { ...rig, squash: rig.squash + 0.18 };
-      const parts = screenParts(species, artStyle, posed);
+      const parts = outlines(screenParts(species, artStyle, posed));
       const { shown, cut } = drawn(painting, labelPoints(painting, artStyle));
       const bad = shown.filter((point) => !onTrunk(parts, point));
       if (bad.length > 0) out.push(`${species}/${artStyle} #${index}: ${bad.length} points off the trunk`);
@@ -195,7 +203,7 @@ describe("label fit", () => {
     }
   });
 
-  it("keeps the rigged label on the trunk in every species, style, state and turn", { timeout: 180_000 }, () => {
+  it("keeps the rigged label on the trunk in every species, style, state and turn", { timeout: 120_000 }, () => {
     const failures = RIG_SPECIES.flatMap((species) =>
       (["anime", "clay", "scifi", "watercolor", "oil"] as const).flatMap((artStyle) => offTrunk(species, artStyle)),
     );
