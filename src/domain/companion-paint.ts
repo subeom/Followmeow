@@ -37,6 +37,7 @@ import {
   type Screen,
   type StylePainter,
 } from "./paint-common";
+import { WATERCOLOR_PAINTER } from "./paint-watercolor";
 
 export type Gradient = Readonly<{
   x0: number;
@@ -857,7 +858,9 @@ export type PaintOptions = Readonly<{
 }>;
 
 // Styles painted from their own files; the others are drawn below.
-const PAINTERS: Readonly<Partial<Record<ArtStyle, StylePainter>>> = {};
+const PAINTERS: Readonly<Partial<Record<ArtStyle, StylePainter>>> = {
+  watercolor: WATERCOLOR_PAINTER,
+};
 
 function warpScene(scene: Scene, warp: (point: Vertex) => Vertex): Scene {
   return {

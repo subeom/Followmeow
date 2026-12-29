@@ -62,6 +62,17 @@ export const GAG_THEMES: Readonly<Record<ArtStyleChoice, Theme>> = Object.freeze
     key: "#D8CFC0",
     light: "#9BC59D",
   },
+  watercolor: {
+    ...CLASSIC,
+    ink: "#3f4579",
+    width: 0.4,
+    paper: "rgba(251,246,234,0.92)",
+    accent: "rgba(86,122,214,0.82)",
+    box: "rgba(196,142,94,0.82)",
+    boxShade: "rgba(150,96,70,0.85)",
+    fish: "rgba(96,168,214,0.8)",
+    star: "rgba(242,196,84,0.9)",
+  },
   scifi: {
     ink: "#9FF3FF",
     width: 0.45,

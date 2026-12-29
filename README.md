@@ -7,7 +7,7 @@ On macOS, it appears in the menu bar, not the Dock or app switcher.
 The classic Cat is the default; its seated idle art is synchronized from
 Deskflow v2.0.32 and its walk and gallop are Followmeow's own drawing. The Cat
 and ten original companions can also be drawn by a local procedural rig in
-three animation styles (anime/manga, claymation and sci-fi hologram); Copilot
+anime/manga, claymation, sci-fi hologram or watercolor styles; Copilot
 has its own art. No Deskflow native runtime or external artwork is loaded. The
 Release app icon uses an original 1024 x 1024 metaphysical cat/orbit
 composition; source and license provenance are preserved under `artwork/icon/`.
@@ -51,7 +51,7 @@ animation style, drawn flat at icon size. Use the tray icon to:
 
 - enable or disable the cat;
 - switch Companion style: `Cat`, `Copilot (2026)`, Fox, Bunny, Penguin, Owl, Dragon, Robot, Ghost, Jellyfish, Axolotl, or Hummingbird; Cat remains the default;
-- switch Animation style (every companion but Copilot): Classic Cat (default, Cat only), Anime / Manga, Claymation, or Sci-Fi Hologram. Other companions show Anime / Manga while Classic is selected;
+- switch Animation style (every companion but Copilot): Classic Cat (default, Cat only), Anime / Manga, Claymation, Sci-Fi Hologram, or Watercolor. Other companions show Anime / Manga while Classic is selected;
 - use `Copilot (2026)` with official Thinking/Planning/Retrieval gestures, playful walk/run choreography, center `한`/`A`, and a synced menu bar icon;
 - choose automatic or manual torso labeling;
 - choose follow speed;
@@ -139,11 +139,13 @@ canvas in the overlay, with no sprite sheets, images or third-party artwork:
   robot march, jellyfish pulse, axolotl swim, hummingbird hover).
 - `src/domain/companion-turn.ts` projects three-quarter and front poses, so a
   turn shows the face instead of squashing the side pose.
-- `src/domain/companion-paint.ts` turns one rig into three styles that differ
+- `src/domain/companion-paint.ts` turns one rig into styles that differ
   in shape, shading, effects and timing: clay (12 fps stop motion, soft
   lighting, thumbed surface), anime (ink line, cel shading, held key poses,
   effect marks) and sci-fi (faceted hologram armor, visor eyes, thrusters,
-  servo easing). Small sizes get bolder lines, larger eyes and a larger label.
+  servo easing). `src/domain/paint-watercolor.ts` paints washes on paper with
+  wandering, bleeding edges and a jelly wobble that leaves the paws planted.
+  Small sizes get bolder lines, larger eyes and a larger label.
 
 The renderer runs its own animation loop only while one of these companions is
 visible; idle redraws are limited to about 25 per second.

@@ -45,7 +45,7 @@ export const COMPANION_LABELS: Readonly<
   hummingbird: "Hummingbird",
 });
 
-export const ART_STYLES = ["anime", "clay", "scifi"] as const;
+export const ART_STYLES = ["anime", "clay", "scifi", "watercolor"] as const;
 
 export type ArtStyle = (typeof ART_STYLES)[number];
 
@@ -60,6 +60,7 @@ export const ART_STYLE_LABELS: Readonly<Record<ArtStyleChoice, string>> =
     anime: "Anime / Manga",
     clay: "Claymation",
     scifi: "Sci-Fi Hologram",
+    watercolor: "Watercolor",
   });
 
 // The rig style a companion is drawn in, or null when it uses its own art.

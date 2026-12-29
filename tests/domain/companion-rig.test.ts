@@ -9,11 +9,13 @@ import {
 } from "../../src/domain/companion-art";
 import {
   CompanionAnimator,
+  stillRig,
   type MotionInput,
   type Rig,
 } from "../../src/domain/companion-motion";
 import { paintCompanion, turnYaw } from "../../src/domain/companion-paint";
-import type { Scene } from "../../src/domain/companion-parts";
+import { GROUND_Y, type Scene } from "../../src/domain/companion-parts";
+import { jellyWarp } from "../../src/domain/paint-watercolor";
 import { buildScene } from "../../src/domain/companion-species";
 import { buildTurnScene } from "../../src/domain/companion-turn";
 import { groundSpeed } from "../../src/renderer/companion-canvas";
@@ -190,7 +192,9 @@ describe("rigged companions", () => {
               frame % 4 === 0 ? scenes(species, rig) : [buildScene(species, rig)];
             for (const part of poses.flatMap((scene) => scene.parts)) {
               if (part.kind === "eye") continue;
-              for (const { x, y } of part.points) {
+              for (const point of part.points) {
+                const { x, y } =
+                  artStyle === "watercolor" ? jellyWarp(point, rig) : point;
                 // The painter scales by 0.92 about (15, 26).
                 const px = 15 + (x - 15) * 0.92;
                 const py = 26 + (y - 26) * 0.92;
@@ -251,7 +255,20 @@ describe("rigged companions", () => {
     expect(groundSpeed([], 0)).toBe(0);
   });
 
-  it("draws three different shapes, not recolours", () => {
+  it("quakes watercolor like jelly while the paws stay planted", () => {
+    const animator = new CompanionAnimator("cat", "watercolor");
+    const rig = run(animator, input("walk", 40), 0.5);
+    const paw = { x: 12, y: GROUND_Y };
+    const ear = { x: 22, y: 6 };
+    expect(jellyWarp(paw, rig)).toEqual(paw);
+    expect(jellyWarp(ear, rig)).not.toEqual(
+      jellyWarp(ear, { ...rig, timeSec: rig.timeSec + 0.2 }),
+    );
+    // Reduce motion draws a still pose, which the jelly leaves alone.
+    expect(jellyWarp(ear, stillRig("cat", "idle", 0))).toEqual(ear);
+  });
+
+  it("draws different shapes, not recolours", () => {
     for (const species of RIG_SPECIES) {
       const animator = new CompanionAnimator(species, "anime");
       const rig = run(animator, input("walk", 40), 0.5);

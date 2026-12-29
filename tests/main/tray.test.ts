@@ -173,12 +173,14 @@ describe("tray menu model", () => {
       ["Anime / Manga", false, true],
       ["Claymation", true, true],
       ["Sci-Fi Hologram", false, true],
+      ["Watercolor", false, true],
     ]);
     expect(states("cat").map(([, checked, enabled]) => [checked, enabled]))
       .toEqual([
         [false, true],
         [false, true],
         [true, true],
+        [false, true],
         [false, true],
       ]);
     expect(styleItems("cat")[0]!.action).toEqual({
