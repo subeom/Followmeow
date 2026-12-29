@@ -16,11 +16,27 @@ import {
   buildScene,
   GROUND_Y,
   type Part,
-  type Role,
   type Scene,
   type Vertex,
 } from "./companion-species";
 import { buildTurnScene } from "./companion-turn";
+import {
+  bounds,
+  eyeMood,
+  justStopped,
+  mix,
+  n,
+  ngon,
+  noise,
+  oval,
+  polygon,
+  roleColor,
+  shifted,
+  smoothPath,
+  type Context,
+  type Screen,
+  type StylePainter,
+} from "./paint-common";
 
 export type Gradient = Readonly<{
   x0: number;
@@ -48,6 +64,8 @@ export type Painting = Readonly<{
   ops: readonly DrawOp[];
   label: Readonly<{ x: number; y: number }>;
   labelSurface: string;
+  // An outline behind the label, for styles without their own lettering.
+  labelHalo?: string;
   // The 한/A label grows a little at small sizes.
   glyphScale: number;
 }>;
@@ -74,26 +92,6 @@ export const SPECIES_PALETTES: Readonly<Record<RigSpecies, Palette>> = {
   hummingbird: { main: "#27b6a4", belly: "#effbf2", accent: "#7b6cf0", dark: "#16343a", glow: "#3dffd8" },
 };
 
-function rgb(hex: string): [number, number, number] {
-  return [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16)) as [
-    number,
-    number,
-    number,
-  ];
-}
-
-export function mix(from: string, to: string, amount: number): string {
-  const a = rgb(from);
-  const b = rgb(to);
-  return `#${a
-    .map((channel, i) =>
-      Math.round(channel + (b[i]! - channel) * amount)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-}
-
 // A chosen coat colour replaces the natural body colour but keeps the accents.
 // The Cat's coat also carries the 한/A colour, so its hologram glow follows it.
 export function companionPalette(
@@ -116,98 +114,6 @@ export function companionPalette(
     ...(artStyle === "scifi" ? { glow } : {}),
   };
 }
-
-function n(value: number): string {
-  return (Math.round(value * 100) / 100).toString();
-}
-
-function smoothPath(points: readonly Vertex[]): string {
-  const count = points.length;
-  const at = (i: number): Vertex => points[((i % count) + count) % count]!;
-  let path = `M ${n(at(0).x)} ${n(at(0).y)}`;
-  for (let i = 0; i < count; i += 1) {
-    const [before, from, to, after] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-    const out = from.sharp ? 0 : 1 / 6;
-    const into = to.sharp ? 0 : 1 / 6;
-    path +=
-      ` C ${n(from.x + (to.x - before.x) * out)} ${n(from.y + (to.y - before.y) * out)}` +
-      ` ${n(to.x - (after.x - from.x) * into)} ${n(to.y - (after.y - from.y) * into)}` +
-      ` ${n(to.x)} ${n(to.y)}`;
-  }
-  return `${path} Z`;
-}
-
-function polygon(points: readonly Vertex[], closed = true): string {
-  return `${points
-    .map((point, i) => `${i === 0 ? "M" : "L"} ${n(point.x)} ${n(point.y)}`)
-    .join(" ")}${closed ? " Z" : ""}`;
-}
-
-function oval(cx: number, cy: number, rx: number, ry = rx): string {
-  const k = 0.5523;
-  const p = (x: number, y: number): string => `${n(cx + x * rx)} ${n(cy + y * ry)}`;
-  return (
-    `M ${p(1, 0)} C ${p(1, k)} ${p(k, 1)} ${p(0, 1)}` +
-    ` C ${p(-k, 1)} ${p(-1, k)} ${p(-1, 0)}` +
-    ` C ${p(-1, -k)} ${p(-k, -1)} ${p(0, -1)}` +
-    ` C ${p(k, -1)} ${p(1, -k)} ${p(1, 0)} Z`
-  );
-}
-
-function ngon(cx: number, cy: number, rx: number, ry: number, sides: number): string {
-  return polygon(
-    Array.from({ length: sides }, (_unused, i) => ({
-      x: cx + Math.cos(((i + 0.5) / sides) * Math.PI * 2) * rx,
-      y: cy + Math.sin(((i + 0.5) / sides) * Math.PI * 2) * ry,
-    })),
-  );
-}
-
-function noise(seed: number): number {
-  const value = Math.sin(seed * 12.9898) * 43758.5453;
-  return value - Math.floor(value);
-}
-
-function bounds(points: readonly Vertex[]): {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-} {
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
-}
-
-function shifted(points: readonly Vertex[], dx: number, dy: number): Vertex[] {
-  return points.map((point) => ({ ...point, x: point.x + dx, y: point.y + dy }));
-}
-
-function roleColor(palette: Palette, role: Role): string {
-  switch (role) {
-    case "main":
-      return palette.main;
-    case "far":
-      return mix(palette.main, palette.dark, 0.3);
-    case "belly":
-      return palette.belly;
-    case "accent":
-      return palette.accent;
-    case "accentFar":
-      return mix(palette.accent, palette.dark, 0.3);
-    case "dark":
-      return palette.dark;
-  }
-}
-
-type Screen = Readonly<{
-  x: (value: number) => number;
-  y: (value: number) => number;
-  point: (point: Vertex) => Vertex;
-  direction: 1 | -1;
-}>;
 
 // Leaves headroom for stretch and follow-through, anchored on the ground.
 export const FIT = 0.92;
@@ -257,53 +163,6 @@ function mirrorParts(parts: readonly Part[], screen: Screen): Part[] {
       ...(part.joints === undefined ? {} : { joints: part.joints.map(screen.point) }),
     };
   });
-}
-
-type Context = Readonly<{
-  ops: DrawOp[];
-  palette: Palette;
-  rig: Rig;
-  scene: Scene;
-  screen: Screen;
-  flat: boolean;
-  bold: number;
-}>;
-
-type EyeMood = "open" | "wide" | "happy" | "focused" | "sleep";
-
-// The relieved "just arrived" beat ends as soon as the companion moves again.
-function justStopped(rig: Rig): boolean {
-  return rig.stoppedAgo < 0.9 && rig.moveWeight < 0.5;
-}
-
-function eyeMood(rig: Rig): EyeMood {
-  if (rig.startledAgo < 0.6) {
-    return "wide";
-  }
-  if (rig.idleFor > 14) {
-    return "sleep";
-  }
-  if (justStopped(rig)) {
-    return "happy";
-  }
-  return rig.runWeight > 0.6 ? "focused" : "open";
-}
-
-function contactShadow(context: Context, color: string, alpha: number): void {
-  const { rig, ops, screen } = context;
-  const height = context.scene.feet.length === 0 || context.scene.airborne ? 0.7 : 1;
-  const width = (8.5 - rig.squash * -6) * height;
-  for (const [scale, strength] of [
-    [1.15, 0.45],
-    [0.85, 0.7],
-  ] as const) {
-    ops.push({
-      kind: "fill",
-      path: oval(screen.x(14.5), GROUND_Y + 0.6, width * scale, 1.25 * scale * height),
-      color,
-      alpha: alpha * strength,
-    });
-  }
 }
 
 // ---------------------------------------------------------------- clay
@@ -491,6 +350,23 @@ function clayEffects(context: Context): void {
 // ---------------------------------------------------------------- anime
 
 const INK = "#211a2c";
+
+function contactShadow(context: Context, color: string, alpha: number): void {
+  const { rig, ops, screen } = context;
+  const height = context.scene.feet.length === 0 || context.scene.airborne ? 0.7 : 1;
+  const width = (8.5 - rig.squash * -6) * height;
+  for (const [scale, strength] of [
+    [1.15, 0.45],
+    [0.85, 0.7],
+  ] as const) {
+    ops.push({
+      kind: "fill",
+      path: oval(screen.x(14.5), GROUND_Y + 0.6, width * scale, 1.25 * scale * height),
+      color,
+      alpha: alpha * strength,
+    });
+  }
+}
 
 // Below about full size, inking the whole silhouette first and filling on top
 // leaves one bold contour instead of a tangle of inner lines.
@@ -980,6 +856,37 @@ export type PaintOptions = Readonly<{
   flat?: boolean;
 }>;
 
+// Styles painted from their own files; the others are drawn below.
+const PAINTERS: Readonly<Partial<Record<ArtStyle, StylePainter>>> = {};
+
+function warpScene(scene: Scene, warp: (point: Vertex) => Vertex): Scene {
+  return {
+    ...scene,
+    parts: scene.parts.map((part) => {
+      if (part.kind === "eye") {
+        const moved = warp({ x: part.x, y: part.y });
+        return { ...part, x: moved.x, y: moved.y };
+      }
+      const points = part.points.map(warp);
+      return part.kind === "solid" && part.joints !== undefined
+        ? { ...part, points, joints: part.joints.map(warp) }
+        : { ...part, points };
+    }),
+    label: warp(scene.label),
+    crown: warp(scene.crown),
+    tail: warp(scene.tail),
+    ...(scene.anchors === undefined
+      ? {}
+      : {
+          anchors: {
+            mouth: warp(scene.anchors.mouth),
+            face: warp(scene.anchors.face),
+            saddle: warp(scene.anchors.saddle),
+          },
+        }),
+  };
+}
+
 export function paintCompanion(options: PaintOptions): Painting {
   const { species, artStyle, clipboard } = options;
   const flat = options.flat ?? false;
@@ -996,8 +903,13 @@ export function paintCompanion(options: PaintOptions): Painting {
   const bold = flat ? 1 : boldness(options.pixelsPerUnit ?? 3);
   const palette = companionPalette(species, options.coat ?? null, artStyle);
   const yaw = turnYaw(rig.facing, artStyle);
-  const scene =
+  const painter = PAINTERS[artStyle];
+  const posed =
     yaw > 0 ? buildTurnScene(species, rig, yaw) : buildScene(species, rig);
+  const scene =
+    painter?.warp === undefined
+      ? posed
+      : warpScene(posed, (point) => painter.warp!(point, rig));
   const screen = screenFor(rig);
   const parts = mirrorParts(scene.parts, screen);
   const context: Context = {
@@ -1011,7 +923,9 @@ export function paintCompanion(options: PaintOptions): Painting {
   };
 
   if (!flat) {
-    if (artStyle === "clay") {
+    if (painter !== undefined) {
+      painter.backdrop(context);
+    } else if (artStyle === "clay") {
       contactShadow(context, "#2a1a24", 0.34);
     } else if (artStyle === "anime") {
       contactShadow(context, INK, 0.22);
@@ -1033,28 +947,34 @@ export function paintCompanion(options: PaintOptions): Painting {
   if (props !== null && yaw > 0) {
     paintParcel(context, props);
   }
-  if (artStyle === "anime" && bold > 0.5 && !flat) {
-    parts.forEach((part) => inkSilhouette(context, part));
-  }
-  if (artStyle === "clay" && bold > 0.5 && !flat) {
-    parts.forEach((part, index) => claySilhouette(context, part, index));
-  }
-  let torsoInked = false;
-  parts.forEach((part, index) => {
-    if (artStyle === "clay") {
-      paintClayPart(context, part, index);
-    } else if (artStyle === "anime") {
-      if (!torsoInked && isTorso(part) && bold <= 0.5 && !flat) {
-        torsoInked = true;
-        parts.filter(isTorso).forEach((torso) => inkSilhouette(context, torso));
-      }
-      paintAnimePart(context, part);
-    } else {
-      paintScifiPart(context, part);
+  if (painter !== undefined) {
+    painter.parts(context);
+  } else {
+    if (artStyle === "anime" && bold > 0.5 && !flat) {
+      parts.forEach((part) => inkSilhouette(context, part));
     }
-  });
+    if (artStyle === "clay" && bold > 0.5 && !flat) {
+      parts.forEach((part, index) => claySilhouette(context, part, index));
+    }
+    let torsoInked = false;
+    parts.forEach((part, index) => {
+      if (artStyle === "clay") {
+        paintClayPart(context, part, index);
+      } else if (artStyle === "anime") {
+        if (!torsoInked && isTorso(part) && bold <= 0.5 && !flat) {
+          torsoInked = true;
+          parts.filter(isTorso).forEach((torso) => inkSilhouette(context, torso));
+        }
+        paintAnimePart(context, part);
+      } else {
+        paintScifiPart(context, part);
+      }
+    });
+  }
   if (!flat) {
-    if (artStyle === "clay") {
+    if (painter !== undefined) {
+      painter.effects(context);
+    } else if (artStyle === "clay") {
       clayEffects(context);
     } else if (artStyle === "anime") {
       animeEffects(context);
@@ -1081,7 +1001,10 @@ export function paintCompanion(options: PaintOptions): Painting {
   return {
     ops: context.ops,
     label,
-    labelSurface: artStyle === "scifi" ? "#0b1324" : palette.belly,
+    labelSurface:
+      painter?.labelSurface(palette) ??
+      (artStyle === "scifi" ? "#0b1324" : palette.belly),
+    ...(painter === undefined ? {} : { labelHalo: painter.labelHalo }),
     glyphScale: 1 + 0.18 * bold,
   };
 }
@@ -1129,6 +1052,10 @@ export class PoseSampler {
   private heldTick = -1;
 
   sample(rig: Rig, artStyle: ArtStyle): Rig {
+    // Painted styles move continuously rather than holding drawings.
+    if (PAINTERS[artStyle] !== undefined) {
+      return rig;
+    }
     if (artStyle === "scifi") {
       const quarter = rig.phase * 4;
       const within = Math.min(1, (quarter % 1) * 1.35);

@@ -288,7 +288,12 @@ function drawGlyphs(
     context.textBaseline = "middle";
     const { x, y } = painting.label;
     const at = y + 0.25;
-    if (input.artStyle === "anime") {
+    if (painting.labelHalo !== undefined) {
+      context.strokeStyle = painting.labelHalo;
+      context.lineWidth = 1.2;
+      context.lineJoin = "round";
+      context.strokeText(text, x, at);
+    } else if (input.artStyle === "anime") {
       context.strokeStyle = "#ffffff";
       context.lineWidth = 1.3;
       context.lineJoin = "round";
