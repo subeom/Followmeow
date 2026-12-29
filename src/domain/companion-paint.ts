@@ -39,6 +39,24 @@ import {
   type StylePainter,
 } from "./paint-common";
 import { modelCatAsset } from "./model-cat-asset";
+import {
+  ANIME_HALO_WIDTH,
+  blockLine,
+  blockOps,
+  blockShape,
+  circle,
+  CLAY_LIP,
+  fillCells,
+  fitLabel,
+  HALO_WIDTH,
+  labelFootprint,
+  outline,
+  PANEL_PAD,
+  type Footprint,
+  type LabelPlacement,
+  type LabelRegion,
+  type LabelStabilizer,
+} from "./label-fit";
 import { OIL_PAINTER } from "./paint-oil";
 import { paintModelCat, type ModelCatJob } from "./paint-model-cat";
 import { paintPhoto } from "./paint-photo";
@@ -72,6 +90,7 @@ export type Painting = Readonly<{
   // A ray-marched layer over the ops, with more ops drawn on top of it.
   raster?: PhotoScene | ModelCatJob;
   overlay?: readonly DrawOp[];
+  // Where the 한/A label would like to sit; placeLabel fits it to the body.
   label: Readonly<{ x: number; y: number }>;
   labelSurface: string;
   // An outline behind the label, for styles without their own lettering.
@@ -79,6 +98,15 @@ export type Painting = Readonly<{
   labelHaloWidth?: number;
   // The 한/A label grows a little at small sizes.
   glyphScale: number;
+  // The body the label must stay on, and the label's size at full strength.
+  labelRegion: LabelRegion;
+  labelFootprint: Footprint;
+  // The glow of the hologram's chest display behind the label.
+  labelPanel?: string;
+  // Set by placeLabel: the shrink, the clip and the chest display.
+  labelScale?: number;
+  labelClip?: string;
+  labelOps?: readonly DrawOp[];
 }>;
 
 export type Palette = Readonly<{
@@ -1011,20 +1039,15 @@ export function paintCompanion(options: PaintOptions): Painting {
   }
 
   const label = screen.point(scene.label);
-  if (artStyle === "scifi") {
-    // Chest display behind the 한/A label.
-    const panel = ngon(label.x, label.y, 3.7, 3.3, 8);
-    context.ops.push(
-      { kind: "fill", path: panel, color: "#0b1324" },
-      { kind: "stroke", path: panel, color: palette.glow, width: 0.35, alpha: 0.85 },
-    );
-  }
+  // Props drawn over the companion; the label keeps clear of them.
+  const carried = context.ops.length;
   if (props !== null) {
     if (yaw === 0) {
       paintParcel(context, props);
     }
     paintHeldProps(context, props);
   }
+  const glyphScale = 1 + 0.18 * bold;
   return {
     ops: context.ops,
     label,
@@ -1032,8 +1055,93 @@ export function paintCompanion(options: PaintOptions): Painting {
       painter?.labelSurface(palette) ??
       (artStyle === "scifi" ? "#0b1324" : palette.belly),
     ...(painter === undefined ? {} : { labelHalo: painter.labelHalo }),
-    glyphScale: 1 + 0.18 * bold,
+    glyphScale,
+    labelRegion: partsRegion(parts, context.ops.slice(carried)),
+    labelFootprint:
+      painter !== undefined
+        ? labelFootprint(glyphScale, HALO_WIDTH / 2)
+        : artStyle === "anime"
+          ? labelFootprint(glyphScale, ANIME_HALO_WIDTH / 2)
+          : artStyle === "clay"
+            ? labelFootprint(glyphScale, 0, CLAY_LIP)
+            : labelFootprint(glyphScale, PANEL_PAD),
+    ...(artStyle === "scifi" ? { labelPanel: palette.glow } : {}),
   };
+}
+
+// Outlines drawn around the parts over the body.
+const COVER_RIM = 0.4;
+
+// What of a leg reads as leg: a limb from its knee down, a paw or talons whole.
+// The haunch and the upper leg run into the trunk.
+function legCover(part: Extract<Part, { kind: "solid" }>): readonly Vertex[] | null {
+  if (part.form === "blob") return null;
+  if (part.form === "limb" && (part.joints?.length ?? 0) > 2) return part.points.slice(2, -1);
+  return part.points;
+}
+
+// The trunk as drawn, clear of whatever is drawn over it: the head, tail, lower
+// legs, arms, face and clipboard props. Folded wings and necks run into the
+// trunk, so they neither widen it nor keep the label off it.
+function partsRegion(parts: readonly Part[], props: readonly DrawOp[]): LabelRegion {
+  return (cells) => {
+    for (const part of parts) {
+      if (part.kind === "eye") {
+        blockShape(cells, circle(part.x, part.y, part.r), COVER_RIM);
+      } else if (part.kind === "line") {
+        blockLine(cells, part.points, part.width);
+      } else if (part.tag === "torso" || part.tag === "core") {
+        fillCells(cells, outline(part.points), 0);
+      } else if (part.tag !== "joined") {
+        const cover = part.tag === "leg" ? legCover(part) : part.points;
+        if (cover !== null) blockShape(cells, outline(cover), COVER_RIM);
+      }
+    }
+    blockOps(cells, props);
+  };
+}
+
+// Fits the label, its chest display included, to the companion's body; a
+// stabilizer keeps it steady from the rig's frame to frame.
+export function placeLabel(painting: Painting, stabilizer?: LabelStabilizer, rig?: Pick<Rig, "timeSec" | "facing">): Painting {
+  const { labelRegion: region, label: anchor, labelFootprint: footprint } = painting;
+  const at =
+    stabilizer === undefined || rig === undefined
+      ? fitLabel(region, anchor, footprint)
+      : stabilizer.place(region, anchor, footprint, rig.timeSec, Math.abs(rig.facing) < 0.99);
+  return {
+    ...painting,
+    label: { x: at.x, y: at.y },
+    labelScale: at.scale,
+    labelClip: at.clip,
+    ...(painting.labelPanel === undefined
+      ? {}
+      : { labelOps: chestDisplay(at, footprint, painting.labelPanel) }),
+  };
+}
+
+// The hologram's chest display around the glyph, its corners cut.
+function chestDisplay(at: LabelPlacement, footprint: Footprint, glow: string): DrawOp[] {
+  const s = at.scale;
+  const x = at.x + footprint.dx * s;
+  const y = at.y + footprint.dy * s;
+  const w = (footprint.halfW - 0.175) * s;
+  const h = (footprint.halfH - 0.175) * s;
+  const cut = 0.7 * s;
+  const path = polygon([
+    { x: x - w + cut, y: y - h },
+    { x: x + w - cut, y: y - h },
+    { x: x + w, y: y - h + cut },
+    { x: x + w, y: y + h - cut },
+    { x: x + w - cut, y: y + h },
+    { x: x - w + cut, y: y + h },
+    { x: x - w, y: y + h - cut },
+    { x: x - w, y: y - h + cut },
+  ]);
+  return [
+    { kind: "fill", path, color: "#0b1324" },
+    { kind: "stroke", path, color: glow, width: 0.35, alpha: 0.85 },
+  ];
 }
 
 // The Cat's clipboard comedy props, outlined like the classic ones.

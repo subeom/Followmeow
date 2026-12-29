@@ -530,23 +530,25 @@ export function drawCatSkeleton(skeleton: CatSkeleton): CatArtwork {
     ]),
   ];
   // A fore paw tucked under the belly would otherwise melt into the hind leg.
+  const tuckedPaw: CatPathCommand[] = [];
   if (nearFront.paw[1] > GROUND + 2.8 && nearFront.paw[0] < sx - 0.5) {
     const [px, py] = nearFront.paw;
-    detail.push(
-      ...rearEdge(nearFront.joint, 0.82, nearFront.paw, 0.78),
-      ...open([
-        [px - 1.25, py + 0.15],
-        [px - 1.2, py - 1],
-        [px + 0.9, py - 1.2],
-        [px + 1.45, py + 0.1],
-      ]),
-    );
+    const top = open([
+      [px - 1.25, py + 0.15],
+      [px - 1.2, py - 1],
+      [px + 0.9, py - 1.2],
+      [px + 1.45, py + 0.1],
+    ]);
+    detail.push(...rearEdge(nearFront.joint, 0.82, nearFront.paw, 0.78), ...top);
+    tuckedPaw.push(...top, { type: "close" });
   }
   const labelX = 14.8;
   const labelY = middle + 0.8;
   return Object.freeze({
     near,
     far,
+    torso,
+    cover: [...skull, ...nearEar, ...tuckedPaw],
     silhouetteBounds: bounds([...near, ...far]),
     languageBounds: Object.freeze({ x: labelX - 4.5, y: labelY - 4, width: 9, height: 8 }),
     drawn: Object.freeze({

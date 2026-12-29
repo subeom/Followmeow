@@ -32,6 +32,10 @@ export type CatRect = Readonly<{
 export type CatArtwork = Readonly<{
   near: readonly CatPathCommand[];
   far: readonly CatPathCommand[];
+  // The trunk alone, where the 한/A label goes, and what of the rest is drawn
+  // over it: the head, and a paw tucked under the belly.
+  torso: readonly CatPathCommand[];
+  cover: readonly CatPathCommand[];
   silhouetteBounds: CatRect;
   languageBounds: CatRect;
   // Drawn poses also carry their muscle lines and where their parts are.
@@ -87,15 +91,41 @@ const kCatIdleRearFarCommands = Object.freeze([
   Object.freeze({ type: "close" }),
 ] as const);
 
+// The rear view's tail and paws overlap the bottom of the body, outlined.
+const [kCatIdleRearTail = [], , ...kCatIdleRearPaws] = kCatIdleRearNearCommands.reduce<CatPathCommand[][]>(
+  (paths, command) => {
+    if (command.type === "move") paths.push([]);
+    paths.at(-1)?.push(command);
+    return paths;
+  },
+  [],
+);
+
+// The rear view's trunk: the body below the neck line, inside the outline above.
+const kCatIdleRearTorsoCommands = Object.freeze([
+  Object.freeze({ type: "move", x: 11, y: 5 }),
+  Object.freeze({ type: "cubic", x1: 8.8, y1: 4.5, x2: 7.5, y2: 6, x: 7.8, y: 8.6 }),
+  Object.freeze({ type: "cubic", x1: 8, y1: 10.6, x2: 9.2, y2: 12.5, x: 10.2, y: 14.2 }),
+  Object.freeze({ type: "line", x: 20.1, y: 14.2 }),
+  Object.freeze({ type: "cubic", x1: 21.1, y1: 12.5, x2: 22.1, y2: 10.6, x: 22.2, y: 8.6 }),
+  Object.freeze({ type: "cubic", x1: 22.5, y1: 6, x2: 21.2, y2: 4.5, x: 19, y: 5 }),
+  Object.freeze({ type: "cubic", x1: 17.8, y1: 4.1, x2: 16.7, y2: 4.3, x: 15.2, y: 5.1 }),
+  Object.freeze({ type: "cubic", x1: 13.7, y1: 4.2, x2: 12.4, y2: 4.2, x: 11, y: 5 }),
+  Object.freeze({ type: "close" }),
+] as const);
+
 function artwork(
   near: readonly CatPathCommand[],
   far: readonly CatPathCommand[],
+  torso: readonly CatPathCommand[],
   silhouetteBounds: CatRect,
   languageBounds: CatRect,
 ): CatArtwork {
   return Object.freeze({
     near,
     far,
+    torso,
+    cover: [...kCatIdleRearTail, ...kCatIdleRearPaws.flat()],
     silhouetteBounds: Object.freeze(silhouetteBounds),
     languageBounds: Object.freeze(languageBounds),
   });
@@ -104,6 +134,7 @@ function artwork(
 const idleArtwork = artwork(
   kCatIdleRearNearCommands,
   kCatIdleRearFarCommands,
+  kCatIdleRearTorsoCommands,
   { x: 2.7, y: 3.8, width: 19.8, height: 17.4 },
   { x: 10.5, y: 7, width: 9, height: 8 },
 );

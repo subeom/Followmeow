@@ -43,6 +43,13 @@ Followmeow does not read text fields, key events, keycodes, clipboard data,
 Accessibility values, or application content. It requires no Accessibility or
 Screen Recording permission and makes no network request.
 
+In the overlay and the menu bar icon, every look keeps the letter inside its
+torso, off the head, paws, tail, clipboard props and background
+(`src/domain/label-fit.ts`). Upper legs, necks and folded wings count as torso.
+The letter keeps its usual size where there is room and shrinks where there is
+not: small Realistic animals and the 3D Cat get small letters, and a turn seen
+head-on can hide it for an instant.
+
 ## Controls
 
 The menu bar / system tray icon renders the selected companion at `@1x` and
@@ -114,8 +121,8 @@ shoulders and hips and a swaying tail at 2.4 cycles per second, and a gallop
 with stretched and gathered suspension at 3.2. Stopping sits the drawn Cat down
 before it turns away into the rear view. The pursuit speed outruns what these
 short legs can cover, so planted paws still glide a little. Latin and Korean
-body colors remain distinct. `A` and `한` are clipped SVG text inside the Cat
-silhouette and 8 x 7 language target; the glyph stays upright while the body
+body colors remain distinct. `A` and `한` are SVG text fitted and clipped to the
+Cat's trunk, at most 8 x 7 units; the glyph stays upright while the body
 mirrors and leans. At 50% the complete overlay is 33 x 31 DIP with Deskflow's
 1.1 source scale. The rigged Cat keeps the 한/A coat colour, the startle and the
 clipboard props, and sits down when it rests.

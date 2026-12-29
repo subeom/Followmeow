@@ -7,14 +7,17 @@
 import type { RigSpecies } from "./companion-art";
 import { GAITS, type FootPose, type Rig } from "./companion-motion";
 import {
+  asLeg,
   blob,
   bodyTransform,
   clamp,
+  core,
   ease,
   eye,
   frac,
   GROUND_Y,
   identity,
+  joined,
   limb,
   line,
   mixNumber,
@@ -77,7 +80,7 @@ function leg(
       [ankle.x - 0.1, ankle.y, r * 0.95],
       [ankle.x + paw, ankle.y + r * 0.1, r * 0.8],
     ]),
-  ];
+  ].map(asLeg);
 }
 
 type Builder = (rig: Rig) => Scene;
@@ -229,7 +232,7 @@ function cat(rig: Rig): Scene {
     ),
     ...(arch > 0.2
       ? [
-          shape(t, "main", [
+          core(shape(t, "main", [
             [8.6, 16.4],
             [10, 13.4 - arch * 1.4, 1],
             [11.6, 15.2],
@@ -238,7 +241,7 @@ function cat(rig: Rig): Scene {
             [17, 13.4 - arch * 1.2, 1],
             [17.6, 17],
             [12, 18],
-          ]),
+          ])),
         ]
       : []),
     ...leg(t, "main", at(11, 13), at(20.8, 22.2), paws[2]!, at(0.9, -0.6), 1.15, 1),
@@ -441,7 +444,7 @@ function bunny(rig: Rig): Scene {
         [hindFoot.x + foot - air * 1.8, hindFoot.y - 1 + air * 0.8, 1.05],
         [hindFoot.x + foot + 2.8 - air * 2.4, hindFoot.y - 1 + air * 1.4, 1],
       ]),
-    ];
+    ].map(asLeg);
   };
   const ear = (role: Role, x: number, phase: number): Part =>
     limb(head, role, [
@@ -461,7 +464,7 @@ function bunny(rig: Rig): Scene {
     torso(blob(t, "main", 12.6, 19.4, 6.4, 5)),
     torso(blob(t, "belly", 14.2, 20.2, 4.6, 3.8)),
     ...leg(t, "main", 18, 21, frontFoot, -0.2, 1.05, 0.9),
-    blob(t, "main", 9.6, 21.2, 2.9, 2.8),
+    asLeg(blob(t, "main", 9.6, 21.2, 2.9, 2.8)),
     ...hindLeg("main", 10, 0),
     blob(head, "main", 20, 12.6, 5.3, 4.8),
     ear("main", 20.6, 1),
@@ -513,7 +516,7 @@ function penguin(rig: Rig): Scene {
   const far = footOf("penguin", rig, 1);
   const kick = Math.sin(rig.timeSec * 16) * slide;
   const webbed = (role: Role, foot: FootPose, k: number): Part =>
-    limb(identity, role, [
+    asLeg(limb(identity, role, [
       [
         foot.x - 1 - slide * (foot.x - 6.5),
         foot.y - 0.95 - slide * (1.6 - k),
@@ -524,7 +527,7 @@ function penguin(rig: Rig): Scene {
         foot.y - 0.85 - slide * (1.8 - k),
         0.8,
       ],
-    ]);
+    ]));
   const flap =
     Math.sin(rig.phase * TAU + 0.6) * 1.2 * move +
     Math.sin(rig.timeSec * 2) * 0.4 * (1 - rig.moveWeight) +
@@ -539,8 +542,8 @@ function penguin(rig: Rig): Scene {
       [23 + flap * 0.4 - slide * 10, 21 - flap * 1.4 - slide * 2 + paddle, 0.5],
     ]),
     // Sliding on the belly draws the body out long and narrow.
-    blob(t, "main", 15, 18 - slide, 6.6 - slide * 1.8, 7 + slide * 1.6),
-    blob(t, "belly", 16.4 - slide * 0.6, 19.4 - slide, 4.9 - slide * 1.2, 5.3 + slide * 1.2),
+    core(blob(t, "main", 15, 18 - slide, 6.6 - slide * 1.8, 7 + slide * 1.6)),
+    core(blob(t, "belly", 16.4 - slide * 0.6, 19.4 - slide, 4.9 - slide * 1.2, 5.3 + slide * 1.2)),
     webbed("accent", near, -kick),
     blob(head, "main", 16, 10.6 - slide * 2.2, 5.3, 5),
     blob(head, "belly", 18, 11.4 - slide * 2.2, 3.2, 3.3),
@@ -550,11 +553,11 @@ function penguin(rig: Rig): Scene {
       [19.6, 14 - slide * 2.2],
     ]),
     eye(head, 18.6, 9.9 - slide * 2.2, 1.05),
-    limb(t, "main", [
+    joined(limb(t, "main", [
       [10.6, 15, 1.9],
       [8 - flap * 0.5 - slide * 0.5, 19.4 - flap + slide * 1.5 - paddle, 1.6],
       [7.2 - flap * 0.9, 22.4 - flap * 1.6 + slide * 2 - paddle * 1.4, 0.6],
-    ]),
+    ])),
   ];
   return {
     parts,
@@ -611,7 +614,7 @@ function owl(rig: Rig): Scene {
         [x + 1, y - 0.4],
         [x + 2.2, y + 0.25, 1],
       ]),
-    ];
+    ].map(asLeg);
   };
   const raise =
     fly * (4 + beat * 4) +
@@ -619,7 +622,7 @@ function owl(rig: Rig): Scene {
     rig.twitch * 1.2;
   // Folded wings are darker than the body and stop above the legs.
   const wing = (x: number, spread: number): Part =>
-    shape(t, "far", [
+    joined(shape(t, "far", [
       [x + 4.6, 14.8],
       [x + 1, 15.4 - raise * 0.4],
       [x - 4.6 - spread, 20 - raise * 1.3, 1],
@@ -629,7 +632,7 @@ function owl(rig: Rig): Scene {
       [x - 0.4, 22.6 - raise * 0.5, 1],
       [x + 3.2, 20 - raise * 0.2],
       [x + 5.4, 17.4],
-    ]);
+    ]));
   const tufts = rig.dragX * 0.3 + rig.twitch * 0.6;
   const parts: Part[] = [
     wing(17, -fly * 1.5),
@@ -641,8 +644,8 @@ function owl(rig: Rig): Scene {
       [9 + rig.dragX * 0.2, 24.4, 1],
       [12.6, 22.4],
     ]),
-    blob(t, "main", 14.4, 17.8, 5.8, 5.4),
-    blob(t, "belly", 16.1, 18.4, 4.2, 4.3),
+    core(blob(t, "main", 14.4, 17.8, 5.8, 5.4)),
+    core(blob(t, "belly", 16.1, 18.4, 4.2, 4.3)),
     ...leggy("accent", 16, near),
     // Horn-like tufts point out sideways, never straight up like cat ears.
     tagged(
@@ -834,7 +837,7 @@ function robot(rig: Rig): Scene {
         [foot.x + 3, foot.y - 0.1, 1],
         [foot.x - 1.5, foot.y - 0.1, 1],
       ]),
-    ];
+    ].map(asLeg);
   };
   const arm = (role: Role, x: number, angle: number): Part[] => {
     const bend = 0.35 + run * 1;
@@ -867,7 +870,7 @@ function robot(rig: Rig): Scene {
       [17.2, 13.4, 1],
       [14.4, 13.4, 1],
     ]),
-    shape(t, "main", [
+    core(shape(t, "main", [
       [10.8, 13.4],
       [13, 12.6, 1],
       [18.8, 12.6, 1],
@@ -876,19 +879,19 @@ function robot(rig: Rig): Scene {
       [18.4, 21.2, 1],
       [12.8, 21.2, 1],
       [11.2, 20.4],
-    ]),
-    shape(t, "belly", [
+    ])),
+    core(shape(t, "belly", [
       [12.2, 13.8, 1],
       [19.4, 13.8, 1],
       [19.4, 19.9, 1],
       [12.2, 19.9, 1],
-    ]),
-    shape(t, "far", [
+    ])),
+    core(shape(t, "far", [
       [12.8, 21, 1],
       [18.8, 21, 1],
       [17.8, 22.4],
       [13.8, 22.4],
-    ]),
+    ])),
     ...stride("main", 16.6, near),
     shape(head, "main", [
       [10.6, 5.4],
@@ -949,7 +952,7 @@ function ghost(rig: Rig): Scene {
       [20.6, 16.4, 1.6],
       [24.4 - run * 3, 16.8 - arm - rig.twitch, 0.8],
     ]),
-    shape(t, "main", [
+    core(shape(t, "main", [
       [15, 4.6],
       [20, 6],
       [22.6, 10.4],
@@ -958,7 +961,7 @@ function ghost(rig: Rig): Scene {
       [7.6 - trail * 0.4, 16],
       [7.6, 10.4],
       [10.2, 6],
-    ]),
+    ])),
     limb(t, "main", [
       [9.6, 16.4, 1.8],
       [5.4 - run * 0.6, 17.6 + arm * 1.3 - rig.twitch, 0.9],
@@ -1032,8 +1035,8 @@ function jellyfish(rig: Rig): Scene {
     tentacle(13.4, 3, "accent", 1.15),
     tentacle(17.6, 4, "accent", 1.15),
     tentacle(21.8, 5, "accent", 1.15),
-    shape(t, "main", dome),
-    blob(t, "belly", 15, 11.8, 5.4, 3.6),
+    core(shape(t, "main", dome)),
+    core(blob(t, "belly", 15, 11.8, 5.4, 3.6)),
     blob(t, "accent", 11, rim - 2.2, 1.1, 0.75),
     blob(t, "accent", 21.6, rim - 2.2, 1.1, 0.75),
     eye(t, 14, 6.6, 1.05),
@@ -1150,7 +1153,7 @@ function hummingbird(rig: Rig): Scene {
   );
   const wing = (role: Role, dx: number, lag: number): Part => {
     const angle = Math.sin(rig.timeSec * TAU * beatHz - lag) * 1.05 - 0.15;
-    return shape(rotateAbout(moved, { x: 14.6, y: 15 }, angle, dx, 0), role, [
+    return joined(shape(rotateAbout(moved, { x: 14.6, y: 15 }, angle, dx, 0), role, [
       [16, 14.6],
       [11.4, 11],
       [5.4, 8.6, 1],
@@ -1158,7 +1161,7 @@ function hummingbird(rig: Rig): Scene {
       [8, 14.6, 1],
       [11, 15.6],
       [14, 16.8],
-    ]);
+    ]));
   };
   const fan = Math.sin(rig.timeSec * 4) * 0.5 + rig.dragY * 0.6 + rig.twitch;
   const parts: Part[] = [
@@ -1180,7 +1183,7 @@ function hummingbird(rig: Rig): Scene {
       [16.4, 22.4],
       [17.4, 22.4],
     ]),
-    shape(moved, "main", [
+    core(shape(moved, "main", [
       [19.4, 13],
       [20.6, 17],
       [18, 20.6],
@@ -1188,8 +1191,8 @@ function hummingbird(rig: Rig): Scene {
       [9.6, 20.4, 1],
       [10, 16.4],
       [13.6, 13.6],
-    ]),
-    blob(moved, "belly", 15.2, 17.8, 3.9, 3.5),
+    ])),
+    core(blob(moved, "belly", 15.2, 17.8, 3.9, 3.5)),
     blob(head, "main", 19.6, 11.6, 4, 3.8, [[225, 0.9]]),
     blob(head, "belly", 20.8, 13.6, 2.3, 1.5),
     shape(head, "dark", [

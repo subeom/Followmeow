@@ -138,11 +138,11 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
   const skull = { marks: MARKS.tabbyHead };
   const pale = { slot: SLOT.pale };
   const prims: PhotoPrimitive[] = [
-    cone(hip, middle, mixNumber(3.2, 3.5, sit) + breath, 3.3 + breath, { ...torso, blend: 1.2 }),
-    cone(middle, chest, 3.3 + breath, 3.45 + breath, { ...torso, blend: 1.2 }),
-    ball(add(hip, [-0.6, -0.1, 0]), mixNumber(2.95, 3.6, sit), { ...torso, blend: 1.4 }),
-    ball(add(chest, [0.9, 0.85, 0]), 2.85, { ...pale, blend: 1.5 }),
-    cone(add(chest, [0.8, -1.3, 0]), inFrame(head, -1.1, -1.4, 0), 2.85, 2.55, { ...torso, blend: 1.3 }),
+    cone(hip, middle, mixNumber(3.2, 3.5, sit) + breath, 3.3 + breath, { ...torso, blend: 1.2, core: true }),
+    cone(middle, chest, 3.3 + breath, 3.45 + breath, { ...torso, blend: 1.2, core: true }),
+    ball(add(hip, [-0.6, -0.1, 0]), mixNumber(2.95, 3.6, sit), { ...torso, blend: 1.4, core: true }),
+    ball(add(chest, [0.9, 0.85, 0]), 2.85, { ...pale, blend: 1.5, core: true }),
+    cone(add(chest, [0.8, -1.3, 0]), inFrame(head, -1.1, -1.4, 0), 2.85, 2.55, { ...torso, blend: 1.3, joined: true }),
     // Head: skull, cheeks, muzzle, bridge, nose and mouth.
     ball(head.origin, 3.85, { ...skull, blend: 0.9 }),
     ball(inFrame(head, 0.9, -1.25, 1.95), 1.95, { ...skull, blend: 0.9 }),

@@ -286,7 +286,9 @@ describe("renderer view model", () => {
     });
 
     expect(compressed.movingNearPath).not.toBe(full.movingNearPath);
-    expect(compressed.glyphs.centerY).toBe(full.glyphs.centerY);
+    // The letter is not squashed; it only settles into the narrower trunk.
+    expect(compressed.glyphs.currentFontSize).toBe(full.glyphs.currentFontSize);
+    expect(Math.abs(compressed.glyphs.centerY - full.glyphs.centerY)).toBeLessThan(0.5);
   });
 
   it("models clipped previous/current SVG glyphs without a timer", () => {
@@ -573,7 +575,9 @@ describe("renderer view model", () => {
       const glyph = model.glyphs.current;
       if (glyph === "") return;
       const fontSize = model.glyphs.currentFontSize;
-      expect(fontSize, `${context} label shrank`).toBeGreaterThan(5);
+      // Fitted to the trunk alone, it gives up some size where the trunk is
+      // narrow, as halfway through sitting down.
+      expect(fontSize, `${context} label shrank`).toBeGreaterThan(4.4);
       const inkWidth = fontSize * (glyph === "한" ? 0.831 : 0.646);
       const inkHeight = fontSize * (glyph === "한" ? 0.867 : 0.705);
       const opaqueShapes = [

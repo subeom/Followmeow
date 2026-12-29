@@ -26,6 +26,7 @@ import {
   trayIconKey,
   trayIconStateFromFrame,
   trayIconStateFromSettings,
+  type TrayProbe,
 } from "../../src/main/tray-icon";
 
 function pngDimensions(buffer: Buffer): { width: number; height: number } {
@@ -928,6 +929,62 @@ describe("live tray cat icon", () => {
       .not.toBe(
         sha256(rasterizeTrayCatRgba(44, 40, { ...base, glyph: "hidden" })),
       );
+  });
+
+  it("keeps every icon's 한/A on its companion", () => {
+    type Polys = ReadonlyArray<ReadonlyArray<readonly [number, number]>>;
+    const covered = (polys: Polys, x: number, y: number): boolean =>
+      polys.some((poly) => {
+        let hit = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i, i += 1) {
+          const [ax, ay] = poly[i]!;
+          const [bx, by] = poly[j]!;
+          if (ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax)) hit = !hit;
+        }
+        return hit;
+      });
+    const share = (torso: Polys, cover: Polys, px: number, py: number): number => {
+      let count = 0;
+      for (let i = 0; i < 16; i += 1) {
+        const x = px + ((i % 4) + 0.5) / 4;
+        const y = py + (Math.floor(i / 4) + 0.5) / 4;
+        if (covered(torso, x, y) && !covered(cover, x, y)) count += 1;
+      }
+      return count / 16;
+    };
+    const base = { enabled: true, lookBackDirection: "none" as const, catColor: "snow" as const };
+    const states = [
+      ...(["idleNeutral", "walkReach", "walkPass", "runAir"] as const).map((artworkName) => ({ companionStyle: "cat" as const, artworkName })),
+      { companionStyle: "copilot" as const, artworkName: "idleNeutral" as const },
+      ...(["fox", "owl", "dragon", "hummingbird"] as const).map((companionStyle) => ({ companionStyle, artworkName: "idleNeutral" as const })),
+      ...(["photo", "model"] as const).map((artStyle) => ({ companionStyle: "cat" as const, artStyle, artworkName: "walkReach" as const })),
+    ];
+    const spills: string[] = [];
+    for (const state of states) {
+      for (const facesRight of [true, false]) {
+        for (const [width, height] of [[22, 20], [44, 40]] as const) {
+          let probe: Parameters<TrayProbe>[0] | undefined;
+          const at = { ...base, ...state, facesRight };
+          const hidden = rasterizeTrayCatRgba(width, height, { ...at, glyph: "hidden" }, (info) => (probe = info));
+          for (const glyph of ["한", "A"] as const) {
+            const lit = rasterizeTrayCatRgba(width, height, { ...at, glyph });
+            let changed = 0;
+            let off = 0;
+            for (let i = 0; i < lit.length; i += 4) {
+              if ([0, 1, 2, 3].every((c) => Math.abs(lit[i + c]! - hidden[i + c]!) < 24)) continue;
+              changed += 1;
+              const onBody =
+                probe!.torso.length > 0
+                  ? share(probe!.torso, probe!.cover ?? [], (i / 4) % width, Math.floor(i / 4 / width)) >= 0.25
+                  : hidden[i + 3]! >= 64;
+              if (!onBody) off += 1;
+            }
+            if (changed === 0 || off > 0) spills.push(`${JSON.stringify(at)} ${glyph} ${width}: ${off}/${changed}`);
+          }
+        }
+      }
+    }
+    expect(spills).toEqual([]);
   });
 
   it("preserves an alternate style when deriving tray state from a render frame", () => {

@@ -21,6 +21,7 @@ import {
 } from "../domain/companion-art";
 import { stillRig } from "../domain/companion-motion";
 import { paintCompanion } from "../domain/companion-paint";
+import { blockShape, fillCells, fitLabel, type LabelRegion } from "../domain/label-fit";
 import {
   applyClipboardLoadPoint,
   buildClipboardPropsModel,
@@ -946,6 +947,15 @@ function lookBackForState(
 
 type RgbaColor = readonly [number, number, number, number];
 type Poly = ReadonlyArray<readonly [number, number]>;
+
+// Reports where an icon put the companion, for label measurements.
+export type TrayProbe = (info: Readonly<{
+  map: (x: number, y: number) => readonly [number, number];
+  // The classic Cat's and Copilot's trunk in icon pixels, and what the classic
+  // Cat draws over it; rigged icons leave them to their painting.
+  torso: readonly Poly[];
+  cover?: readonly Poly[];
+}>) => void;
 type TrayGlyphMetrics = Readonly<{
   centerX: number;
   centerY: number;
@@ -1146,13 +1156,14 @@ export function rasterizeTrayTransitionRgba(
   from: TrayCatIconState,
   to: TrayCatIconState,
   progress: number,
+  probe?: TrayProbe,
 ): Buffer {
   const clamped = Math.min(1, Math.max(0, progress));
   if (clamped <= 0) {
-    return rasterizeTrayCatRgba(width, height, from);
+    return rasterizeTrayCatRgba(width, height, from, probe);
   }
   if (clamped >= 1) {
-    return rasterizeTrayCatRgba(width, height, to);
+    return rasterizeTrayCatRgba(width, height, to, probe);
   }
   const kind = classifyTrayTransition(from, to);
   if (kind === "fade") {
@@ -1163,7 +1174,7 @@ export function rasterizeTrayTransitionRgba(
     );
   }
   if (from.companionStyle === "copilot" && to.companionStyle === "copilot") {
-    return rasterizeCopilotTrayTransitionRgba(width, height, from, to, clamped);
+    return rasterizeCopilotTrayTransitionRgba(width, height, from, to, clamped, probe);
   }
   if (isRiggedState(from) || isRiggedState(to)) {
     return blendTrayRgba(
@@ -1390,6 +1401,8 @@ export function rasterizeTrayTransitionRgba(
 
   const farSvgLayers: Poly[][] = [];
   const nearSvgLayers: Poly[][] = [];
+  const torsoSvgPolys: Poly[] = [];
+  const coverSvgPolys: Poly[] = [];
 
   if (movingWeight > 0.001 && movingPose !== null) {
     const movHeading = movingFacesRight ? 0 : Math.PI;
@@ -1413,6 +1426,12 @@ export function rasterizeTrayTransitionRgba(
     );
     nearSvgLayers.push(
       flattenPath(catRenderedPathData(movingPose.artwork.near, mapMov("near"))),
+    );
+    torsoSvgPolys.push(
+      ...flattenPath(catRenderedPathData(movingPose.artwork.torso, mapMov("near"))),
+    );
+    coverSvgPolys.push(
+      ...flattenPath(catRenderedPathData(movingPose.artwork.cover, mapMov("near"))),
     );
   }
 
@@ -1438,6 +1457,12 @@ export function rasterizeTrayTransitionRgba(
     );
     nearSvgLayers.push(
       flattenPath(catRenderedPathData(idleBodyCommands, mapIdle("near"))),
+    );
+    torsoSvgPolys.push(
+      ...flattenPath(catRenderedPathData(idlePose.artwork.torso, mapIdle("near"))),
+    );
+    coverSvgPolys.push(
+      ...flattenPath(catRenderedPathData(idlePose.artwork.cover, mapIdle("near"))),
     );
     if (tailScaleX > 0.04 && idleTailCommands.length > 0) {
       nearSvgLayers.push(
@@ -1538,6 +1563,9 @@ export function rasterizeTrayTransitionRgba(
 
   const farLayersPx = farSvgLayers.map(mapPolys);
   const nearLayersPx = nearSvgLayers.map(mapPolys);
+  const trunkPx = mapPolys(torsoSvgPolys);
+  const coverPx = mapPolys(coverSvgPolys);
+  probe?.({ map: mapPoint, torso: trunkPx, cover: coverPx });
   const allPolysPx = [...farLayersPx.flat(), ...nearLayersPx.flat()];
 
   const sub = 4;
@@ -1570,7 +1598,14 @@ export function rasterizeTrayTransitionRgba(
   }
   compositeMask(subPixels, nearMask, hexToRgba(bodyHex, 1));
 
-  // Crisp upright glyph smoothly gliding along the torso center, clipped strictly to nearMask!
+  // Crisp upright glyph smoothly gliding along the torso center, on the trunk
+  // alone: clear of the head and a tucked paw, and only on pixels mostly trunk.
+  const allowed = new Uint8Array(subW * subH);
+  paintUnionPolygonsOr(allowed, subW, subH, sub, trunkPx);
+  const covered = new Uint8Array(subW * subH);
+  paintUnionPolygonsOr(covered, subW, subH, sub, coverPx);
+  for (let i = 0; i < allowed.length; i += 1) allowed[i] = allowed[i]! & (covered[i]! ^ 1);
+  clearThinPixels(allowed, subW, sub);
   const drawGlyph = (glyph: "A" | "한", alpha: number): void => {
     if (alpha <= 0.02) {
       return;
@@ -1622,16 +1657,20 @@ export function rasterizeTrayTransitionRgba(
       em = movMetrics.em * movingWeight + idleMetrics.em * idleWeight;
     }
     const glyphCommands = glyph === "A" ? LATIN_A_VECTOR : KOREAN_HAN_VECTOR;
+    const [halfW, halfH] = GLYPH_HALF[glyph];
+    const fit = fitLabel(
+      iconRegion(torsoSvgPolys, coverSvgPolys),
+      { x: centerX, y: centerY },
+      { halfW: halfW * em, halfH: halfH * em, dx: 0, dy: 0 },
+    );
     const glyphSvg = catRenderedPathData(glyphCommands, (point: Point) => ({
-      x: centerX + point.x * em,
-      y: centerY + point.y * em,
+      x: fit.x + point.x * em * fit.scale,
+      y: fit.y + point.y * em * fit.scale,
     }));
     const glyphPolys = mapPolys(flattenPath(glyphSvg));
     glyphMask.fill(0);
     paintFilledPolygonsOr(glyphMask, subW, subH, sub, glyphPolys);
-    for (let i = 0; i < glyphMask.length; i += 1) {
-      glyphMask[i] = glyphMask[i]! & nearMask[i]!;
-    }
+    keepWithin(glyphMask, allowed);
     compositeMask(
       subPixels,
       glyphMask,
@@ -1777,6 +1816,7 @@ function rasterizeRiggedTrayRgba(
   height: number,
   state: TrayCatIconState,
   species: RigSpecies,
+  probe?: TrayProbe,
 ): Buffer {
   const { motion, phaseMs } = artworkMotionAndPhase(state.artworkName);
   const glyph = state.enabled ? state.glyph : "hidden";
@@ -1819,6 +1859,10 @@ function rasterizeRiggedTrayRgba(
           ] as const,
       ),
     );
+  probe?.({
+    map: (x, y) => [width / 2 + (x - midX) * scale, height / 2 + (y - midY) * scale],
+    torso: [],
+  });
 
   const sub = 4;
   const subW = width * sub;
@@ -1843,26 +1887,32 @@ function rasterizeRiggedTrayRgba(
   }
 
   if (glyph === "A" || glyph === "한") {
-    const center = painting.label;
-    // At icon size the thin glyph needs a clean patch behind it.
+    // At icon size the thin glyph needs a clean patch behind it, fitted to the
+    // body like the overlay's label.
+    const fit = fitLabel(painting.labelRegion, painting.label, { halfW: 3.5, halfH: 3.3, dx: 0, dy: 0 });
+    const allowed = new Uint8Array(subW * subH);
+    paintUnionPolygonsOr(allowed, subW, subH, sub, mapPolys(flattenPath(fit.clip)));
     const patch: Poly = Array.from({ length: 25 }, (_unused, i) => {
       const angle = (i / 24) * Math.PI * 2;
       return [
-        center.x + Math.cos(angle) * 3.5,
-        center.y + Math.sin(angle) * 3.3,
+        fit.x + Math.cos(angle) * 3.5 * fit.scale,
+        fit.y + Math.sin(angle) * 3.3 * fit.scale,
       ] as const;
     });
     paintUnionPolygonsOr(mask, subW, subH, sub, mapPolys([patch]));
+    keepWithin(mask, allowed);
     compositeMask(subPixels, mask, hexToRgba(painting.labelSurface, 1));
     mask.fill(0);
+    const em = 6.2 * fit.scale;
     const glyphPath = catRenderedPathData(
       glyph === "A" ? LATIN_A_VECTOR : KOREAN_HAN_VECTOR,
       (point) => ({
-        x: center.x + point.x * 6.2,
-        y: center.y + point.y * 6.2,
+        x: fit.x + point.x * em,
+        y: fit.y + point.y * em,
       }),
     );
     paintFilledPolygons(mask, subW, subH, sub, mapPolys(flattenPath(glyphPath)));
+    keepWithin(mask, allowed);
     compositeMask(
       subPixels,
       mask,
@@ -1883,9 +1933,10 @@ export function rasterizeTrayCatRgba(
   width: number,
   height: number,
   state: TrayCatIconState,
+  probe?: TrayProbe,
 ): Buffer {
   if (state.companionStyle === "copilot") {
-    return rasterizeCopilotTrayRgba(width, height, state);
+    return rasterizeCopilotTrayRgba(width, height, state, probe);
   }
   if (isRiggedState(state)) {
     return rasterizeRiggedTrayRgba(
@@ -1893,6 +1944,7 @@ export function rasterizeTrayCatRgba(
       height,
       state,
       (state.companionStyle ?? "cat") as RigSpecies,
+      probe,
     );
   }
   const { motion, phaseMs } = artworkMotionAndPhase(state.artworkName);
@@ -2008,7 +2060,27 @@ export function rasterizeTrayCatRgba(
 
   const farPolys = mapPolys(farPolysSvg);
   const nearPolys = mapPolys(nearPolysSvg);
-
+  // The trunk, and what of the rest is drawn over it, for the label.
+  const pathOf = (commands: readonly CatPathCommand[]): string =>
+    catRenderedPathData(commands, (point) =>
+      catPointToSvg(
+        applyClipboardLoadPoint(
+          catRenderPoint(point, pose, {
+            part: "near",
+            facingRight: state.facesRight,
+            facingScaleX: 1,
+            headingRadians,
+            lookBack,
+            tail: null,
+            startle: REST_STARTLE,
+          }),
+          clipboardFrame,
+        ),
+      ),
+    );
+  const torsoPolys = mapPolys(flattenPath(pathOf(pose.artwork.torso)));
+  const coverPolys = mapPolys(flattenPath(pathOf(pose.artwork.cover)));
+  probe?.({ map: mapPoint, torso: torsoPolys, cover: coverPolys });
   const sub = 4;
   const subW = width * sub;
   const subH = height * sub;
@@ -2057,8 +2129,12 @@ export function rasterizeTrayCatRgba(
     }));
     const glyphPolys = mapPolys(flattenPath(glyphSvg));
     paintFilledPolygons(mask, subW, subH, sub, glyphPolys);
+    const allowed = new Uint8Array(subW * subH);
+    paintUnionPolygonsOr(allowed, subW, subH, sub, torsoPolys);
+    const covered = new Uint8Array(subW * subH);
+    paintUnionPolygonsOr(covered, subW, subH, sub, coverPolys);
     for (let i = 0; i < mask.length; i += 1) {
-      mask[i] = mask[i]! & nearMask[i]!;
+      mask[i] = mask[i]! & allowed[i]! & (covered[i]! ^ 1);
     }
     compositeMask(
       subPixels,
@@ -2149,6 +2225,38 @@ function paintUnionPolygonsOr(
     paintFilledPolygonsOr(mask, subW, subH, sub, [poly]);
   }
 }
+
+// The body an icon's 한/A label must stay on, clear of what is drawn over it.
+function iconRegion(body: readonly Poly[], cover: readonly Poly[]): LabelRegion {
+  const points = (poly: Poly) => poly.map(([x, y]) => ({ x, y }));
+  return (cells) => {
+    for (const poly of body) fillCells(cells, points(poly), 0);
+    for (const poly of cover) blockShape(cells, points(poly), 0.3);
+  };
+}
+
+// Keeps a mask to the pixels the label may paint.
+function keepWithin(mask: Uint8Array, allowed: Uint8Array): void {
+  for (let i = 0; i < mask.length; i += 1) mask[i] = mask[i]! & allowed[i]!;
+}
+
+// Clears a supersampled mask's pixels that are less than half covered.
+function clearThinPixels(mask: Uint8Array, subW: number, sub: number): void {
+  const height = mask.length / subW;
+  for (let top = 0; top < height; top += sub) {
+    for (let left = 0; left < subW; left += sub) {
+      let covered = 0;
+      for (let y = top; y < top + sub; y += 1) {
+        for (let x = left; x < left + sub; x += 1) covered += mask[y * subW + x]!;
+      }
+      if (covered * 2 >= sub * sub) continue;
+      for (let y = top; y < top + sub; y += 1) mask.fill(0, y * subW + left, y * subW + left + sub);
+    }
+  }
+}
+
+// The half width and height of the icon glyphs per em.
+const GLYPH_HALF = { 한: [0.4155, 0.4335], A: [0.3227, 0.3523] } as const;
 
 type CopilotTrayPosePair = Readonly<{
   formA: CopilotFormPose;
@@ -2338,6 +2446,7 @@ function rasterizeCopilotTrayFrame(
   glyphs: ReadonlyArray<Readonly<{ glyph: "A" | "한"; alpha: number }>>,
   clipboardFrame: ClipboardComedyFrame,
   alphaScale: number,
+  probe?: TrayProbe,
 ): Buffer {
   const polyASvg = flattenPath(copilotFormPathData(formA));
   const polyBSvg = flattenPath(copilotFormPathData(formB));
@@ -2413,6 +2522,7 @@ function rasterizeCopilotTrayFrame(
 
   const polyAPx = mapPolys(polyASvg);
   const polyBPx = mapPolys(polyBSvg);
+  probe?.({ map: mapPoint, torso: [...polyAPx, ...polyBPx] });
 
   const sub = 4;
   const subW = width * sub;
@@ -2492,7 +2602,11 @@ function rasterizeCopilotTrayFrame(
     bBot[1] * sub,
   );
 
-  // Crisp upright 한/A centered in the open negative-space window with adaptive white halo
+  // Crisp upright 한/A centered in the open negative-space window with adaptive
+  // white halo, fitted to the two forms like the overlay's label.
+  const formPolys = [...polyASvg, ...polyBSvg];
+  const inside = new Uint8Array(subW * subH);
+  paintUnionPolygonsOr(inside, subW, subH, sub, [...polyAPx, ...polyBPx]);
   for (const entry of glyphs) {
     if (entry.alpha <= 0.02) {
       continue;
@@ -2500,15 +2614,25 @@ function rasterizeCopilotTrayFrame(
     const glyphCommands =
       entry.glyph === "A" ? LATIN_A_VECTOR : KOREAN_HAN_VECTOR;
     const glyphEm = entry.glyph === "A" ? 7.4 : 7.0;
+    const haloHalfPx = Math.max(0.5, 0.48 * scale);
+    const [halfW, halfH] = GLYPH_HALF[entry.glyph];
+    const rim = haloHalfPx / scale;
+    const fit = fitLabel(
+      iconRegion(formPolys, []),
+      { x: glyphCenterX, y: glyphCenterY },
+      { halfW: halfW * glyphEm + rim, halfH: halfH * glyphEm + rim, dx: 0, dy: 0 },
+    );
+    const em = glyphEm * fit.scale;
     const glyphSvg = catRenderedPathData(glyphCommands, (point: Point) => ({
-      x: glyphCenterX + point.x * glyphEm,
-      y: glyphCenterY + point.y * glyphEm,
+      x: fit.x + point.x * em,
+      y: fit.y + point.y * em,
     }));
     const glyphPolys = mapPolys(flattenPath(glyphSvg));
-    const haloHalfPx = Math.max(0.5, 0.48 * scale);
-    paintStrokedPolygons(workMask, subW, subH, sub, glyphPolys, haloHalfPx);
+    paintStrokedPolygons(workMask, subW, subH, sub, glyphPolys, haloHalfPx * fit.scale);
+    keepWithin(workMask, inside);
     compositeMask(subPixels, workMask, [1, 1, 1, 0.94 * entry.alpha]);
     paintFilledPolygons(workMask, subW, subH, sub, glyphPolys);
+    keepWithin(workMask, inside);
     const inkHex = entry.glyph === "한" ? "#8A2454" : "#1A365D";
     compositeMask(subPixels, workMask, hexToRgba(inkHex, entry.alpha));
   }
@@ -2591,6 +2715,7 @@ function rasterizeCopilotTrayRgba(
   width: number,
   height: number,
   state: TrayCatIconState,
+  probe?: TrayProbe,
 ): Buffer {
   const { motion } = artworkMotionAndPhase(state.artworkName);
   const { formA, formB } = copilotTrayPoseForState(state);
@@ -2609,6 +2734,7 @@ function rasterizeCopilotTrayRgba(
     glyphs,
     clipboardFrameForState(state),
     state.enabled ? 1 : 0.45,
+    probe,
   );
 }
 
@@ -2618,6 +2744,7 @@ function rasterizeCopilotTrayTransitionRgba(
   from: TrayCatIconState,
   to: TrayCatIconState,
   progress: number,
+  probe?: TrayProbe,
 ): Buffer {
   const e = smoothstep(progress);
   const fromSquish = squishForWeight(from.clipboardWeight);
@@ -2744,6 +2871,7 @@ function rasterizeCopilotTrayTransitionRgba(
     glyphs,
     clipboardFrame,
     1,
+    probe,
   );
 }
 

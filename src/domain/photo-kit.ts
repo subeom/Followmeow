@@ -92,6 +92,11 @@ export type PhotoPrimitive = Readonly<{
   flat: number;
   // The third corner of a sheet.
   c?: Vec3;
+  // Body and leg marks for fitting the 한/A label; the ray marcher ignores them.
+  // Joined parts (upper legs, folded wings, necks) run into the trunk.
+  core?: boolean;
+  leg?: boolean;
+  joined?: boolean;
 }>;
 
 export type PhotoEye = Readonly<{
@@ -225,6 +230,9 @@ type Look = Readonly<{
   surface?: number;
   slot?: number;
   marks?: number;
+  core?: boolean;
+  leg?: boolean;
+  joined?: boolean;
 }>;
 
 export function cone(
@@ -245,6 +253,9 @@ export function cone(
     marks: look.marks ?? MARKS.none,
     shape: SHAPE.cone,
     flat: 1,
+    ...(look.core === true ? { core: true } : {}),
+    ...(look.leg === true ? { leg: true } : {}),
+    ...(look.joined === true ? { joined: true } : {}),
   };
 }
 
@@ -293,7 +304,7 @@ export function foreLeg(
   const wrist = add(paw, [-0.15 - 0.5 * lifted, -1.3 + 0.2 * lifted, 0]);
   const toe = add(paw, [-0.55 * lifted, -0.1 * lifted, 0]);
   const elbow = joint(shoulder, wrist, bones[0], bones[1], -1);
-  return [
+  return asLimb([
     cone(shoulder, elbow, 1.75 * bulk, 1.15 * bulk, { ...look, blend: 1 }),
     cone(elbow, wrist, 1.08 * bulk, 0.76 * bulk, { ...look, blend: 0.45 }),
     cone(wrist, toe, 0.76 * bulk, 0.78 * bulk, { ...look, blend: 0.35 }),
@@ -304,8 +315,12 @@ export function foreLeg(
       0.76 * bulk,
       { ...pawLook, blend: 0.25 },
     ),
-  ];
+  ]);
 }
+
+// The first segment runs into the trunk; the rest is leg.
+const asLimb = (prims: PhotoPrimitive[]): PhotoPrimitive[] =>
+  prims.map((prim, i) => (i === 0 ? { ...prim, joined: true } : { ...prim, leg: true }));
 
 export function hindLeg(
   hip: Vec3,
@@ -318,7 +333,7 @@ export function hindLeg(
   look: Look,
   pawLook: Look,
 ): PhotoPrimitive[] {
-  return [
+  return asLimb([
     cone(hip, knee, thigh, 1.3 * bulk, { ...look, blend: 1.1 }),
     cone(knee, hock, 1.18 * bulk, 0.74 * bulk, { ...look, blend: 0.45 }),
     cone(hock, paw, 0.7 * bulk, 0.72 * bulk, { ...look, blend: 0.35 }),
@@ -329,7 +344,7 @@ export function hindLeg(
       0.74 * bulk,
       { ...pawLook, blend: 0.25 },
     ),
-  ];
+  ]);
 }
 
 export function sheet(

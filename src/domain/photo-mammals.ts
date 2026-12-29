@@ -107,10 +107,10 @@ export function buildFox(rig: Rig, tint: string | null): PhotoModel {
   const face = { marks: MARKS.foxFace };
   const pale = { slot: SLOT.pale };
   const prims: PhotoPrimitive[] = [
-    cone(hip, middle, 3.1, 3.05, { ...coat, blend: 1.2 }),
-    cone(middle, chest, 3.05, 3.3, { ...coat, blend: 1.2 }),
-    ball(add(chest, [0.8, 1, 0]), 2.75, { ...pale, blend: 1.4 }),
-    cone(add(chest, [0.6, -1.2, 0]), inFrame(head, -0.8, -1.2, 0), 2.6, 2.3, { ...coat, blend: 1.3 }),
+    cone(hip, middle, 3.1, 3.05, { ...coat, blend: 1.2, core: true }),
+    cone(middle, chest, 3.05, 3.3, { ...coat, blend: 1.2, core: true }),
+    ball(add(chest, [0.8, 1, 0]), 2.75, { ...pale, blend: 1.4, core: true }),
+    cone(add(chest, [0.6, -1.2, 0]), inFrame(head, -0.8, -1.2, 0), 2.6, 2.3, { ...coat, blend: 1.3, joined: true }),
     ball(head.origin, 3.3, { ...face, blend: 0.9 }),
     ball(inFrame(head, 0.3, -1.25, 2.1), 1.7, { ...face, blend: 1 }),
     ball(inFrame(head, 0.3, -1.25, -2.1), 1.7, { ...face, blend: 1 }),
@@ -255,9 +255,9 @@ export function buildBunny(rig: Rig, tint: string | null): PhotoModel {
   const coat = { marks: MARKS.countershade };
   const pale = { slot: SLOT.pale };
   const prims: PhotoPrimitive[] = [
-    ball(rump, 4.45, { ...coat, blend: 1.4 }),
-    cone(rump, chest, 4.3, 3.7, { ...coat, blend: 1.4 }),
-    cone(add(chest, [0.8, -0.8, 0]), inFrame(head, -0.9, -1.3, 0), 3.2, 2.7, { ...coat, blend: 1.3 }),
+    ball(rump, 4.45, { ...coat, blend: 1.4, core: true }),
+    cone(rump, chest, 4.3, 3.7, { ...coat, blend: 1.4, core: true }),
+    cone(add(chest, [0.8, -0.8, 0]), inFrame(head, -0.9, -1.3, 0), 3.2, 2.7, { ...coat, blend: 1.3, joined: true }),
     ball(head.origin, 3.65, { ...coat, blend: 0.9 }),
     ball(inFrame(head, 1.35, -1.25, 1.5), 1.9, { ...coat, blend: 0.9 }),
     ball(inFrame(head, 1.35, -1.25, -1.5), 1.9, { ...coat, blend: 0.9 }),
@@ -309,15 +309,15 @@ export function buildBunny(rig: Rig, tint: string | null): PhotoModel {
     const heel: Vec3 = [footX - air * 1.8, hindY - 0.95 + air * 0.8, side * 2.7];
     const toe: Vec3 = [footX + 2.8 - air * 2.4, hindY - 0.95 + air * 1.4, side * 2.7];
     prims.push(
-      ball(place(t, 9.9, 20.9, side * 2.3), 2.75, { ...coat, blend: 1.2 }),
-      cone(hipAt, heel, 1.35, 1.05, { ...coat, blend: 0.6 }),
-      cone(heel, toe, 1.05, 0.95, { ...pale, blend: 0.4 }),
+      ball(place(t, 9.9, 20.9, side * 2.3), 2.75, { ...coat, blend: 1.2, joined: true }),
+      cone(hipAt, heel, 1.35, 1.05, { ...coat, blend: 0.6, leg: true }),
+      cone(heel, toe, 1.05, 0.95, { ...pale, blend: 0.4, leg: true }),
     );
     const frontX = 15 + (front.x - (side < 0 ? 1.2 : 0) - 15) / COS_BASE_YAW;
     const wrist: Vec3 = [frontX - 0.2, frontY - 1.1, side * 1.5];
     prims.push(
-      cone(place(t, 17.4, 20.8, side * 1.6), wrist, 1.45, 0.82, { ...coat, blend: 0.6 }),
-      cone(wrist, [frontX + 0.7, frontY - 0.75, side * 1.5], 0.85, 0.75, { ...pale, blend: 0.3 }),
+      cone(place(t, 17.4, 20.8, side * 1.6), wrist, 1.45, 0.82, { ...coat, blend: 0.6, joined: true }),
+      cone(wrist, [frontX + 0.7, frontY - 0.75, side * 1.5], 0.85, 0.75, { ...pale, blend: 0.3, leg: true }),
     );
   }
   const tail = place(t, 6.3, 18.6 - rig.dragY * 0.4);
@@ -375,8 +375,8 @@ export function buildAxolotl(rig: Rig, tint: string | null): PhotoModel {
   const head = frame(place(headT, 20.2, 16), (0.55 + rig.look * 0.3) * rig.facing, 0.08);
   const skin = { surface: SURFACE.skin, marks: MARKS.speckles };
   const prims: PhotoPrimitive[] = [
-    cone(hip, chest, 2.9, 3.5, { ...skin, blend: 1.5 }),
-    cone(add(chest, [0.6, -0.6, 0]), head.origin, 3.3, 3.2, { ...skin, blend: 1.6 }),
+    cone(hip, chest, 2.9, 3.5, { ...skin, blend: 1.5, core: true }),
+    cone(add(chest, [0.6, -0.6, 0]), head.origin, 3.3, 3.2, { ...skin, blend: 1.6, joined: true }),
     ball(head.origin, 3.7, { ...skin, blend: 1.2 }),
     ball(inFrame(head, 0.2, -0.4, 2.2), 2.9, { ...skin, blend: 1.4 }),
     ball(inFrame(head, 0.2, -0.4, -2.2), 2.9, { ...skin, blend: 1.4 }),
@@ -428,9 +428,9 @@ export function buildAxolotl(rig: Rig, tint: string | null): PhotoModel {
     const side = i < 2 ? -1 : 1;
     const x = foot.x - swim * 2.6;
     const paw: Vec3 = [x, foot.y - swim * 2.8 - 0.55, side * 3.1];
-    prims.push(cone(place(t, hips[i]!, 21.6, side * 2.3), paw, 1.05, 0.65, { ...skin, blend: 0.6 }));
+    prims.push(cone(place(t, hips[i]!, 21.6, side * 2.3), paw, 1.05, 0.65, { ...skin, blend: 0.6, leg: true }));
     for (const spread of [-0.55, 0, 0.55]) {
-      prims.push(cone(paw, add(paw, [0.95, 0.15, spread]), 0.34, 0.18, toes));
+      prims.push(cone(paw, add(paw, [0.95, 0.15, spread]), 0.34, 0.18, { ...toes, leg: true }));
     }
   }
 

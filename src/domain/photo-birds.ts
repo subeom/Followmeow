@@ -89,8 +89,8 @@ export function buildPenguin(rig: Rig, tint: string | null): PhotoModel {
   const front = { surface: SURFACE.feather, marks: MARKS.paleFront };
   const dark = { surface: SURFACE.feather };
   const prims: PhotoPrimitive[] = [
-    cone(hip, chest, 5.55 - slide * 0.8, 3.9 - slide * 0.4, { ...front, blend: 1.6 }),
-    ball(place(t, 15.2, 18.2), 5.5 - slide * 0.9, { ...front, blend: 2 }),
+    cone(hip, chest, 5.55 - slide * 0.8, 3.9 - slide * 0.4, { ...front, blend: 1.6, core: true }),
+    ball(place(t, 15.2, 18.2), 5.5 - slide * 0.9, { ...front, blend: 2, core: true }),
     cone(chest, head.origin, 3.8, 3.4, { ...front, blend: 1.5 }),
     ball(head.origin, 3.65, { ...dark, blend: 0.9 }),
     // The emperor's golden ear patches and throat.
@@ -121,8 +121,8 @@ export function buildPenguin(rig: Rig, tint: string | null): PhotoModel {
       side * (5.6 + flap * 0.6),
     );
     prims.push(
-      flattened(cone(shoulder, elbow, 1.3, 1.25, { ...dark, blend: 0.7 }), SHAPE.flatSide, 0.42),
-      flattened(cone(elbow, tip, 1.25, 0.45, { ...dark, blend: 0.4 }), SHAPE.flatSide, 0.4),
+      flattened(cone(shoulder, elbow, 1.3, 1.25, { ...dark, blend: 0.7, joined: true }), SHAPE.flatSide, 0.42),
+      flattened(cone(elbow, tip, 1.25, 0.45, { ...dark, blend: 0.4, joined: true }), SHAPE.flatSide, 0.4),
     );
   }
   const eyes = pair(head, 2.85, 0.55, 2.2, { radius: 0.66, open: open(rig), pupil: -0.86, outward: 0.8 });
@@ -137,8 +137,8 @@ export function buildPenguin(rig: Rig, tint: string | null): PhotoModel {
     const back: Vec3 = [step.x - 1 - slide * (step.x - 6.5), step.y - 0.9 - slide * (1.6 - k), side * 2.1];
     const toe: Vec3 = [step.x + 1.7 - slide * (step.x - 6.3), step.y - 0.8 - slide * (1.8 - k), side * 2.4];
     prims.push(
-      flattened(cone(back, toe, 1.05, 0.9, { ...foot, blend: 0.3 }), SHAPE.flatUp, 0.65),
-      cone(place(t, 14.6, 21.6, side * 2), back, 1.2, 0.9, { ...dark, blend: 0.8 }),
+      flattened(cone(back, toe, 1.05, 0.9, { ...foot, blend: 0.3, leg: true }), SHAPE.flatUp, 0.65),
+      cone(place(t, 14.6, 21.6, side * 2), back, 1.2, 0.9, { ...dark, blend: 0.8, leg: true }),
     );
   }
   const colors = naturalColors(tint, PENGUIN);
@@ -197,8 +197,8 @@ export function buildOwl(rig: Rig, tint: string | null): PhotoModel {
   const bars = { surface: SURFACE.feather, marks: MARKS.featherBars };
   const disc = { surface: SURFACE.feather, slot: SLOT.pale, marks: MARKS.owlDisc };
   const prims: PhotoPrimitive[] = [
-    cone(hip, chest, 5.15, 4.7, { ...bars, blend: 1.6 }),
-    ball(place(t, 16.3, 18.3), 4, { ...bars, slot: SLOT.pale, blend: 1.6 }),
+    cone(hip, chest, 5.15, 4.7, { ...bars, blend: 1.6, core: true }),
+    ball(place(t, 16.3, 18.3), 4, { ...bars, slot: SLOT.pale, blend: 1.6, core: true }),
     ball(head.origin, 4.75, { ...bars, blend: 1.3 }),
     ball(inFrame(head, -0.3, 0.1, 1.7), 4.4, { ...bars, blend: 1 }),
     ball(inFrame(head, -0.3, 0.1, -1.7), 4.4, { ...bars, blend: 1 }),
@@ -226,8 +226,8 @@ export function buildOwl(rig: Rig, tint: string | null): PhotoModel {
     const wrist = place(t, 12.4 - fly, 19 - raise * 0.9, side * (4.8 + raise * 0.5));
     const tip = place(t, 9.4 - fly * 2, 22.4 - raise * 1.35, side * (4.1 + raise * 0.9));
     prims.push(
-      flattened(cone(shoulder, wrist, 2.45, 1.9, { ...bars, slot: SLOT.coat, blend: 0.8 }), SHAPE.flatSide, 0.48),
-      flattened(cone(wrist, tip, 1.9, 0.5, { ...bars, slot: SLOT.stripe, blend: 0.5 }), SHAPE.flatSide, 0.4),
+      flattened(cone(shoulder, wrist, 2.45, 1.9, { ...bars, slot: SLOT.coat, blend: 0.8, joined: true }), SHAPE.flatSide, 0.48),
+      flattened(cone(wrist, tip, 1.9, 0.5, { ...bars, slot: SLOT.stripe, blend: 0.5, joined: true }), SHAPE.flatSide, 0.4),
     );
   }
   prims.push(
@@ -246,11 +246,11 @@ export function buildOwl(rig: Rig, tint: string | null): PhotoModel {
     const paw: Vec3 = lerp([step.x, step.y - 0.75, side * 2.3], tucked, fly);
     const knee: Vec3 = add(lerp(root, paw, 0.5), [-0.7 - step.lifted * 0.8, 0, 0]);
     prims.push(
-      cone(root, knee, 1.55, 0.95, { surface: SURFACE.feather, slot: SLOT.pale, blend: 0.8 }),
-      cone(knee, paw, 0.95, 0.7, { surface: SURFACE.feather, slot: SLOT.pale, blend: 0.4 }),
-      cone(paw, add(paw, [2.5, 0.35, side * 0.5]), 0.55, 0.14, talon),
-      cone(paw, add(paw, [2.1, 0.3, -side * 0.7]), 0.55, 0.14, talon),
-      cone(paw, add(paw, [-1.7, 0.45, 0]), 0.5, 0.12, talon),
+      cone(root, knee, 1.55, 0.95, { surface: SURFACE.feather, slot: SLOT.pale, blend: 0.8, joined: true }),
+      cone(knee, paw, 0.95, 0.7, { surface: SURFACE.feather, slot: SLOT.pale, blend: 0.4, leg: true }),
+      cone(paw, add(paw, [2.5, 0.35, side * 0.5]), 0.55, 0.14, { ...talon, leg: true }),
+      cone(paw, add(paw, [2.1, 0.3, -side * 0.7]), 0.55, 0.14, { ...talon, leg: true }),
+      cone(paw, add(paw, [-1.7, 0.45, 0]), 0.5, 0.12, { ...talon, leg: true }),
     );
   }
   const colors = naturalColors(tint, OWL);
@@ -301,8 +301,8 @@ export function buildHummingbird(rig: Rig, tint: string | null): PhotoModel {
   const head = frame(place(headT, 19.2, 12), (0.35 + rig.look * 0.4) * rig.facing, 0.06);
   const sheen = { surface: SURFACE.feather, marks: MARKS.iridescent };
   const prims: PhotoPrimitive[] = [
-    cone(hip, chest, 2.75, 3.2, { ...sheen, blend: 1.2 }),
-    ball(place(moved, 15.7, 18.1), 2.85, { surface: SURFACE.feather, slot: SLOT.pale, blend: 1.3 }),
+    cone(hip, chest, 2.75, 3.2, { ...sheen, blend: 1.2, core: true }),
+    ball(place(moved, 15.7, 18.1), 2.85, { surface: SURFACE.feather, slot: SLOT.pale, blend: 1.3, core: true }),
     cone(chest, head.origin, 2.9, 2.6, { ...sheen, blend: 1.2 }),
     ball(head.origin, 2.95, { ...sheen, blend: 0.8 }),
     ball(inFrame(head, 0.9, -1.75, 0), 1.75, { surface: SURFACE.feather, slot: SLOT.accent, blend: 0.9 }),
@@ -319,7 +319,7 @@ export function buildHummingbird(rig: Rig, tint: string | null): PhotoModel {
       // A forked tail fanning out behind.
       sheet(tail, place(moved, 4.8 + rig.dragX * 0.4, 21 + side * 2.3 + fan, side * 1.2), place(moved, 7.4, 21.3, side * 0.3), 0.18, feather),
       cone(place(moved, 15.6, 20.6, side * 0.9), place(moved, 15, 23.1, side * 1), 0.22, 0.18, {
-        surface: SURFACE.matte, slot: SLOT.dark,
+        surface: SURFACE.matte, slot: SLOT.dark, leg: true,
       }),
     );
     // Wings beat too fast to see, so each is a fan of fading poses.

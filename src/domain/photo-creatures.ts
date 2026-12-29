@@ -92,8 +92,8 @@ export function buildDragon(rig: Rig, tint: string | null): PhotoModel {
   const hide = { surface: SURFACE.scale };
   const horn = { surface: SURFACE.keratin, slot: SLOT.pale };
   const prims: PhotoPrimitive[] = [
-    cone(hip, chest, 4.5, 4.15, { ...scales, blend: 1.4 }),
-    cone(place(t, 16.6, 17), place(t, 19.3, 13.4), 2.55, 2.3, { ...scales, blend: 1.3 }),
+    cone(hip, chest, 4.5, 4.15, { ...scales, blend: 1.4, core: true }),
+    cone(place(t, 16.6, 17), place(t, 19.3, 13.4), 2.55, 2.3, { ...scales, blend: 1.3, joined: true }),
     ball(head.origin, 3.15, { ...hide, blend: 0.9 }),
     cone(inFrame(head, 1.4, -0.5, 0), inFrame(head, 5.4, -1.15, 0), 2.15, 1.3, { ...hide, blend: 0.8 }),
     cone(inFrame(head, 1.1, -2.05, 0), inFrame(head, 5, -2.35, 0), 1.2, 0.65, { ...hide, slot: SLOT.pale, blend: 0.45 }),
@@ -184,13 +184,13 @@ export function buildDragon(rig: Rig, tint: string | null): PhotoModel {
     const hock = add(paw, [-1.2, -1.9, 0]);
     const knee = joint(root, hock, 2.7, 2.4, 1);
     prims.push(
-      cone(root, knee, 2.1, 1.25, { ...hide, blend: 1.1 }),
-      cone(knee, hock, 1.2, 0.8, { ...hide, blend: 0.5 }),
-      cone(hock, paw, 0.8, 0.85, { ...hide, blend: 0.4 }),
-      cone(paw, add(paw, [1.6, 0.15, 0]), 0.85, 0.65, { ...hide, blend: 0.35 }),
+      cone(root, knee, 2.1, 1.25, { ...hide, blend: 1.1, joined: true }),
+      cone(knee, hock, 1.2, 0.8, { ...hide, blend: 0.5, leg: true }),
+      cone(hock, paw, 0.8, 0.85, { ...hide, blend: 0.4, leg: true }),
+      cone(paw, add(paw, [1.6, 0.15, 0]), 0.85, 0.65, { ...hide, blend: 0.35, leg: true }),
     );
     for (const spread of [-0.6, 0, 0.6]) {
-      prims.push(cone(add(paw, [1.9, 0.25, spread]), add(paw, [2.7, 0.65, spread * 1.15]), 0.3, 0.04, claw));
+      prims.push(cone(add(paw, [1.9, 0.25, spread]), add(paw, [2.7, 0.65, spread * 1.15]), 0.3, 0.04, { ...claw, leg: true }));
     }
     // Little arms reaching forward.
     const hand = place(t, 22, 19 + beat * 0.9 * move, side * 2.9);
@@ -252,9 +252,9 @@ export function buildRobot(rig: Rig, tint: string | null): PhotoModel {
   const joints = { surface: SURFACE.metal, slot: SLOT.stripe };
   const paint = { surface: SURFACE.metal, slot: SLOT.accent };
   const prims: PhotoPrimitive[] = [
-    box(place(t, 15.8, 17), [4.6, 4.1, 3.6], 1.15, lean, { ...metal, marks: MARKS.seams }),
-    box(place(t, 15.8, 16.9, 3.55 * side), [3.5, 3.1, 0.35], 0.3, lean, { surface: SURFACE.metal, slot: SLOT.pale }),
-    box(place(t, 15.8, 21.7), [3.2, 1, 2.8], 0.6, lean, joints),
+    box(place(t, 15.8, 17), [4.6, 4.1, 3.6], 1.15, lean, { ...metal, marks: MARKS.seams, core: true }),
+    box(place(t, 15.8, 16.9, 3.55 * side), [3.5, 3.1, 0.35], 0.3, lean, { surface: SURFACE.metal, slot: SLOT.pale, core: true }),
+    box(place(t, 15.8, 21.7), [3.2, 1, 2.8], 0.6, lean, { ...joints, core: true }),
     cone(place(t, 15.8, 13), place(t, 15.8, 10.8), 1.4, 1.4, joints),
     box(place(headT, 16.2, 8), [5.6, 3.6, 4.2], 1.6, tilt, { ...metal, marks: MARKS.seams }),
     box(place(headT, 19.2, 8, 2 * side), [3.1, 1.85, 2.75], 0.85, tilt, { surface: SURFACE.keratin, slot: SLOT.dark }),
@@ -312,10 +312,10 @@ export function buildRobot(rig: Rig, tint: string | null): PhotoModel {
       sideZ * 2.2,
     ];
     prims.push(
-      cone(hip, knee, 1.05, 0.9, metal),
-      ball(knee, 1.05, joints),
-      cone(knee, ankle, 0.92, 0.95, metal),
-      box([foot.x + 0.7, foot.y - 0.9, sideZ * 2.2], [2.1, 0.9, 1.35], 0.55, 0, paint),
+      cone(hip, knee, 1.05, 0.9, { ...metal, leg: true }),
+      ball(knee, 1.05, { ...joints, leg: true }),
+      cone(knee, ankle, 0.92, 0.95, { ...metal, leg: true }),
+      box([foot.x + 0.7, foot.y - 0.9, sideZ * 2.2], [2.1, 0.9, 1.35], 0.55, 0, { ...paint, leg: true }),
     );
   }
   const colors = naturalColors(tint, ROBOT);
@@ -364,8 +364,8 @@ export function buildGhost(rig: Rig, tint: string | null): PhotoModel {
   const skirt = place(t, 15 - trail * 0.5, 18.2);
   const mist = { surface: SURFACE.gel };
   const prims: PhotoPrimitive[] = [
-    ball(top, 6.5, { ...mist, blend: 2 }),
-    cone(top, skirt, 6.5, 6, { ...mist, blend: 2 }),
+    ball(top, 6.5, { ...mist, blend: 2, core: true }),
+    cone(top, skirt, 6.5, 6, { ...mist, blend: 2, core: true }),
   ];
   // The ragged hem waves as it drifts.
   for (let i = 0; i < 8; i += 1) {
@@ -376,7 +376,7 @@ export function buildGhost(rig: Rig, tint: string | null): PhotoModel {
       3.4 + Math.sin(wave - i * 0.9) * 0.85 - run * (0.5 - Math.cos(angle) * 0.5) * 1.6,
       Math.sin(angle) * 0.7,
     ]);
-    prims.push(cone(root, tip, 2.1, 0.3, { ...mist, blend: 1.4 }));
+    prims.push(cone(root, tip, 2.1, 0.3, { ...mist, blend: 1.4, core: true }));
   }
   const arm = rig.dragY * 0.9 + Math.sin(wave * 0.7) * 0.6;
   for (const side of [-1, 1] as const) {
@@ -443,7 +443,7 @@ export function buildJellyfish(rig: Rig, tint: string | null): PhotoModel {
   const centre = place(t, 15, rim - 2.2);
   const edge = place(t, 15, rim)[1];
   const prims: PhotoPrimitive[] = [
-    dome(centre, rx, ry, edge, { surface: SURFACE.gel, marks: MARKS.gonads }),
+    dome(centre, rx, ry, edge, { surface: SURFACE.gel, marks: MARKS.gonads, core: true }),
   ];
   // Fine marginal tentacles around the rim and frilled oral arms below.
   const wave = (k: number, i: number): number =>

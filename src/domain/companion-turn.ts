@@ -8,6 +8,7 @@
 import type { RigSpecies } from "./companion-art";
 import { GAITS, type Rig } from "./companion-motion";
 import {
+  asLeg,
   blob,
   bodyTransform,
   eye,
@@ -163,18 +164,17 @@ class Turntable {
   }
 
   // A tube follows the pose; a grounded one ignores it so feet stay put.
-  tube(role: Role, joints: readonly Joint3[], grounded = false): void {
+  tube(role: Role, joints: readonly Joint3[], grounded = false, tag?: PartTag): void {
     const depth =
       joints.reduce((sum, [x, , z]) => sum + this.depth(x, z), 0) /
       joints.length;
-    this.push(
-      depth,
-      limb(
-        grounded ? identity : this.pose,
-        role,
-        joints.map(([x, y, z, r]) => [this.screenX(x, z), y, r]),
-      ),
+    const part = limb(
+      grounded ? identity : this.pose,
+      role,
+      joints.map(([x, y, z, r]) => [this.screenX(x, z), y, r]),
     );
+    // Only feet and legs stay grounded.
+    this.push(depth, grounded ? asLeg(part) : tag === undefined ? part : tagged(part, tag));
   }
 
   // A two-segment leg from a posed hip to a foot on the ground.
@@ -190,34 +190,34 @@ class Turntable {
     const ankle = { x: this.screenX(foot.x, z), y: foot.y - r };
     this.push(
       this.depth((hip[0] + foot.x) / 2, z),
-      limb(identity, role, [
-        [top.x, top.y, r * 1.2],
-        [(top.x + ankle.x) / 2, (top.y + ankle.y) / 2, r],
-        [ankle.x, ankle.y, r * 0.9],
-      ]),
-      limb(identity, role, [
-        [this.screenX(foot.x - 0.2, z), ankle.y, r * 1.1],
-        [this.screenX(foot.x + paw, z), ankle.y + r * 0.15, r * 0.95],
-      ]),
+      ...[
+        limb(identity, role, [
+          [top.x, top.y, r * 1.2],
+          [(top.x + ankle.x) / 2, (top.y + ankle.y) / 2, r],
+          [ankle.x, ankle.y, r * 0.9],
+        ]),
+        limb(identity, role, [
+          [this.screenX(foot.x - 0.2, z), ankle.y, r * 1.1],
+          [this.screenX(foot.x + paw, z), ankle.y + r * 0.15, r * 0.95],
+        ]),
+      ].map(asLeg),
     );
   }
 
-  flat(role: Role, corners: readonly Corner3[], bias = 0): void {
+  flat(role: Role, corners: readonly Corner3[], bias = 0, tag?: PartTag): void {
     const depth =
       corners.reduce((sum, [x, , z]) => sum + this.depth(x, z), 0) /
       corners.length;
-    this.push(
-      depth + bias,
-      shape(
-        this.pose,
-        role,
-        corners.map(([x, y, z, sharp]): Corner =>
-          sharp === 1
-            ? [this.screenX(x, z), y, 1]
-            : [this.screenX(x, z), y],
-        ),
+    const part = shape(
+      this.pose,
+      role,
+      corners.map(([x, y, z, sharp]): Corner =>
+        sharp === 1
+          ? [this.screenX(x, z), y, 1]
+          : [this.screenX(x, z), y],
       ),
     );
+    this.push(depth + bias, tag === undefined ? part : tagged(part, tag));
   }
 
   // Face details sit on the head: in front of it when they face the viewer,
@@ -476,10 +476,10 @@ const penguin: Model = (table, rig) => {
       [14.6, 15, side * 5.6, 1.8],
       [14, 18.6 - flap, side * 7.4, 1.5],
       [13.6, 21.6 - flap * 1.6, side * 7.8, 0.6],
-    ]);
+    ], false, "joined");
   }
-  table.ball("main", [15, 18, 0], 6.4, 7, 6.6);
-  table.ball("belly", [17.4, 19.2, 0], 3.6, 5.4, 5);
+  table.ball("main", [15, 18, 0], 6.4, 7, 6.6, [], "core");
+  table.ball("belly", [17.4, 19.2, 0], 3.6, 5.4, 5, [], "core");
   table.ball("main", head, 5.2, 5, 5.4);
   table.faceBall(head, "belly", [hx + 2.4, hy + 0.9, 0], 2.6, 3.4, 4.2);
   for (const side of SIDES) {
@@ -526,7 +526,7 @@ const owl: Model = (table, rig) => {
       [14.4, 14.8, side * 5, 1.8],
       [12.8, 18.8, side * 6.2, 2],
       [11, 22.2, side * 5.4, 0.5],
-    ]);
+    ], false, "joined");
     table.ear(
       side,
       [
@@ -544,8 +544,8 @@ const owl: Model = (table, rig) => {
       ),
     );
   }
-  table.ball("main", [14.8, 17.8, 0], 5.6, 5.4, 6);
-  table.ball("belly", [17.2, 18.4, 0], 3.2, 4.4, 4.6);
+  table.ball("main", [14.8, 17.8, 0], 5.6, 5.4, 6, [], "core");
+  table.ball("belly", [17.2, 18.4, 0], 3.2, 4.4, 4.6, [], "core");
   table.ball("main", head, 6.2, 5.1, 7);
   for (const side of SIDES) {
     table.faceBall(head, "belly", [hx + 4.2, hy + 0.4, side * 3], 1.4, 3.4, 3.2, "disc");
@@ -614,7 +614,7 @@ const dragon: Model = (table, rig) => {
   table.tube("main", [
     [16.4, 17, 0, 2.4],
     [19, 13.6, 0, 2.4],
-  ]);
+  ], false, "joined");
   table.ball("main", head, 4.6, 4.1, 5);
   for (const side of SIDES) {
     // Round horns keep their thickness at every angle.
@@ -699,7 +699,7 @@ const robot: Model = (table, rig) => {
     [20, 13.4, 4.8],
     [20, 20.6, 4.8],
     [11, 20.6, 4.8],
-  ]);
+  ], 0, "core");
   table.flat(
     "main",
     [
@@ -709,6 +709,7 @@ const robot: Model = (table, rig) => {
       [20, 21, -4.6, 1],
     ],
     0.2,
+    "core",
   );
   table.flat(
     "belly",
@@ -719,6 +720,7 @@ const robot: Model = (table, rig) => {
       [20.4, 19.9, -3.7, 1],
     ],
     0.4,
+    "core",
   );
   table.flat("far", [
     [10.4, 4.6, 5.6],
@@ -782,7 +784,7 @@ const ghost: Model = (table, rig) => {
     ...hem,
     [15, 10.4, 7.8],
     [15, 6, 5.2],
-  ]);
+  ], 0, "core");
   for (const side of SIDES) {
     table.faceBall(head, "accent", [21.6, 13.6, side * 4.6], 0.9, 0.9, 1.4);
     table.eyeOn(head, [22, 10.6, side * 2.5], 1.5);
@@ -822,8 +824,8 @@ const jellyfish: Model = (table, rig) => {
     [15, 16.4, 9, 1],
     [15, 12.6, 9.4],
     [15, 5.8, 6.8],
-  ]);
-  table.ball("belly", [19, 11.8, 0], 2.6, 3.6, 5.2);
+  ], 0, "core");
+  table.ball("belly", [19, 11.8, 0], 2.6, 3.6, 5.2, [], "core");
   for (const side of SIDES) {
     table.faceBall(head, "accent", [20, 13.6, side * 6.6], 0.8, 0.75, 1.1);
     table.eyeOn(head, [22, 6.8, side * 2.8], 1.05);
@@ -913,8 +915,8 @@ const hummingbird: Model = (table, rig) => {
       [15.2, 23.4, side * 2, 0.35],
     ]);
   }
-  table.ball("main", [14.8, 17.2, 0], 5, 4.8, 4.4);
-  table.ball("belly", [16.8, 18, 0], 3, 3.6, 3.4);
+  table.ball("main", [14.8, 17.2, 0], 5, 4.8, 4.4, [], "core");
+  table.ball("belly", [16.8, 18, 0], 3, 3.6, 3.4, [], "core");
   table.ball("main", head, 4.1, 3.9, 4.3, [[270, 0.9]]);
   table.faceBall(head, "belly", [hx + 2.6, hy + 2, 0], 1.9, 1.7, 3);
   for (const side of SIDES) {

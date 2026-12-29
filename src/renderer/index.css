@@ -130,7 +130,7 @@ body {
   font-weight: 700;
   paint-order: stroke fill;
   stroke: rgba(255, 255, 255, 0.94);
-  stroke-width: 1.15px;
+  stroke-width: 0.18em;
   stroke-linejoin: round;
 }
 

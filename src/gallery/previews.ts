@@ -105,7 +105,7 @@ export function previewSvg(model: RenderViewModel, ids: string): string {
   const label =
     g.current === ""
       ? ""
-      : `<text x="${g.centerX}" y="${g.currentBaselineY}" font-family="Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-weight="${copilot ? 700 : 600}" font-size="${g.currentFontSize}" fill="${g.currentColor}" text-anchor="middle" dominant-baseline="central"${copilot ? ' stroke="rgba(255,255,255,0.94)" stroke-width="1.15" paint-order="stroke"' : ""}>${g.current}</text>`;
+      : `<text x="${g.centerX}" y="${g.currentBaselineY}" font-family="Apple SD Gothic Neo, Malgun Gothic, sans-serif" font-weight="${copilot ? 700 : 600}" font-size="${g.currentFontSize}" fill="${g.currentColor}" text-anchor="middle" dominant-baseline="central"${copilot ? ` stroke="rgba(255,255,255,0.94)" stroke-width="${g.currentFontSize * 0.18}" paint-order="stroke"` : ""}>${g.current}</text>`;
   const gradient = (name: string, from: [string, string], stops: string[]): string =>
     `<linearGradient id="${ids}-${name}" x1="${from[0]}" y1="${from[1]}" x2="14%" y2="92%">` +
     stops.map((color, i) => `<stop offset="${i * 50}%" stop-color="${color}"/>`).join("") +

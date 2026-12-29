@@ -15,12 +15,21 @@ import {
   FIT,
   MODEL_CAT_STAND_IN,
   paintCompanion,
+  placeLabel,
   PoseSampler,
   type DrawOp,
   type Painting,
 } from "../domain/companion-paint";
 import { catGlyphColorForBody } from "../domain/cat-render";
 import type { ClipboardComedyFrame } from "../domain/clipboard-comedy";
+import {
+  ANIME_HALO_WIDTH,
+  CLAY_LIP,
+  HALO_WIDTH,
+  LABEL_DROP,
+  LABEL_GLYPHS,
+  LabelStabilizer,
+} from "../domain/label-fit";
 import { modelCatAsset } from "../domain/model-cat-asset";
 import type { MotionState } from "../domain/types";
 import { loadModelCat } from "./model-cat-loader";
@@ -101,6 +110,7 @@ export class CompanionStage {
   private input: StageInput | null = null;
   private animator: CompanionAnimator | null = null;
   private sampler = new PoseSampler();
+  private stabilizer = new LabelStabilizer();
   private actor = "";
   private samples: WindowSample[] = [];
   private lastTickMs: number | null = null;
@@ -115,6 +125,7 @@ export class CompanionStage {
       this.actor = actor;
       this.animator = new CompanionAnimator(input.species, input.artStyle);
       this.sampler = new PoseSampler();
+      this.stabilizer = new LabelStabilizer();
     }
     const last = this.samples.at(-1);
     if (last !== undefined && Math.hypot(input.x - last.x, input.y - last.y) > 200) {
@@ -291,7 +302,9 @@ export class CompanionStage {
     }
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, width, height);
-    drawPainting(context, input, painting, raster, width, height);
+    // The label is fitted only when the picture changes.
+    const placed = placeLabel(painting, input.reducedMotion ? undefined : this.stabilizer, rig);
+    drawPainting(context, input, placed, raster, width, height);
   }
 }
 
@@ -299,7 +312,7 @@ function viewScale(width: number, height: number): number {
   return Math.max(0.1, Math.min(width / 30, height / 28));
 }
 
-function drawPainting(
+export function drawPainting(
   context: CanvasRenderingContext2D,
   input: Pick<StageInput, "artStyle" | "glyphs">,
   painting: Painting,
@@ -325,6 +338,16 @@ function drawPainting(
   }
   for (const op of painting.overlay ?? []) {
     drawOp(context, op, scale);
+  }
+  if (painting.labelOps !== undefined) {
+    context.save();
+    if (painting.labelClip !== undefined) {
+      context.clip(new Path2D(painting.labelClip));
+    }
+    for (const op of painting.labelOps) {
+      drawOp(context, op, scale);
+    }
+    context.restore();
   }
   drawGlyphs(context, input, painting, scale);
   context.restore();
@@ -366,42 +389,47 @@ function drawOp(
   context.restore();
 }
 
-function drawGlyphs(
+export function drawGlyphs(
   context: CanvasRenderingContext2D,
   input: Pick<StageInput, "artStyle" | "glyphs">,
   painting: Painting,
   scale: number,
 ): void {
+  // The label, its outline and its glow all shrink with the fit.
+  const fit = painting.labelScale ?? 1;
   for (const { text, opacity } of input.glyphs) {
     if (text === "" || opacity <= 0) {
       continue;
     }
     const color = catGlyphColorForBody(text, painting.labelSurface);
-    const size = (text === "한" ? 6 : 6.8) * painting.glyphScale;
+    const size = LABEL_GLYPHS[text].size * painting.glyphScale * fit;
     context.save();
+    if (painting.labelClip !== undefined) {
+      context.clip(new Path2D(painting.labelClip));
+    }
     context.globalAlpha = Math.min(1, opacity);
     context.font = `800 ${size}px "SF Pro Rounded", "Apple SD Gothic Neo", "Segoe UI", "Malgun Gothic", sans-serif`;
     context.textAlign = "center";
     context.textBaseline = "middle";
     const { x, y } = painting.label;
-    const at = y + 0.25;
+    const at = y + LABEL_DROP * fit;
     if (painting.labelHalo !== undefined) {
       context.strokeStyle = painting.labelHalo;
-      context.lineWidth = painting.labelHaloWidth ?? 1.2;
+      context.lineWidth = (painting.labelHaloWidth ?? HALO_WIDTH) * fit;
       context.lineJoin = "round";
       context.strokeText(text, x, at);
     } else if (input.artStyle === "anime") {
       context.strokeStyle = "#ffffff";
-      context.lineWidth = 1.3;
+      context.lineWidth = ANIME_HALO_WIDTH * fit;
       context.lineJoin = "round";
       context.strokeText(text, x, at);
     } else if (input.artStyle === "clay") {
       // Pressed into the clay: a light lip below the letter.
       context.fillStyle = "rgba(255,255,255,0.8)";
-      context.fillText(text, x + 0.25, at + 0.35);
+      context.fillText(text, x + CLAY_LIP.x * fit, at + CLAY_LIP.y * fit);
     } else {
       context.shadowColor = color;
-      context.shadowBlur = 1.4 * scale;
+      context.shadowBlur = 1.4 * scale * fit;
     }
     context.fillStyle = color;
     context.fillText(text, x, at);

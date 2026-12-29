@@ -18,8 +18,11 @@ export type Role =
   | "accentFar"
   | "dark";
 
-// Features a style may draw its own way.
-export type PartTag = "tuft" | "disc" | "torso";
+// Features a style may draw its own way. "core" marks body parts that carry no
+// other tag, "leg" marks legs and "joined" parts that run into the trunk, such
+// as folded wings and necks; the 한/A label is fitted to the body with them (see
+// label-fit.ts).
+export type PartTag = "tuft" | "disc" | "torso" | "core" | "leg" | "joined";
 
 export type Part =
   | Readonly<{
@@ -44,6 +47,18 @@ export function tagged(part: Part, tag: PartTag): Part {
 
 export function torso(part: Part): Part {
   return tagged(part, "torso");
+}
+
+export function core(part: Part): Part {
+  return tagged(part, "core");
+}
+
+export function asLeg(part: Part): Part {
+  return tagged(part, "leg");
+}
+
+export function joined(part: Part): Part {
+  return tagged(part, "joined");
 }
 
 export type Scene = Readonly<{
