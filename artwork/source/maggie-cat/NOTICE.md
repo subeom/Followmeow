@@ -19,6 +19,9 @@ Changes made by the scripts in `artwork/model-cat/tools/`:
 - textures are resized to 512, 384 or 256 px WebP, and the iris is recoloured
   from dark red to amber;
 - the tail rig is refined from four to nine joints;
+- the proportions are changed to read well at companion size: a fuller trunk
+  and legs, a head about a quarter larger and a tail about three fifths as long,
+  carried lower;
 - the walk clip is resampled and each paw's stance retargeted to a steady speed;
 - the sitting and paw-licking poses are fitted from the author's static sitting
   copy, and the calm sit mirrors one front leg.

@@ -257,9 +257,9 @@ export function tailShape(rig: Rig, sit: number): TailSegment[] {
   let sway = 0;
   return TAIL.map((_name, i) => {
     sway += swing * (0.25 + 0.06 * i) * Math.sin(2 * Math.PI * hz * rig.timeSec - i * 0.4);
-    // Up in an even curve, the way a cat walks up to greet; running, it
-    // streams out lower behind but stays inside the window.
-    let elevation = (0.98 + 0.1 * i) * (1 - 0.15 * run);
+    // Up and back in an even curve, the way a relaxed cat carries it; running,
+    // it streams out lower behind but stays inside the window.
+    let elevation = (0.6 + 0.11 * i) * (1 - 0.15 * run);
     elevation += run * (0.2 + 0.12 * gather + (i >= 4 ? 0.15 * Math.sin(2 * Math.PI * (rig.phase - 0.3)) : 0));
     elevation += (1.5 - elevation) * jolt;
     let heading = Math.PI + sway;
@@ -358,8 +358,9 @@ export function poseModelCat(asset: ModelCatAsset, rig: Rig): ModelCatPose {
   rotate(pose, skeleton, "spine.006", aboutY(-0.26 * gaze));
   rotate(pose, skeleton, "ear.L", axisAngle(1, 0, 0, -0.35 * rig.twitch));
   for (const side of ["L", "R"]) {
-    shift(pose, skeleton, `lid.T.${side}`, 0, -0.0085 * rig.blink, 0);
-    shift(pose, skeleton, `lid.B.${side}`, 0, 0.0025 * rig.blink, 0);
+    // Scaled with the asset's enlarged head.
+    shift(pose, skeleton, `lid.T.${side}`, 0, -0.0107 * rig.blink, 0);
+    shift(pose, skeleton, `lid.B.${side}`, 0, 0.0032 * rig.blink, 0);
   }
 
   // Startled: a hop with the back arched (the tail goes bolt upright).

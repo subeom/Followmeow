@@ -464,6 +464,80 @@ for (const m of meshes) {
   m.lick = m.vertices.map((v) => v.joints.reduce((s, [j, w]) => s + (lickJoints[j] ? w : 0), 0));
 }
 
+// --- Proportions ------------------------------------------------------------
+// The source cat is slim, small-headed and long-tailed, which reads as gaunt at
+// companion size. After every pose is fitted, the trunk and legs are made
+// fuller, the head larger and the tail shorter, in bind space, with the posed
+// joint positions and sit corrections moved to match.
+const SHAPE = {
+  head: 1.26,
+  // Trunk depth below and above its axis, and width.
+  belly: 0.32,
+  back: 0.07,
+  flank: 0.18,
+  axis: 0.255,
+  legs: 0.16,
+  tail: 0.62,
+};
+const TRUNK = /^(spine(\.00[123])?|belly\.C|Breast\.C|pelvis(\.(L|R|C))?)$/;
+const HIPS = /^(shoulder\.[LR]|thigh\.[LR])$/;
+const LEG = /^(upper_arm|forearm|hand|thigh|shin|foot|f_toe|r_toe)\.[LR](\.001)?$/;
+const headJoints = names.map((_, j) => inSubtree(j, headRoot));
+const tailJoints = names.map((name) => name.startsWith("tail."));
+const headPivot = heads[headRoot];
+const tailBase = heads[names.indexOf("tail.001")];
+const boneEnd = names.map((_, j) => {
+  const child = names.findIndex((_name, k) => parents[k] === j);
+  return child < 0 ? heads[j] : heads[child];
+});
+const offAxis = (p, j) => {
+  const a = heads[j];
+  const d = boneEnd[j].map((c, k) => c - a[k]);
+  const t = Math.min(1, Math.max(0, p.reduce((s, c, k) => s + (c - a[k]) * d[k], 0) / Math.max(1e-9, d.reduce((s, c) => s + c * c, 0))));
+  return p.map((c, k) => c - (a[k] + d[k] * t));
+};
+const weightOf = (v, test) => v.joints.reduce((s, [j, w]) => s + (test(j) ? w : 0), 0);
+function reshape(v) {
+  const head = weightOf(v, (j) => headJoints[j]);
+  const tail = weightOf(v, (j) => tailJoints[j]);
+  const trunk = weightOf(v, (j) => TRUNK.test(names[j])) + 0.5 * weightOf(v, (j) => HIPS.test(names[j]));
+  let p = v.p.slice();
+  for (const [j, w] of v.joints) {
+    if (LEG.test(names[j])) p = p.map((c, k) => c + w * SHAPE.legs * offAxis(v.p, j)[k]);
+  }
+  const depth = 1 + trunk * (v.p[1] < SHAPE.axis ? SHAPE.belly : SHAPE.back);
+  const width = 1 + trunk * SHAPE.flank;
+  p[1] = SHAPE.axis + (p[1] - SHAPE.axis) * depth;
+  p[2] *= width;
+  const grow = 1 + head * (SHAPE.head - 1);
+  p = p.map((c, k) => c + head * (SHAPE.head - 1) * (v.p[k] - headPivot[k]));
+  const length = 1 - tail * (1 - SHAPE.tail);
+  p[0] = tailBase[0] + (p[0] - tailBase[0]) * length;
+  // The local stretch, for the normals and the sit correction.
+  return { p, stretch: [grow * length, grow * depth, grow * width], tail };
+}
+for (const m of meshes) {
+  m.vertices.forEach((v, i) => {
+    const { p, stretch, tail } = reshape(v);
+    v.p = p;
+    v.n = v.n.map((c, k) => c / stretch[k]);
+    // The runtime lays the tail out itself.
+    m.morph[i] = m.morph[i].map((c, k) => c * stretch[k] * (1 - tail));
+  });
+}
+const headOut = (p, root) => p.map((c, k) => root[k] + (c - root[k]) * SHAPE.head);
+for (const poses of [...walk, calmPose, lickPose]) {
+  const root = poses[headRoot].p.slice();
+  poses.forEach((pose, j) => {
+    if (headJoints[j] && j !== headRoot) pose.p = headOut(pose.p, root);
+  });
+}
+heads = heads.map((h, j) => {
+  if (headJoints[j]) return headOut(h, headPivot);
+  if (tailJoints[j]) return [tailBase[0] + (h[0] - tailBase[0]) * SHAPE.tail, h[1], h[2]];
+  return h;
+});
+
 // --- Pack -------------------------------------------------------------------
 const chunks = [];
 let offset = 0;
