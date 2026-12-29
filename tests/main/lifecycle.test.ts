@@ -41,6 +41,7 @@ function harness(initial: AppSettings = defaultSettings("darwin")) {
   const login = vi.fn();
   const quitApp = vi.fn();
   const openSettings = vi.fn();
+  const openGallery = vi.fn();
   const settingsWindow = {
     update: vi.fn(),
     destroy: vi.fn(() => calls.push("settings-destroy")),
@@ -58,6 +59,7 @@ function harness(initial: AppSettings = defaultSettings("darwin")) {
     now: () => 10_000,
     openAbout: vi.fn(),
     openSettings,
+    openGallery,
     quitApp,
   });
   return {
@@ -71,6 +73,7 @@ function harness(initial: AppSettings = defaultSettings("darwin")) {
     login,
     quitApp,
     openSettings,
+    openGallery,
     settingsWindow,
     calls,
     setValue(next: AppSettings) {
@@ -164,6 +167,13 @@ describe("app lifecycle", () => {
       settings: h.store.value,
       platform: "darwin",
     });
+  });
+
+  it("opens the gallery without changing settings", async () => {
+    const h = harness();
+    await h.lifecycle.handleAction({ type: "open-gallery" });
+    expect(h.openGallery).toHaveBeenCalledOnce();
+    expect(h.store.save).not.toHaveBeenCalled();
   });
 
   it("validates one-key settings window patches through the same queue", async () => {

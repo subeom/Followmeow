@@ -74,6 +74,7 @@ export type LifecycleDependencies = Readonly<{
   now: () => number;
   openAbout: () => void;
   openSettings: () => void;
+  openGallery: () => void;
   quitApp?: () => void;
   systemReducedMotion?: boolean;
   platform: "darwin" | "win32";
@@ -178,6 +179,10 @@ export class AppLifecycle {
       this.dependencies.openSettings();
       return Promise.resolve();
     }
+    if (action.type === "open-gallery") {
+      this.dependencies.openGallery();
+      return Promise.resolve();
+    }
 
     const transaction = async () => {
       if (this.quitting) {
@@ -222,7 +227,10 @@ export class AppLifecycle {
     settings: AppSettings,
     action: Exclude<
       TrayAction,
-      { type: "about" } | { type: "open-settings" } | { type: "quit" }
+      | { type: "about" }
+      | { type: "open-settings" }
+      | { type: "open-gallery" }
+      | { type: "quit" }
     >,
   ): AppSettings {
     switch (action.type) {

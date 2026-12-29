@@ -4,6 +4,7 @@
 import { cp, copyFile, mkdir, rm } from "node:fs/promises";
 
 await mkdir("dist/renderer", { recursive: true });
+await mkdir("dist/gallery", { recursive: true });
 await mkdir("dist/legal", { recursive: true });
 await rm("dist/renderer/assets", { recursive: true, force: true });
 await Promise.all([
@@ -11,6 +12,8 @@ await Promise.all([
   copyFile("src/renderer/index.css", "dist/renderer/index.css"),
   copyFile("src/settings/index.html", "dist/settings/index.html"),
   copyFile("src/settings/index.css", "dist/settings/index.css"),
+  copyFile("src/gallery/index.html", "dist/gallery/index.html"),
+  copyFile("src/gallery/index.css", "dist/gallery/index.css"),
   cp("src/main/assets", "dist/main/assets", {
     recursive: true,
     force: true,

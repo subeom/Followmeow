@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 subeomlee -->
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'none'; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Followmeow Gallery</title>
+    <link rel="stylesheet" href="./index.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Companion gallery</h1>
+        <p>Pick a look; one click applies it. Arrow keys move between tiles.</p>
+        <p id="gallery-status" role="status"></p>
+      </header>
+      <section id="featured" aria-label="Classic Cat and Copilot"></section>
+      <section id="looks" aria-label="Companions in every style"></section>
+    </main>
+    <script src="./index.bundle.js"></script>
+  </body>
+</html>

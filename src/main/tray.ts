@@ -35,6 +35,7 @@ export type TrayAction =
   | { type: "set-launch-at-login"; value: boolean }
   | { type: "about" }
   | { type: "open-settings" }
+  | { type: "open-gallery" }
   | { type: "quit" };
 
 export type TrayMenuEntry = Readonly<{
@@ -197,6 +198,7 @@ export function buildTrayMenuModel(
       action: { type: "toggle-enabled", value: !settings.enabled },
     },
     { label: "separator", type: "separator" },
+    { label: "Gallery…", action: { type: "open-gallery" } },
     { label: "Companion", type: "submenu", items: companionItems },
     { label: "Animation style", type: "submenu", items: artStyleItems },
     { label: "Torso label", type: "submenu", items: languageItems },

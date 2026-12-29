@@ -30,7 +30,7 @@ import { AppLifecycle } from "./lifecycle";
 import { createLoginItemApplier } from "./login-item";
 import { OverlayWindow } from "./overlay-window";
 import { SettingsStore } from "./settings-store";
-import { SettingsWindow } from "./settings-window";
+import { GALLERY_WINDOW_OPTIONS, SettingsWindow } from "./settings-window";
 import { buildTrayMenuModel, type TrayMenuEntry } from "./tray";
 import {
   TrayIconCache,
@@ -335,6 +335,14 @@ async function bootstrap(): Promise<void> {
     (options) => new BrowserWindow(options),
     join(__dirname, "../settings/index.html"),
   );
+  const galleryWindow = new SettingsWindow(
+    (options) => new BrowserWindow(options),
+    join(__dirname, "../gallery/index.html"),
+    GALLERY_WINDOW_OPTIONS,
+  );
+  const settingsWindows = [settingsWindow, galleryWindow];
+  const fromSettingsWindow = (sender: WebContents): boolean =>
+    settingsWindows.some((window) => window.ownsWebContents(sender));
   const setLoginItem = createLoginItemApplier({
     platform,
     isPackaged: app.isPackaged,
@@ -351,7 +359,10 @@ async function bootstrap(): Promise<void> {
     tray: trayPort,
     languageProvider,
     clipboardObserver,
-    settingsWindow,
+    settingsWindow: {
+      update: (snapshot) => settingsWindows.forEach((window) => window.update(snapshot)),
+      destroy: () => settingsWindows.forEach((window) => window.destroy()),
+    },
     platform,
     systemReducedMotion,
     setLoginItem,
@@ -361,6 +372,11 @@ async function bootstrap(): Promise<void> {
     },
     openSettings() {
       void settingsWindow
+        .open(lifecycle!.snapshot())
+        .catch(() => trayPort.showError("settings-window-failed"));
+    },
+    openGallery() {
+      void galleryWindow
         .open(lifecycle!.snapshot())
         .catch(() => trayPort.showError("settings-window-failed"));
     },
@@ -381,13 +397,13 @@ async function bootstrap(): Promise<void> {
     }
   });
   ipcMain.handle("followmeow:settings-get", (event) => {
-    if (!settingsWindow.ownsWebContents(event.sender as WebContents)) {
+    if (!fromSettingsWindow(event.sender as WebContents)) {
       throw new Error("settings-window-forbidden");
     }
     return lifecycle?.snapshot();
   });
   ipcMain.handle("followmeow:settings-update", async (event, patch) => {
-    if (!settingsWindow.ownsWebContents(event.sender as WebContents)) {
+    if (!fromSettingsWindow(event.sender as WebContents)) {
       throw new Error("settings-window-forbidden");
     }
     if (lifecycle === null) {

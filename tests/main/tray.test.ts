@@ -19,6 +19,7 @@ describe("tray menu model", () => {
       "Followmeow 0.1.0",
       "Enable Followmeow",
       "separator",
+      "Gallery…",
       "Companion",
       "Animation style",
       "Torso label",

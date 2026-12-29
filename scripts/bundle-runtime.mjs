@@ -8,9 +8,20 @@ await Promise.all([
   mkdir("dist/renderer", { recursive: true }),
   mkdir("dist/preload", { recursive: true }),
   mkdir("dist/settings", { recursive: true }),
+  mkdir("dist/gallery", { recursive: true }),
 ]);
 
 await Promise.all([
+  build({
+    entryPoints: ["src/gallery/index.ts"],
+    outfile: "dist/gallery/index.bundle.js",
+    bundle: true,
+    format: "iife",
+    platform: "browser",
+    target: ["chrome124"],
+    charset: "utf8",
+    legalComments: "inline",
+  }),
   build({
     entryPoints: ["src/renderer/index.ts"],
     outfile: "dist/renderer/index.bundle.js",

@@ -1,0 +1,129 @@
+/* SPDX-FileCopyrightText: 2026 subeomlee */
+/* SPDX-License-Identifier: GPL-2.0-only */
+
+:root {
+  color-scheme: light;
+  font-family: "SF Pro Text", "Segoe UI", sans-serif;
+  color: #29333f;
+  background: #f7f6f2;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  width: max-content;
+  margin: 0 auto;
+  padding: 20px 20px 28px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 24px;
+}
+
+header p {
+  margin: 6px 0 0;
+  color: #68717c;
+}
+
+#gallery-status {
+  min-height: 18px;
+  color: #3c6e57;
+  font-size: 13px;
+}
+
+#featured {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+#looks {
+  display: grid;
+  grid-template-columns: 90px repeat(6, 100px);
+  gap: 8px;
+  align-items: center;
+}
+
+.column-heading {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.row-heading {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  border: 2px solid #dfe0e3;
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tile:hover {
+  border-color: #9aa3b0;
+}
+
+.tile:focus-visible {
+  outline: 3px solid #2f7de1;
+  outline-offset: 2px;
+}
+
+.tile[aria-pressed="true"] {
+  border-color: #2f7de1;
+  background: #eef5ff;
+}
+
+.tile[aria-pressed="true"]::after {
+  content: "✓";
+  position: absolute;
+  top: 3px;
+  right: 6px;
+  color: #2f7de1;
+  font-weight: 800;
+}
+
+.preview {
+  display: block;
+  width: 88px;
+  height: 82px;
+}
+
+.featured-tile {
+  width: 168px;
+}
+
+.featured-tile .preview {
+  width: 132px;
+  height: 123px;
+}
+
+.caption {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #29333f;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}

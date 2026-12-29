@@ -28,15 +28,26 @@ export const SETTINGS_WINDOW_OPTIONS: BrowserWindowConstructorOptions = {
   },
 };
 
+export const GALLERY_WINDOW_OPTIONS: BrowserWindowConstructorOptions = {
+  ...SETTINGS_WINDOW_OPTIONS,
+  width: 800,
+  height: 860,
+  minWidth: 760,
+  minHeight: 520,
+  maximizable: true,
+};
+
 export class SettingsWindow {
   private window: BrowserWindow | null = null;
   private snapshot: SettingsSnapshot | null = null;
 
+  // Also hosts the gallery, which talks over the same settings channels.
   constructor(
     private readonly factory: (
       options: BrowserWindowConstructorOptions,
     ) => BrowserWindow,
     private readonly rendererPath: string,
+    private readonly options = SETTINGS_WINDOW_OPTIONS,
   ) {}
 
   async open(snapshot: SettingsSnapshot): Promise<void> {
@@ -48,7 +59,7 @@ export class SettingsWindow {
       return;
     }
 
-    const window = this.factory(SETTINGS_WINDOW_OPTIONS);
+    const window = this.factory(this.options);
     this.window = window;
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     window.webContents.on("will-navigate", (event) => {

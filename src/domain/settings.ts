@@ -265,7 +265,11 @@ export function applySettingsPatch(
   patch: unknown,
   platform: PlatformName,
 ): SettingsDecodeResult {
-  if (!isRecord(patch) || Object.keys(patch).length !== 1) {
+  // One key at a time, except a gallery look: a companion with its style.
+  const keys = isRecord(patch) ? Object.keys(patch) : [];
+  const look =
+    keys.length === 2 && keys.includes("companionStyle") && keys.includes("artStyle");
+  if (!isRecord(patch) || (keys.length !== 1 && !look)) {
     return { settings: current, warnings: ["invalid-patch"] };
   }
   return decodeSettings({ ...current, ...patch }, platform);

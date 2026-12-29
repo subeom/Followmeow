@@ -51,6 +51,7 @@ lookback/turn/pose transitions; rigged companions reuse their overlay rig and
 animation style, drawn flat at icon size. Use the tray icon to:
 
 - enable or disable the cat;
+- open `Gallery…` to see every look as a thumbnail and click one to apply it: the classic Cat (default, first), Copilot, and every companion in every animation style. The current look is marked; hovered, focused and current tiles walk (still under Reduce motion); arrow keys move between tiles;
 - switch Companion style: `Cat`, `Copilot (2026)`, Fox, Bunny, Penguin, Owl, Dragon, Robot, Ghost, Jellyfish, Axolotl, or Hummingbird; Cat remains the default;
 - switch Animation style (every companion but Copilot): Classic Cat (default, Cat only), Anime / Manga, Claymation, Sci-Fi Hologram, Watercolor, Oil Painting, or Realistic. Other companions show Anime / Manga while Classic is selected;
 - use `Copilot (2026)` with official Thinking/Planning/Retrieval gestures, playful walk/run choreography, center `한`/`A`, and a synced menu bar icon;

@@ -70,6 +70,18 @@ export function groundSpeed(
   return distance / Math.max(0.016, (end - first.at) / 1000);
 }
 
+// One WebGL context per page, shared by every stage (browsers cap the count).
+const photoRenderers = new WeakMap<Document, PhotoRenderer>();
+
+function photoRenderer(document: Document): PhotoRenderer {
+  let renderer = photoRenderers.get(document);
+  if (renderer === undefined) {
+    renderer = new PhotoRenderer(document);
+    photoRenderers.set(document, renderer);
+  }
+  return renderer;
+}
+
 export class CompanionStage {
   private input: StageInput | null = null;
   private animator: CompanionAnimator | null = null;
@@ -79,7 +91,6 @@ export class CompanionStage {
   private lastTickMs: number | null = null;
   private lastDrawKey = "";
   private jumped = false;
-  private photo: PhotoRenderer | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
@@ -217,8 +228,7 @@ export class CompanionStage {
     if (painting.raster !== undefined) {
       // Small renders are supersampled for clean edges, large ones are not.
       const zoom = Math.min(2, Math.max(1, 150 / width));
-      this.photo ??= new PhotoRenderer(this.canvas.ownerDocument);
-      raster = this.photo.render(
+      raster = photoRenderer(this.canvas.ownerDocument).render(
         painting.raster,
         Math.round(width * zoom),
         Math.round(height * zoom),
