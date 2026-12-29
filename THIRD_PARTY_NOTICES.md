@@ -40,7 +40,7 @@ Upstream SPDX attribution:
 
 ## "Cat named Maggie" 3D model
 
-The trial 3D cat style uses a modified copy of "Cat named Maggie" by
+The 3D Cat style uses a modified copy of "Cat named Maggie" by
 ChamberSu1996 (https://sketchfab.com/3d-models/cat-named-maggie-7a078f6d97c748e3b19a042d71e2f012),
 licensed under Creative Commons Attribution 4.0 International
 (https://creativecommons.org/licenses/by/4.0/). Changes: cat meshes only,

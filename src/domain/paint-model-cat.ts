@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 //
-// The trial 3D cat: a render job for the model renderer, plus what is drawn in
+// The 3D cat: a render job for the model renderer, plus what is drawn in
 // 2D around it (contact shadow, clipboard props and the label spot).
 
 import type { ClipboardComedyFrame } from "./clipboard-comedy";

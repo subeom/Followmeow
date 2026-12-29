@@ -43,10 +43,10 @@ export const COPILOT_CHOICE: GalleryChoice = Object.freeze<GalleryChoice>({
   patch: { companionStyle: "copilot" },
 });
 
-// The tile for the trial 3D cat, shown beside the Classic Cat.
+// The tile for the 3D cat model, shown beside the Classic Cat.
 export const MODEL_CHOICE: GalleryChoice = Object.freeze<GalleryChoice>({
   id: "cat:model",
-  label: "3D Cat (trial)",
+  label: "3D Cat",
   patch: { companionStyle: "cat", artStyle: "model" },
 });
 

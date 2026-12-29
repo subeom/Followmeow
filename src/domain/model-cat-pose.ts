@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 //
-// Poses the trial 3D cat from the companion rig: the artist's walk clip, a
+// Poses the 3D cat from the companion rig: the artist's walk clip, a
 // procedural rotary gallop, the artist's sit and paw-lick, and tail, head,
 // ear and lid acting. Model space is +x forward, y up, paws on y = 0.
 

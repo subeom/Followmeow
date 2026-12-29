@@ -111,6 +111,13 @@ header p {
   height: 123px;
 }
 
+/* The 3D cat is slimmer than the drawn cats; enlarge it from its paws. It is
+   drawn at this size, so it stays sharp. */
+.model-tile .preview {
+  transform: scale(1.25);
+  transform-origin: 42% 96%;
+}
+
 .caption {
   font-size: 13px;
   font-weight: 650;

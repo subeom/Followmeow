@@ -174,7 +174,7 @@ export function buildTrayMenuModel(
     })),
   ];
   // The rig styles apply to every companion but Copilot; only the Cat also has
-  // its classic art and the trial 3D model.
+  // its classic art and the 3D model.
   const companion = settings.companionStyle;
   const shownStyle =
     companion === "copilot"

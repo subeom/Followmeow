@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 //
-// The trial 3D cat: the packed form of "Cat named Maggie" by ChamberSu1996
+// The 3D cat: the packed form of "Cat named Maggie" by ChamberSu1996
 // (CC BY 4.0, see artwork/source/maggie-cat/NOTICE.md), built by
 // artwork/model-cat/tools/build-model-cat.mjs.
 

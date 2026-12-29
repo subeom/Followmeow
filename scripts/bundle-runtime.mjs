@@ -12,7 +12,7 @@ await Promise.all([
   mkdir("dist/model-cat", { recursive: true }),
 ]);
 
-// The trial 3D cat, packed by artwork/model-cat/tools/build-model-cat.mjs. A
+// The 3D cat, packed by artwork/model-cat/tools/build-model-cat.mjs. A
 // script, because the pages' content security policy allows no fetches.
 const model = await readFile("artwork/model-cat/maggie-cat.bin");
 await writeFile(

@@ -147,16 +147,9 @@ export async function mountGallery(
   );
   const copilot = named(classicTile(document, COPILOT_CHOICE, "copilot"), COPILOT_CHOICE.label);
   copilot.button.append(element(document, "span", "caption", COPILOT_CHOICE.label));
-  const model = named(
-    rigTile(document, MODEL_CHOICE, "cat", "model", [132, 123]),
-    MODEL_CHOICE.label,
-    "trial",
-  );
-  model.button.classList.add("featured-tile");
-  model.button.append(
-    element(document, "span", "caption", MODEL_CHOICE.label),
-    element(document, "span", "badge", "Trial"),
-  );
+  const model = named(rigTile(document, MODEL_CHOICE, "cat", "model", [165, 154]), MODEL_CHOICE.label);
+  model.button.classList.add("featured-tile", "model-tile");
+  model.button.append(element(document, "span", "caption", MODEL_CHOICE.label));
   featured.append(classic.button, copilot.button, model.button);
   layout.push([classic, copilot, model]);
 

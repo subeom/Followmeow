@@ -1,6 +1,6 @@
 # "Cat named Maggie" provenance
 
-The trial 3D cat (art style "3D Cat Model (trial)") is built from
+The 3D cat (art style "3D Cat") is built from
 "Cat named Maggie" by ChamberSu1996 (ChamberSu on Sketchfab):
 
 https://sketchfab.com/3d-models/cat-named-maggie-7a078f6d97c748e3b19a042d71e2f012

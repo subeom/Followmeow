@@ -49,7 +49,7 @@ export const ART_STYLES = ["anime", "clay", "scifi", "watercolor", "oil", "photo
 
 export type ArtStyle = (typeof ART_STYLES)[number];
 
-// The trial 3D cat model is offered for the Cat only.
+// The 3D cat model is offered for the Cat only.
 export const CAT_ONLY_STYLES: readonly ArtStyleChoice[] = ["classic", "model"];
 
 // The classic Cat leads: it is the default look.
@@ -66,7 +66,7 @@ export const ART_STYLE_LABELS: Readonly<Record<ArtStyleChoice, string>> =
     watercolor: "Watercolor",
     oil: "Oil Painting",
     photo: "Realistic",
-    model: "3D Cat Model (trial)",
+    model: "3D Cat",
   });
 
 // The rig style a companion is drawn in, or null when it uses its own art.

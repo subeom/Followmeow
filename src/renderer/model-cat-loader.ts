@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 //
-// Loads the trial 3D cat's data the first time it is wanted. It ships as a
+// Loads the 3D cat's data the first time it is wanted. It ships as a
 // script because the pages' content security policy allows no fetches.
 
 import { modelCatAsset, parseModelCat, useModelCatAsset } from "../domain/model-cat-asset";

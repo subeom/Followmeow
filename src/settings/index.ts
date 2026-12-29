@@ -154,8 +154,7 @@ export async function mountSettingsWindow(
   }
 }
 
-// Copilot has no styles; only the Cat also has its classic art and the trial
-// 3D model.
+// Copilot has no styles; only the Cat also has its classic art and the 3D model.
 function offersStyle(companion: CompanionStyle, style: string): boolean {
   return (
     companion !== "copilot" &&

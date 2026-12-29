@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 //
-// Draws the trial 3D cat with WebGL2: skinned on the GPU, fur as alpha-textured
+// Draws the 3D cat with WebGL2: skinned on the GPU, fur as alpha-textured
 // shells pushed out along the normals, glossy eyes.
 
 import type { ModelCatAsset, ModelMesh } from "../domain/model-cat-asset";
