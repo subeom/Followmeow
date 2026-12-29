@@ -155,7 +155,7 @@ export type MotionInput = Readonly<{
   jumped?: boolean;
 }>;
 
-export type MotionFeel = "clay" | "anime" | "scifi" | "watercolor" | "oil";
+export type MotionFeel = "clay" | "anime" | "scifi" | "watercolor" | "oil" | "photo";
 
 const NEVER = 1e6;
 // Turns start past the side pose: the app already took a beat to flip.
@@ -200,6 +200,8 @@ export const FEELS: Readonly<
   watercolor: { stiffness: 130, damping: 10, squash: 1.1, lean: 1 },
   // Heavy and settled: a deep, well-damped give that arrives once.
   oil: { stiffness: 150, damping: 19, squash: 1.1, lean: 0.9 },
+  // Flesh and bone: only a slight give, well damped.
+  photo: { stiffness: 210, damping: 24, squash: 0.35, lean: 0.6 },
 };
 
 class Spring {
@@ -332,7 +334,8 @@ export class CompanionAnimator {
       return;
     }
     this.target = direction;
-    if (Math.abs(this.facing) > TURN_START) {
+    // Drawn styles skip the side pose; a 3D body turns through every angle.
+    if (this.feel !== "photo" && Math.abs(this.facing) > TURN_START) {
       this.facing = Math.sign(this.facing) * TURN_START;
     }
   }

@@ -83,7 +83,7 @@ function leg(
 type Builder = (rig: Rig) => Scene;
 
 // Two bounces per cycle when walking, one long flight when running.
-function gaitBob(rig: Rig, walk: number, run: number): number {
+export function gaitBob(rig: Rig, walk: number, run: number): number {
   const stride = (1 - Math.cos(rig.phase * TAU * 2)) / 2;
   const flight = Math.abs(Math.sin(rig.phase * TAU));
   return -(
@@ -92,23 +92,23 @@ function gaitBob(rig: Rig, walk: number, run: number): number {
   ) * rig.moveWeight;
 }
 
-function breathe(rig: Rig, amount = 0.022, rate = 2.3): number {
+export function breathe(rig: Rig, amount = 0.022, rate = 2.3): number {
   return Math.sin(rig.timeSec * rate) * amount * (1 - rig.moveWeight);
 }
 
 // How much of the gait is a walk rather than a run or a stand.
-function walkWeight(rig: Rig): number {
+export function walkWeight(rig: Rig): number {
   return rig.moveWeight * (1 - rig.runWeight);
 }
 
 // How much weight a walking leg carries: it peaks as the body passes over it.
-function legLoad(rig: Rig, species: RigSpecies, index: number): number {
+export function legLoad(rig: Rig, species: RigSpecies, index: number): number {
   const local = frac(rig.phase + GAITS[species].feet[index]!.walk);
   return Math.max(0, Math.cos(TAU * (local - rig.duty / 2)));
 }
 
 // A walking head reaches forward and dips once per step.
-function stepBob(rig: Rig, weight: number): Vertex {
+export function stepBob(rig: Rig, weight: number): Vertex {
   return {
     x: Math.sin(rig.phase * TAU * 2) * 0.55 * weight,
     y: Math.cos(rig.phase * TAU * 2) * 0.45 * weight,
@@ -395,7 +395,7 @@ function fox(rig: Rig): Scene {
 }
 
 // Bunny, owl and the walking bird hop or step around the same clock.
-function hopArc(rig: Rig): number {
+export function hopArc(rig: Rig): number {
   const p = frac(rig.phase);
   if (p < rig.duty) {
     return 0;

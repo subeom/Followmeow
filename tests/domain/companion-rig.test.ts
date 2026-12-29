@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ART_STYLES,
   RIG_SPECIES,
@@ -22,9 +22,11 @@ import {
 import { GROUND_Y, type Scene } from "../../src/domain/companion-parts";
 import { OIL_PAINTER } from "../../src/domain/paint-oil";
 import { jellyWarp } from "../../src/domain/paint-watercolor";
+import { MAX_PRIMS, SHAPE, SLOT, type Vec3 } from "../../src/domain/photo-kit";
+import { buildPhoto, photoYaw, projectPhoto } from "../../src/domain/photo-scene";
 import { buildScene } from "../../src/domain/companion-species";
 import { buildTurnScene } from "../../src/domain/companion-turn";
-import { groundSpeed } from "../../src/renderer/companion-canvas";
+import { CompanionStage, groundSpeed } from "../../src/renderer/companion-canvas";
 
 function input(
   motion: MotionInput["motion"],
@@ -171,10 +173,11 @@ describe("rigged companions", () => {
               Number(match[1]),
             ),
           );
+          // A 3D head-on view is naturally narrower than the drawn turn poses.
           expect(
             Math.max(...xs) - Math.min(...xs),
             `${species} ${artStyle} facing ${facing}`,
-          ).toBeGreaterThan(12);
+          ).toBeGreaterThan(artStyle === "photo" ? 7 : 12);
         }
       }
     }
@@ -305,6 +308,130 @@ describe("rigged companions", () => {
     for (const [i, op] of moved.entries()) {
       expect(startX(op) - startX(still[i]!)).toBeCloseTo(3, 1);
     }
+  });
+
+  it("keeps the realistic Cat's paws on the rig's feet, facing either way", () => {
+    const animator = new CompanionAnimator("cat", "photo");
+    const rig = run(animator, input("walk", 40), 0.5);
+    for (const facing of [1, -1]) {
+      const paws = (shift: number): number[] =>
+        buildPhoto(
+          "cat",
+          { ...rig, facing, feet: rig.feet.map((foot) => ({ ...foot, x: foot.x + shift })) },
+          null,
+        )
+          .prims.filter((p) => p.slot === SLOT.pale && p.a[1] > 23)
+          .map((p) => projectPhoto(p.a, photoYaw(facing))[0]);
+      const [still, moved] = [paws(0), paws(1)];
+      expect(still).toHaveLength(4);
+      for (const [i, x] of moved.entries()) {
+        expect(x - still[i]!).toBeCloseTo(facing, 5);
+      }
+    }
+  });
+
+  it("keeps every realistic animal in the window, facing the viewer", () => {
+    const outside = new Set<string>();
+    const away = new Set<string>();
+    for (const species of RIG_SPECIES) {
+      const animator = new CompanionAnimator(species, "photo");
+      for (const [motion, speed, seconds, startled] of [
+        ["idle", 0, 3, false],
+        ["walk", 60, 1, false],
+        ["run", 250, 1, false],
+        ["idle", 0, 1, true],
+      ] as const) {
+        let frame = 0;
+        run(animator, input(motion, speed, { startled }), seconds, (rig) => {
+          frame += 1;
+          if (frame % 6 !== 0) return;
+          for (const facing of [1, 0, -1]) {
+            const scene = buildPhoto(species, { ...rig, facing }, null);
+            expect(scene.prims.length, species).toBeLessThanOrEqual(MAX_PRIMS);
+            const yaw = photoYaw(facing);
+            // Screen space, as the painter scales by 0.92 about (15, 26).
+            const screen = (p: Vec3): [number, number, number] => {
+              const [x, y, z] = projectPhoto(p, yaw);
+              return [15 + (x - 15) * 0.92, 26 + (y - 26) * 0.92, z];
+            };
+            // Robots and jellyfish have no face to turn.
+            if (species !== "robot" && species !== "jellyfish") {
+              const { origin, forward } = scene.head;
+              const nose: Vec3 = [
+                origin[0] + forward[0],
+                origin[1] + forward[1],
+                origin[2] + forward[2],
+              ];
+              if (screen(nose)[2] - screen(origin)[2] <= 0) away.add(`${species} ${facing}`);
+            }
+            for (const prim of scene.prims) {
+              const ends =
+                prim.shape === SHAPE.box
+                  ? [[prim.a, Math.max(prim.b[0], prim.b[1])] as const]
+                  : prim.shape === SHAPE.dome
+                    ? [[prim.a, prim.ra] as const]
+                    : ([[prim.a, prim.ra], [prim.b, prim.rb]] as const);
+              for (const [end, r] of ends) {
+                const [x, y] = screen(end);
+                const reach = r * 0.92 - 0.3;
+                if (x - reach < 0 || x + reach > 30 || y - reach < 0 || y + reach > 28) {
+                  outside.add(`${species} ${motion} ${facing} ${x.toFixed(0)},${y.toFixed(0)} r${r}`);
+                }
+              }
+            }
+          }
+        });
+      }
+    }
+    expect([...away]).toEqual([]);
+    expect([...outside].slice(0, 20)).toEqual([]);
+  });
+
+  it("draws the realistic style as the anime rig when WebGL2 is unavailable", () => {
+    vi.stubGlobal("Path2D", class {});
+    const calls: string[] = [];
+    const context = new Proxy<Record<string | symbol, unknown>>(
+      {},
+      {
+        get: (target, key) =>
+          key in target ? target[key] : () => calls.push(String(key)),
+        set: (target, key, value) => {
+          target[key] = value;
+          return true;
+        },
+      },
+    );
+    const fakeCanvas = (): HTMLCanvasElement =>
+      ({
+        width: 0,
+        height: 0,
+        getContext: (kind: string) => (kind === "2d" ? context : null),
+        addEventListener: () => {},
+        ownerDocument: { createElement: fakeCanvas },
+      }) as unknown as HTMLCanvasElement;
+    const stage = new CompanionStage(fakeCanvas());
+    stage.update(
+      {
+        species: "fox",
+        artStyle: "photo",
+        motion: "idle",
+        facesRight: true,
+        x: 0,
+        y: 0,
+        width: 66,
+        height: 62,
+        coat: null,
+        startled: false,
+        reducedMotion: false,
+        glyphs: [],
+      },
+      0,
+    );
+    stage.tick(0);
+    expect(calls).not.toContain("drawImage");
+    // The drawn fox has far more shapes than the shadow left under a raster.
+    expect(calls.filter((name) => name === "fill").length).toBeGreaterThan(20);
+    vi.unstubAllGlobals();
   });
 
   it("draws different shapes, not recolours", () => {

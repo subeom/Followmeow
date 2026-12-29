@@ -23,6 +23,7 @@ import { buildTurnScene } from "./companion-turn";
 import {
   bounds,
   eyeMood,
+  FIT,
   justStopped,
   mix,
   n,
@@ -38,7 +39,9 @@ import {
   type StylePainter,
 } from "./paint-common";
 import { OIL_PAINTER } from "./paint-oil";
+import { paintPhoto } from "./paint-photo";
 import { WATERCOLOR_PAINTER } from "./paint-watercolor";
+import type { PhotoScene } from "./photo-scene";
 
 export type Gradient = Readonly<{
   x0: number;
@@ -64,6 +67,9 @@ export type DrawOp = Readonly<{
 
 export type Painting = Readonly<{
   ops: readonly DrawOp[];
+  // A ray-marched layer over the ops, with more ops drawn on top of it.
+  raster?: PhotoScene;
+  overlay?: readonly DrawOp[];
   label: Readonly<{ x: number; y: number }>;
   labelSurface: string;
   // An outline behind the label, for styles without their own lettering.
@@ -117,8 +123,7 @@ export function companionPalette(
   };
 }
 
-// Leaves headroom for stretch and follow-through, anchored on the ground.
-export const FIT = 0.92;
+export { FIT };
 
 function screenFor(rig: Rig): Screen {
   const direction = rig.facing < 0 ? -1 : 1;
@@ -906,6 +911,9 @@ export function paintCompanion(options: PaintOptions): Painting {
         }
       : options.rig;
   const bold = flat ? 1 : boldness(options.pixelsPerUnit ?? 3);
+  if (artStyle === "photo") {
+    return paintPhoto(species, rig, options.coat ?? null, clipboard, bold, flat);
+  }
   const palette = companionPalette(species, options.coat ?? null, artStyle);
   const yaw = turnYaw(rig.facing, artStyle);
   const painter = PAINTERS[artStyle];
@@ -1057,8 +1065,9 @@ export class PoseSampler {
   private heldTick = -1;
 
   sample(rig: Rig, artStyle: ArtStyle): Rig {
-    // Painted styles move continuously rather than holding drawings.
-    if (PAINTERS[artStyle] !== undefined) {
+    // Painted and realistic styles move continuously rather than holding
+    // drawings.
+    if (PAINTERS[artStyle] !== undefined || artStyle === "photo") {
       return rig;
     }
     if (artStyle === "scifi") {

@@ -58,6 +58,9 @@ export function mix(from: string, to: string, amount: number): string {
     .join("")}`;
 }
 
+// Leaves headroom for stretch and follow-through, anchored on the ground.
+export const FIT = 0.92;
+
 export function n(value: number): string {
   return (Math.round(value * 100) / 100).toString();
 }

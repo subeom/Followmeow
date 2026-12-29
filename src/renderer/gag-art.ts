@@ -86,6 +86,20 @@ export const GAG_THEMES: Readonly<Record<ArtStyleChoice, Theme>> = Object.freeze
     key: "#D9CBB6",
     light: "#6FB48C",
   },
+  // Props with natural materials next to the realistic Cat.
+  photo: {
+    ...CLASSIC,
+    ink: "#3a2f28",
+    width: 0.3,
+    paper: "#F7F4EE",
+    accent: "#C0583F",
+    box: "#B08152",
+    boxShade: "#86603B",
+    fish: "#7F9AAE",
+    star: "#F0C869",
+    key: "#D5D3CF",
+    light: "#8DB98E",
+  },
   scifi: {
     ink: "#9FF3FF",
     width: 0.45,

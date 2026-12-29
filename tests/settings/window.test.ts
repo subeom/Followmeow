@@ -3,7 +3,10 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings } from "../../src/domain/settings";
-import { ALTERNATE_COMPANIONS } from "../../src/domain/companion-art";
+import {
+  ALTERNATE_COMPANIONS,
+  ART_STYLE_CHOICES,
+} from "../../src/domain/companion-art";
 import { mountSettingsWindow } from "../../src/settings/index";
 
 describe("settings window", () => {
@@ -11,6 +14,13 @@ describe("settings window", () => {
     const markup = readFileSync("src/settings/index.html", "utf8");
     for (const style of ALTERNATE_COMPANIONS) {
       expect(markup).toContain(`name="companionStyle" type="radio" value="${style}"`);
+    }
+  });
+
+  it("offers every animation style in the Settings markup", () => {
+    const markup = readFileSync("src/settings/index.html", "utf8");
+    for (const style of ART_STYLE_CHOICES) {
+      expect(markup).toContain(`name="artStyle" type="radio" value="${style}"`);
     }
   });
 

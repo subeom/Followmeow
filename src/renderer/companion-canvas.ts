@@ -21,6 +21,7 @@ import {
 import { catGlyphColorForBody } from "../domain/cat-render";
 import type { ClipboardComedyFrame } from "../domain/clipboard-comedy";
 import type { MotionState } from "../domain/types";
+import { PhotoRenderer } from "./photo-renderer";
 
 export type StageInput = Readonly<{
   species: RigSpecies;
@@ -78,6 +79,7 @@ export class CompanionStage {
   private lastTickMs: number | null = null;
   private lastDrawKey = "";
   private jumped = false;
+  private photo: PhotoRenderer | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
@@ -182,19 +184,49 @@ export class CompanionStage {
     const ratio = globalThis.devicePixelRatio || 1;
     const width = Math.round(input.width * ratio);
     const height = Math.round(input.height * ratio);
-    const painting = paintCompanion({
+    const options = {
       species: input.species,
       artStyle: input.artStyle,
       rig,
       coat: input.coat,
       pixelsPerUnit: viewScale(input.width, input.height),
       ...(input.clipboard === undefined ? {} : { clipboard: input.clipboard }),
-    });
-    const key = JSON.stringify([width, height, painting.ops, painting.label, input.glyphs]);
+    };
+    let painting = paintCompanion(options);
+    // A ray march is costly, so changes too small to see do not redraw it.
+    const key = JSON.stringify(
+      [
+        width,
+        height,
+        painting.ops,
+        painting.raster,
+        painting.overlay,
+        painting.label,
+        input.glyphs,
+      ],
+      painting.raster === undefined
+        ? undefined
+        : (_key, value: unknown) =>
+            typeof value === "number" ? Math.round(value * 25) / 25 : value,
+    );
     if (key === this.lastDrawKey) {
       return;
     }
     this.lastDrawKey = key;
+    let raster: HTMLCanvasElement | null = null;
+    if (painting.raster !== undefined) {
+      // Small renders are supersampled for clean edges, large ones are not.
+      const zoom = Math.min(2, Math.max(1, 150 / width));
+      this.photo ??= new PhotoRenderer(this.canvas.ownerDocument);
+      raster = this.photo.render(
+        painting.raster,
+        Math.round(width * zoom),
+        Math.round(height * zoom),
+      );
+      if (raster === null) {
+        painting = paintCompanion({ ...options, artStyle: "anime" });
+      }
+    }
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
       this.canvas.height = height;
@@ -205,7 +237,7 @@ export class CompanionStage {
     }
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, width, height);
-    drawPainting(context, input, painting, width, height);
+    drawPainting(context, input, painting, raster, width, height);
   }
 }
 
@@ -217,6 +249,7 @@ function drawPainting(
   context: CanvasRenderingContext2D,
   input: Pick<StageInput, "artStyle" | "glyphs">,
   painting: Painting,
+  raster: HTMLCanvasElement | null,
   width: number,
   height: number,
 ): void {
@@ -227,6 +260,16 @@ function drawPainting(
   context.lineJoin = "round";
   context.lineCap = "round";
   for (const op of painting.ops) {
+    drawOp(context, op, scale);
+  }
+  if (raster !== null) {
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.imageSmoothingQuality = "high";
+    context.drawImage(raster, 0, 0, width, height);
+    context.restore();
+  }
+  for (const op of painting.overlay ?? []) {
     drawOp(context, op, scale);
   }
   drawGlyphs(context, input, painting, scale);
