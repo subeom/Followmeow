@@ -29,7 +29,9 @@ Followmeow does not read field text or key events. It does not read keycodes,
 focused-field contents, application content, Accessibility values, screenshots,
 passwords, or protected fields. Copied clipboard content is never displayed as
 text or images, never sent to the renderer process, and never written to disk or
-logs. It does not synthesize input or move the cursor.
+logs. Copy routines are chosen from the same bounded kind and size class; they
+show the current input language and drawn props, never anything copied. It does
+not synthesize input or move the cursor.
 
 Cursor coordinates and layout observations remain in process memory. They are
 not written to disk, logs, crash reports, or telemetry. Logs contain only

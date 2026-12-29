@@ -60,7 +60,7 @@ animation style, drawn flat at icon size. Use the tray icon to:
 - choose opacity (50%, 75%, 90%, or 100%);
 - choose cursor distance (Close, Normal, or Far);
 - choose cursor position (Auto trail or one of four corners);
-- toggle Clipboard comedy (humorous trophy props and overloaded parcel squish);
+- toggle Clipboard comedy (humorous trophy props, overloaded parcel squish and short copy routines);
 - reduce motion;
 - control full-screen visibility on macOS only;
 - enable launch at login;
@@ -77,6 +77,24 @@ rendered cat canvas.
 Fixed quadrant modes place the cat above or below the cursor on the selected
 side without overlap. The settings window exposes all appearance, placement,
 reduced-motion, full-screen, and launch-at-login controls.
+
+## Copy routines
+
+While Clipboard comedy is on, a new copy also gets a two-second routine, in the
+current animation style:
+
+| Copy | Routine |
+| --- | --- |
+| Password-manager or secret-looking text | hides in a box and peeks out |
+| Image | a fish drops on its head |
+| Link | throws a paper plane that circles back into it, or photocopies itself |
+| Code | hammers a keyboard, or photocopies itself |
+| Other text | a paw-print photocopy, a paper plane, or a sneeze that scatters scraps |
+
+One routine plays at a time, copies made meanwhile are not queued, and nothing
+plays for what was already on the clipboard at launch. Routines stay inside the
+companion's own window, which is kept clear of the cursor, and are off under
+Reduce motion.
 
 ## Cat motion
 

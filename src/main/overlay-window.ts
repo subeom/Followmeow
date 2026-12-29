@@ -149,6 +149,7 @@ export class OverlayWindow {
       idleAnimationBucket,
       frame.facesRight ? 1 : 0,
       frame.glyph,
+      frame.gag?.id ?? 0,
       JSON.stringify(frame.cat),
     ].join(":");
     if (showKey === this.lastShowKey) {

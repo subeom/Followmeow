@@ -3,6 +3,7 @@
 
 import type { RenderFrame } from "../domain/types";
 import { CompanionStage } from "./companion-canvas";
+import { GagPlayer } from "./gag-player";
 import { toViewModel, type RenderViewModel } from "./view-model";
 
 declare global {
@@ -62,6 +63,7 @@ const copilotKnockoutB = document.querySelector<SVGPathElement>(
 const riggedCanvas = document.querySelector<HTMLCanvasElement>(
   "#alternate-companion-canvas",
 );
+const gagLayer = document.querySelector<SVGSVGElement>("#gag-layer");
 
 if (
   canvas === null ||
@@ -88,13 +90,16 @@ if (
   copilotFormB === null ||
   copilotKnockoutA === null ||
   copilotKnockoutB === null ||
-  riggedCanvas === null
+  riggedCanvas === null ||
+  gagLayer === null
 ) {
   throw new Error("Followmeow renderer DOM is incomplete");
 }
 
 const stage = new CompanionStage(riggedCanvas);
 let performing: number | null = null;
+const gags = new GagPlayer(gagLayer, [cat, riggedCanvas]);
+let gagTick: number | null = null;
 
 let lastSequence = -1;
 let lastVisualKey: string | null = null;
@@ -105,6 +110,7 @@ window.followmeow.onFrame((frame) => {
   lastSequence = frame.sequence;
   const model = toViewModel(frame);
   direct(frame, model);
+  clown(frame, model);
   const visualKey = [
     model.visible ? 1 : 0,
     model.companionStyle,
@@ -242,6 +248,33 @@ window.followmeow.onFrame((frame) => {
   setAttribute(propSweat, "d", model.props.sweatPath);
   setAttribute(propSweat, "fill", "#5BC0EB");
 });
+
+// Copy routines run on the page's clock, so they stay smooth between frames.
+function clown(frame: RenderFrame, model: RenderViewModel): void {
+  if (frame.kind === "hide") {
+    gags.stop();
+    return;
+  }
+  const playing = gags.update(
+    {
+      gag: frame.gag ?? null,
+      facesRight: frame.facesRight,
+      glyph: model.glyphs.current,
+      style: model.companionStyle === "copilot" ? "classic" : (frame.artStyle ?? "classic"),
+      reducedMotion: frame.cat.reducedMotion,
+    },
+    window.performance.now(),
+  );
+  if (playing && gagTick === null) {
+    gagTick = window.requestAnimationFrame(clownOn);
+  }
+}
+
+function clownOn(): void {
+  gagTick = gags.tick(window.performance.now())
+    ? window.requestAnimationFrame(clownOn)
+    : null;
+}
 
 // Rigged companions keep acting between frames, so they run their own loop.
 function direct(frame: RenderFrame, model: RenderViewModel): void {

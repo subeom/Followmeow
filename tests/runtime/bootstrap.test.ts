@@ -246,6 +246,23 @@ describe("packaged browser runtime", () => {
       reason: "stale-cursor",
     });
     expect(canvas?.dataset.visible).toBe("false");
+
+    // A copy routine draws over the companion and stops with the overlay.
+    const gagLayer = document.querySelector("#gag-layer")!;
+    onFrame?.({
+      ...firstFrame,
+      sequence: 8,
+      observedAtMs: 9,
+      gag: { kind: "boxHide", id: 1 },
+    });
+    expect(gagLayer.querySelector("rect")).not.toBeNull();
+    onFrame?.({
+      kind: "hide",
+      sequence: 9,
+      observedAtMs: 10,
+      reason: "disabled",
+    });
+    expect(gagLayer.innerHTML).toBe("");
   });
 });
 

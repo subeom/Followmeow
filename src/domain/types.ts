@@ -6,6 +6,7 @@ import type {
   CatIdleTailFrame,
 } from "./cat-idle";
 import type { ClipboardComedyFrame } from "./clipboard-comedy";
+import type { ClipboardGagFrame } from "./clipboard-gags";
 import type { CatStartleFrame } from "./cat-startle";
 import type { CatTransitionFrame } from "./cat-transition";
 import {
@@ -140,4 +141,6 @@ export type RenderFrame =
       glyph: LanguageGlyph;
       phaseMs: number;
       cat: CatRenderFrame;
+      // A copy routine to play, while one is running.
+      gag?: ClipboardGagFrame;
     }>;

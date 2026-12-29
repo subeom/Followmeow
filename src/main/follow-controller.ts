@@ -48,6 +48,11 @@ import {
   type ClipboardComedyEvent,
 } from "../domain/clipboard-comedy";
 import {
+  GAG_DURATION_MS,
+  pickClipboardGag,
+  type ClipboardGagFrame,
+} from "../domain/clipboard-gags";
+import {
   advanceCatStartle,
   initialCatStartleState,
   triggerCatStartle,
@@ -121,6 +126,10 @@ export class FollowController {
   private catGaitAtMs: number | null = null;
   private catStartleState = initialCatStartleState();
   private clipboardComedyState = initialClipboardComedyState();
+  private clipboardGag:
+    | (ClipboardGagFrame & { startedAtMs: number })
+    | null = null;
+  private gagTurn = 0;
   private catTailPauseAnchorAtMs: number | null = null;
   private catTailLastAnimationAtMs: number | null = null;
   private catLastLookBackFrame: CatIdleLookBackFrame =
@@ -162,6 +171,7 @@ export class FollowController {
     }
     if (!settings.clipboardReaction) {
       this.clipboardComedyState = initialClipboardComedyState();
+      this.clipboardGag = null;
     }
     this.settings = settings;
     if (placementChanged) {
@@ -185,6 +195,40 @@ export class FollowController {
       this.clipboardComedyState,
       event,
     );
+    this.startClipboardGag(event);
+  }
+
+  // One routine at a time: copies made while one plays are not queued, and the
+  // clipboard already on screen at startup gets no performance.
+  private startClipboardGag(event: ClipboardComedyEvent): void {
+    const running = this.clipboardGag;
+    if (
+      this.reducedMotion ||
+      event.initialSync === true ||
+      (running !== null &&
+        event.observedAtMs - running.startedAtMs < GAG_DURATION_MS[running.kind])
+    ) {
+      return;
+    }
+    const kind = pickClipboardGag(event.prop, event.weightTier, this.gagTurn);
+    if (kind === null) {
+      return;
+    }
+    this.gagTurn += 1;
+    this.clipboardGag = {
+      kind,
+      id: this.gagTurn,
+      startedAtMs: event.observedAtMs,
+    };
+  }
+
+  private currentClipboardGag(nowMs: number): ClipboardGagFrame | null {
+    const running = this.clipboardGag;
+    return running !== null &&
+      !this.reducedMotion &&
+      nowMs - running.startedAtMs < GAG_DURATION_MS[running.kind]
+      ? { kind: running.kind, id: running.id }
+      : null;
   }
 
   clearClipboardEvent(observedAtMs: number): void {
@@ -536,6 +580,7 @@ export class FollowController {
       this.settings.companionStyle,
       this.settings.artStyle,
     );
+    const gag = this.currentClipboardGag(nowMs);
     const frame: RenderFrame = {
       kind: "show",
       sequence: 0,
@@ -559,6 +604,7 @@ export class FollowController {
       glyph: this.resolveGlyph(nowMs),
       phaseMs,
       cat,
+      ...(gag === null ? {} : { gag }),
     };
     this.lastSample = current;
     this.emitVisual(frame);
@@ -980,6 +1026,7 @@ export class FollowController {
       copilotIdleBucket,
       frame.facesRight ? 1 : 0,
       frame.glyph,
+      frame.gag?.id ?? 0,
       JSON.stringify(frame.cat),
     ].join(":");
   }

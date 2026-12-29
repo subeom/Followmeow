@@ -7,6 +7,7 @@ import {
   type ClipboardProp,
   type ClipboardWeightTier,
 } from "./clipboard-comedy";
+import { CLIPBOARD_GAGS, type ClipboardGag } from "./clipboard-gags";
 import {
   ART_STYLE_CHOICES,
   ART_STYLES,
@@ -158,7 +159,7 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
       return false;
     }
     const keyList = keys
-      .filter((key) => key !== "artStyle" && key !== "catColor")
+      .filter((key) => key !== "artStyle" && key !== "catColor" && key !== "gag")
       .join(",");
     const validKeySet =
       keyList ===
@@ -177,7 +178,17 @@ export function isRenderFrame(value: unknown): value is RenderFrame {
       LANGUAGE_GLYPHS.includes(value.glyph as LanguageGlyph) &&
       isFiniteNumber(value.phaseMs) &&
       value.phaseMs >= 0 &&
+      (!("gag" in value) || isClipboardGagFrame(value.gag)) &&
       isCatRenderFrame(value.cat)
+    );
+  }
+
+  function isClipboardGagFrame(value: unknown): boolean {
+    return (
+      isRecord(value) &&
+      hasExactKeys(value, "id,kind") &&
+      isNonNegativeInteger(value.id) &&
+      CLIPBOARD_GAGS.includes(value.kind as ClipboardGag)
     );
   }
 

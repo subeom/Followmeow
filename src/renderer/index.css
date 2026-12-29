@@ -59,6 +59,24 @@ body {
   display: none;
 }
 
+/* Copy routines play over whichever companion is showing. */
+#gag-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+#gag-layer[data-style="clay"] {
+  filter: drop-shadow(0 0.6px 0.5px rgba(40, 24, 12, 0.45));
+}
+
+#gag-layer[data-style="scifi"] {
+  filter: drop-shadow(0 0 1.2px rgba(77, 232, 255, 0.9));
+}
+
 #cat-halo {
   stroke: none;
 }

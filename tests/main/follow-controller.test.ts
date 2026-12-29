@@ -1206,6 +1206,52 @@ describe("follow controller", () => {
     });
   });
 
+  it("announces one copy routine at a time, and none at startup or under Reduce motion", () => {
+    const frames: RenderFrame[] = [];
+    const controller = new FollowController(
+      defaultSettings("darwin"),
+      false,
+      (frame) => frames.push(frame),
+    );
+    const gag = () => {
+      const last = frames.at(-1);
+      return last?.kind === "show" ? last.gag : undefined;
+    };
+    const copy = (observedAtMs: number, initialSync = false) =>
+      controller.noteClipboardEvent({
+        prop: "secret",
+        weightTier: "light",
+        observedAtMs,
+        ...(initialSync ? { initialSync } : {}),
+      });
+    controller.rendererReady();
+
+    copy(1_000, true);
+    controller.tick(sample(1, 500, 1_000), 1_000);
+    expect(gag()).toBeUndefined();
+
+    copy(1_010);
+    controller.tick(sample(2, 500, 1_016), 1_016);
+    expect(gag()).toEqual({ kind: "boxHide", id: 1 });
+    expect(isRenderFrame(frames.at(-1))).toBe(true);
+
+    // A copy during the routine is not queued; one afterwards plays.
+    copy(1_100);
+    controller.tick(sample(3, 500, 1_116), 1_116);
+    expect(gag()).toEqual({ kind: "boxHide", id: 1 });
+    controller.tick(sample(4, 500, 4_000), 4_000);
+    expect(gag()).toBeUndefined();
+    copy(4_010);
+    controller.tick(sample(5, 500, 4_016), 4_016);
+    expect(gag()).toMatchObject({ id: 2 });
+
+    controller.setReducedMotion(true);
+    controller.tick(sample(6, 500, 8_000), 8_000);
+    copy(8_010);
+    controller.tick(sample(7, 500, 8_016), 8_016);
+    expect(gag()).toBeUndefined();
+  });
+
   it("never runs past the cursor to the monitor edge across random move-and-stop trajectories", () => {
     const display = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
     let rng = 12345;
