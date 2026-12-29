@@ -2,99 +2,113 @@ import { describe, expect, it } from "vitest";
 import {
   advancePursuit,
   initialPursuitState,
+  PURSUIT_BRAKING,
+  type PursuitOptions,
   type PursuitState,
 } from "../../src/domain/pursuit";
 
-describe("Deskflow pursuit parity", () => {
-  it.each([
-    [0.5, 0.48, 2.88],
-    [1, 0.96, 5.76],
-    [2, 1.92, 11.52],
-  ] as const)(
-    "moves exactly at the %s speed multiplier",
-    (speedMultiplier, walkDistance, runDistance) => {
-      const origin = initialPursuitState({ x: 0, y: 0 });
-      const walk = advancePursuit(origin, {
-        target: { x: 20, y: 0 },
-        targetSpeed: 0,
-        elapsedMs: 8,
-        initialize: false,
-        reducedMotion: false,
-        speedMultiplier,
-      });
-      const run = advancePursuit(origin, {
-        target: { x: 100, y: 0 },
-        targetSpeed: 0,
-        elapsedMs: 8,
-        initialize: false,
-        reducedMotion: false,
-        speedMultiplier,
-      });
+// Drives toward a fixed target in 8 ms steps until at rest, recording speed.
+function drive(
+  target: { x: number; y: number },
+  options: Partial<PursuitOptions> = {},
+  from: PursuitState = initialPursuitState({ x: 0, y: 0 }),
+) {
+  let state = from;
+  const track: { ms: number; speed: number; x: number; motion: string }[] = [];
+  for (let step = 1; step <= 500; step += 1) {
+    const next = advancePursuit(state, {
+      target,
+      targetSpeed: 0,
+      elapsedMs: 8,
+      initialize: false,
+      reducedMotion: false,
+      speedMultiplier: 1,
+      ...options,
+    })!;
+    state = next.state;
+    track.push({ ms: step * 8, speed: next.speed, x: state.position.x, motion: state.motionState });
+    if (state.motionState === "idle") break;
+  }
+  return { state, track };
+}
 
-      expect(walk?.distanceMoved).toBeCloseTo(walkDistance, 9);
-      expect(walk?.state.motionState).toBe("walk");
-      expect(run?.distanceMoved).toBeCloseTo(runDistance, 9);
-      expect(run?.state.motionState).toBe("run");
+describe("pursuit momentum", () => {
+  it.each([0.25, 1, 2])(
+    "gets up to speed over the same short time at %s follow speed",
+    (speedMultiplier) => {
+      const run = drive({ x: 100_000, y: 0 }, { speedMultiplier }).track;
+      const top = 720 * speedMultiplier;
+      const at = (share: number) => run.find((s) => s.speed >= share * top)!.ms;
+      // Half speed in about 0.2 s, full speed in about 0.3 s.
+      expect(at(0.5)).toBeGreaterThan(150);
+      expect(at(0.5)).toBeLessThan(230);
+      expect(at(0.99)).toBeGreaterThan(260);
+      expect(at(0.99)).toBeLessThan(340);
+      // It sets off walking and breaks into a run.
+      expect(run[0]!.motion).toBe("walk");
+      expect(run.find((s) => s.motion === "run")!.speed).toBeGreaterThanOrEqual(200 * speedMultiplier);
+      expect(run.find((s) => s.ms === 400)!.motion).toBe("run");
     },
   );
 
-  it("uses exact distance, target speed, and run hysteresis gates", () => {
-    const origin = initialPursuitState({ x: 0, y: 0 });
-    expect(
-      advancePursuit(origin, {
-        target: { x: 47, y: 0 },
-        targetSpeed: 259.999,
-        elapsedMs: 8,
-        initialize: false,
-        reducedMotion: false,
-        speedMultiplier: 1,
-      })?.state.motionState,
-    ).toBe("walk");
-    expect(
-      advancePursuit(origin, {
-        target: { x: 47, y: 0 },
-        targetSpeed: 260,
-        elapsedMs: 8,
-        initialize: false,
-        reducedMotion: false,
-        speedMultiplier: 1,
-      })?.state.motionState,
-    ).toBe("run");
-    expect(
-      advancePursuit(origin, {
-        target: { x: 48, y: 0 },
-        targetSpeed: 0,
-        elapsedMs: 8,
-        initialize: false,
-        reducedMotion: false,
-        speedMultiplier: 1,
-      })?.state.motionState,
-    ).toBe("run");
+  it("brakes smoothly into an exact stop without overshooting", () => {
+    const { state, track } = drive({ x: 600, y: 0 });
+    expect(state.position).toEqual({ x: 600, y: 0 });
+    expect(state.motionState).toBe("idle");
+    for (let i = 1; i < track.length; i += 1) {
+      expect(track[i]!.x).toBeGreaterThanOrEqual(track[i - 1]!.x);
+      expect(track[i]!.x).toBeLessThanOrEqual(600);
+      // Once braking, never harder than the braking rate (a step is 8 ms).
+      if (track[i]!.speed > 0) {
+        expect(track[i - 1]!.speed - track[i]!.speed).toBeLessThanOrEqual(PURSUIT_BRAKING * 0.008 + 1e-9);
+      }
+    }
+    const peak = Math.max(...track.map((s) => s.speed));
+    const lastFast = track.findLast((s) => s.speed >= 0.9 * peak)!.ms;
+    const still = track.findLast((s) => s.speed > 8)!.ms;
+    expect(still - lastFast).toBeGreaterThan(350);
+    expect(still - lastFast).toBeLessThan(700);
+    // The gait walks out before it stops.
+    expect(track.findLast((s) => s.motion === "run")!.speed).toBeGreaterThanOrEqual(150);
+    expect(track.at(-2)!.motion).toBe("walk");
+  });
 
-    const running: PursuitState = {
-      ...origin,
-      motionState: "run",
-    };
-    expect(
-      advancePursuit(running, {
-        target: { x: 13, y: 0 },
+  it("slows for a route corner and keeps going through it", () => {
+    const corner = { x: 300, y: 0 };
+    let state = initialPursuitState({ x: 0, y: 0 });
+    let speedAtCorner = 0;
+    for (let step = 0; step < 200; step += 1) {
+      const next = advancePursuit(state, {
+        target: corner,
         targetSpeed: 0,
         elapsedMs: 8,
         initialize: false,
         reducedMotion: false,
         speedMultiplier: 1,
-      })?.state.motionState,
-    ).toBe("run");
-    expect(
-      advancePursuit(running, {
-        target: { x: 12, y: 0 },
-        targetSpeed: 0,
-        elapsedMs: 8,
-        initialize: false,
-        reducedMotion: false,
-        speedMultiplier: 1,
-      })?.state.motionState,
-    ).toBe("walk");
+        onward: 300,
+      })!;
+      state = next.state;
+      if (next.reached) {
+        speedAtCorner = next.speed;
+        break;
+      }
+    }
+    expect(speedAtCorner).toBeGreaterThan(200);
+    expect(speedAtCorner).toBeLessThan(400);
+  });
+
+  it("bolts clear at full speed when the cursor is on it, keeping no momentum it cannot brake", () => {
+    const step = advancePursuit(initialPursuitState({ x: 0, y: 0 }), {
+      target: { x: 20, y: 0 },
+      targetSpeed: 0,
+      elapsedMs: 8,
+      initialize: false,
+      reducedMotion: false,
+      speedMultiplier: 1,
+      flee: true,
+    })!;
+    expect(step.distanceMoved).toBeCloseTo(5.76, 9);
+    expect(step.speed).toBeLessThan(200);
   });
 
   it("initializes and reduces motion directly at the target", () => {
@@ -127,7 +141,26 @@ describe("Deskflow pursuit parity", () => {
     expect(reduced?.state.motionState).toBe("idle");
   });
 
-  it("snaps only the reached sub-distance and settles to idle after 180 ms", () => {
+  it("uses exact distance, target speed, and hysteresis to engage the run speed", () => {
+    const origin = initialPursuitState({ x: 0, y: 0 });
+    const sprints = (state: PursuitState, x: number, targetSpeed: number) =>
+      advancePursuit(state, {
+        target: { x, y: 0 },
+        targetSpeed,
+        elapsedMs: 8,
+        initialize: false,
+        reducedMotion: false,
+        speedMultiplier: 1,
+      })?.state.sprinting;
+    expect(sprints(origin, 47, 259.999)).toBe(false);
+    expect(sprints(origin, 47, 260)).toBe(true);
+    expect(sprints(origin, 48, 0)).toBe(true);
+    const running: PursuitState = { ...origin, sprinting: true };
+    expect(sprints(running, 13, 0)).toBe(true);
+    expect(sprints(running, 12, 0)).toBe(false);
+  });
+
+  it("snaps only the reached sub-distance and settles to idle after 100 ms", () => {
     let state = initialPursuitState({ x: 0, y: 0 });
     for (let index = 0; index < 100; index += 1) {
       const step = advancePursuit(state, {
@@ -148,16 +181,16 @@ describe("Deskflow pursuit parity", () => {
     expect(state.position).toEqual({ x: 10, y: 0 });
 
     state = { ...state, stoppedMs: 0, motionState: "walk" };
-    const at179 = advancePursuit(state, {
+    const at99 = advancePursuit(state, {
       target: { x: 10, y: 0 },
       targetSpeed: 0,
-      elapsedMs: 179,
+      elapsedMs: 99,
       initialize: false,
       reducedMotion: false,
       speedMultiplier: 1,
     })!;
-    expect(at179.state.motionState).toBe("walk");
-    const at180 = advancePursuit(at179.state, {
+    expect(at99.state.motionState).toBe("walk");
+    const at100 = advancePursuit(at99.state, {
       target: { x: 10, y: 0 },
       targetSpeed: 0,
       elapsedMs: 1,
@@ -165,7 +198,7 @@ describe("Deskflow pursuit parity", () => {
       reducedMotion: false,
       speedMultiplier: 1,
     })!;
-    expect(at180.state.motionState).toBe("idle");
+    expect(at100.state.motionState).toBe("idle");
   });
 
   it("caps active elapsed at 8 ms and heading turn at 0.08 rad", () => {

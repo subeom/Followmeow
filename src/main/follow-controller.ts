@@ -19,11 +19,11 @@ import {
 } from "../domain/geometry";
 import {
   advanceFacing,
-  advanceCatLean,
   facingDirection,
   initialFacingState,
   type FacingState,
 } from "../domain/facing";
+import { advancePitch, pitchHeading } from "../domain/pitch";
 import {
   advanceCatIdleLookBack,
   advanceCatIdleTail,
@@ -65,6 +65,9 @@ import {
   advancePursuit,
   initialPursuitState,
   PURSUIT_FRAME_CAP_MS,
+  PURSUIT_GALLOP_END_SPEED,
+  PURSUIT_RUN_SPEED,
+  PURSUIT_WALK_SPEED,
   type PursuitState,
 } from "../domain/pursuit";
 import { evaluateVisibility } from "../domain/policy";
@@ -93,8 +96,14 @@ type CachedPursuitRoute = {
 
 // Deepest cursor contact that is stepped around rather than hidden.
 const CURSOR_GRAZE_DIP = 10;
-// Classic Cat gait cycles per second.
+// Classic Cat gait cycles per second at full walking and running speed.
 const CAT_CADENCE_HZ = Object.freeze({ walk: 2.4, run: 3.2 });
+// Slower sideways movement, in DIP per second at 100% follow speed, does not
+// turn the companion round.
+const FACING_MIN_SPEED = 20;
+const FACING_HOLD_MS = 70;
+// How soon the cursor would have to reach the companion for it to dodge.
+const DODGE_LOOKAHEAD_MS = 120;
 
 export class FollowController {
   private overlayReady = false;
@@ -115,7 +124,10 @@ export class FollowController {
   private facingState: FacingState = initialFacingState(true);
   private facingStartedAtMs: number | null = null;
   private facingScaleX = 1;
-  private catLeanHeadingRadians = 0;
+  private turnWantedSinceMs: number | null = null;
+  private pitchRadians = 0;
+  // Actual speed over the desktop, DIP per second.
+  private speed = 0;
   private motion: MotionState = "idle";
   private motionStartedAtMs = 0;
   private automaticLanguage: LanguageObservation | null = null;
@@ -403,8 +415,6 @@ export class FollowController {
     if (initialize && fixedPlacementFacesRight !== null) {
       this.facingState = initialFacingState(fixedPlacementFacesRight);
       this.facingStartedAtMs = null;
-      this.catLeanHeadingRadians =
-        fixedPlacementFacesRight ? 0 : Math.PI;
     }
     const firstPursuitTarget = holdCalmIdle
       ? activeTarget
@@ -446,24 +456,34 @@ export class FollowController {
           heavyWalkCap: false,
         };
     this.clipboardComedyState = comedyStep.state;
-    const leanFacesRight =
-      fixedPlacementFacesRight ??
-      facingDirection(
-        this.facingState.facesRight,
-        firstPursuitTarget.x - pursuitState.position.x,
-      );
+    const speedMultiplier =
+      (this.settings.followSpeedPercent / 100) * comedyStep.speedFactor;
+    const clearanceGap = holdCalmIdle
+      ? Math.min(2, this.settings.cursorGapDip)
+      : this.settings.cursorGapDip;
+    // Where the cursor will be shortly, to get out of its way in time.
+    const ahead =
+      this.lastSample === null || sampleElapsedMs <= 0
+        ? current.cursor
+        : {
+            x: current.cursor.x + ((current.cursor.x - this.lastSample.cursor.x) * DODGE_LOOKAHEAD_MS) / sampleElapsedMs,
+            y: current.cursor.y + ((current.cursor.y - this.lastSample.cursor.y) * DODGE_LOOKAHEAD_MS) / sampleElapsedMs,
+          };
     for (let index = 0; index < substepCount; index += 1) {
       const pursuitTarget =
         this.activePursuitTarget(pursuitState.position, activeTarget);
+      const before = pursuitState.position;
       const step = advancePursuit(pursuitState, {
         target: pursuitTarget,
         targetSpeed: effectiveTargetSpeed,
         elapsedMs: substepMs,
         initialize: initialize && index === 0,
         reducedMotion: this.reducedMotion,
-        speedMultiplier:
-          (this.settings.followSpeedPercent / 100) * comedyStep.speedFactor,
+        speedMultiplier,
         forceWalkCap: comedyStep.heavyWalkCap,
+        onward: this.routeBeyond(pursuitTarget, activeTarget),
+        dodge: !overlayOriginClearsCursor(before, ahead, overlaySize, 0),
+        flee: !overlayOriginClearsCursor(before, current.cursor, overlaySize, clearanceGap),
       });
       if (step === null) {
         this.resetMotion();
@@ -471,8 +491,20 @@ export class FollowController {
         return;
       }
       pursuitState = step.state;
+      let reached = step.reached;
+      // Momentum does not carry it into the cursor: it slides along the edge of
+      // the clear area instead.
       if (
-        step.reached &&
+        !initialize &&
+        !this.reducedMotion &&
+        overlayOriginClearsCursor(before, current.cursor, overlaySize, clearanceGap) &&
+        !overlayOriginClearsCursor(pursuitState.position, current.cursor, overlaySize, clearanceGap)
+      ) {
+        pursuitState = slideAlongCursor(before, pursuitState, current.cursor, overlaySize, clearanceGap);
+        reached = false;
+      }
+      if (
+        reached &&
         this.pursuitRoute !== null &&
         this.pursuitRoute.waypoints.length > 0 &&
         pointsEqual(pursuitTarget, this.pursuitRoute.waypoints[0]!)
@@ -482,28 +514,26 @@ export class FollowController {
           waypoints: this.pursuitRoute.waypoints.slice(1),
         };
       }
-      this.catLeanHeadingRadians = advanceCatLean(
-        this.catLeanHeadingRadians,
-        {
-          x: pursuitState.position.x + overlaySize.width / 2,
-          y: -(pursuitState.position.y + overlaySize.height / 2),
-        },
-        { x: current.cursor.x, y: -current.cursor.y },
-        substepMs,
-        pursuitState.motionState !== "idle",
-        this.reducedMotion,
-        leanFacesRight,
-      );
-      movementX += step.movement.x;
+      this.pitchRadians =
+        this.reducedMotion || initialize
+          ? 0
+          : advancePitch(
+              this.pitchRadians,
+              pursuitState.velocity,
+              this.settings.companionStyle,
+              speedMultiplier,
+              substepMs,
+            );
+      movementX += pursuitState.position.x - before.x;
     }
     this.pursuitState = pursuitState;
     this.pursuitNeedsReset = false;
     this.previousTarget = { ...activeTarget };
     this.previousTargetAtMs = current.observedAtMs;
+    this.speed = Math.hypot(pursuitState.velocity.x, pursuitState.velocity.y);
 
     const requestedFacesRight =
-      fixedPlacementFacesRight ??
-      facingDirection(this.facingState.facesRight, movementX);
+      fixedPlacementFacesRight ?? this.turnDirection(pursuitState, movementX, speedMultiplier, nowMs);
     if (
       !this.facingState.turning &&
       requestedFacesRight !== this.facingState.facesRight
@@ -527,15 +557,12 @@ export class FollowController {
       this.facingStartedAtMs = null;
     }
 
-    const requiredClearanceGap = holdCalmIdle
-      ? Math.min(2, this.settings.cursorGapDip)
-      : this.settings.cursorGapDip;
     if (
       !overlayOriginClearsCursor(
         pursuitState.position,
         current.cursor,
         overlaySize,
-        requiredClearanceGap,
+        clearanceGap,
       )
     ) {
       // A fast reversal can graze the gap for a tick. A visible companion steps
@@ -546,7 +573,7 @@ export class FollowController {
             current.cursor,
             display,
             overlaySize,
-            requiredClearanceGap,
+            clearanceGap,
             CURSOR_GRAZE_DIP,
           )
         : null;
@@ -555,7 +582,8 @@ export class FollowController {
         this.emitHide("overlay-unavailable", nowMs);
         return;
       }
-      pursuitState = { ...pursuitState, position: aside };
+      // The nudge replaces the momentum that carried it there.
+      pursuitState = { ...pursuitState, position: aside, velocity: { x: 0, y: 0 } };
       this.pursuitState = pursuitState;
     }
 
@@ -608,6 +636,27 @@ export class FollowController {
     };
     this.lastSample = current;
     this.emitVisual(frame);
+  }
+
+  // Turns only for sideways movement that lasts, so a short leg of a detour
+  // around the cursor does not spin it round and back.
+  private turnDirection(
+    state: PursuitState,
+    movementX: number,
+    speedMultiplier: number,
+    nowMs: number,
+  ): boolean {
+    const facing = this.facingState.facesRight;
+    const wanted =
+      Math.abs(state.velocity.x) >= FACING_MIN_SPEED * speedMultiplier
+        ? facingDirection(facing, movementX)
+        : facing;
+    if (wanted === facing) {
+      this.turnWantedSinceMs = null;
+      return facing;
+    }
+    this.turnWantedSinceMs ??= nowMs;
+    return nowMs - this.turnWantedSinceMs >= FACING_HOLD_MS ? wanted : facing;
   }
 
   private preparePursuitTarget(
@@ -663,6 +712,21 @@ export class FollowController {
           : [],
     };
     return this.activePursuitTarget(position, target);
+  }
+
+  // Path left beyond a route corner, up to the final target.
+  private routeBeyond(pursuitTarget: Point, target: Point): number {
+    const waypoints = this.pursuitRoute?.waypoints ?? [];
+    if (waypoints.length === 0 || !pointsEqual(pursuitTarget, waypoints[0]!)) {
+      return 0;
+    }
+    let length = 0;
+    let from = pursuitTarget;
+    for (const next of [...waypoints.slice(1), target]) {
+      length += Math.hypot(next.x - from.x, next.y - from.y);
+      from = next;
+    }
+    return length;
   }
 
   private activePursuitTarget(position: Point, target: Point): Point {
@@ -771,9 +835,10 @@ export class FollowController {
     );
   }
 
-  // The classic Cat's legs turn at a steady cadence of their own, so switching
-  // between walk and run never jumps them. Backing out of a sit holds the pose
-  // it started from until the Cat has stood up again.
+  // The classic Cat's legs turn with its speed: slow steps as it sets off and
+  // brakes, up to a steady trot and gallop. Switching between walk and run never
+  // jumps them. Backing out of a sit holds the pose it started from until the
+  // Cat has stood up again.
   private advanceCatGait(
     motion: "idle" | "walk" | "run",
     nowMs: number,
@@ -787,8 +852,9 @@ export class FollowController {
       this.catTransitionState.active &&
       this.catTransitionState.startedIdleWeight < 1;
     if (motion !== "idle" && !held) {
+      const speed = this.speed / (this.settings.followSpeedPercent / 100);
       this.catGaitPhase =
-        (this.catGaitPhase + seconds * CAT_CADENCE_HZ[motion]) % 1;
+        (this.catGaitPhase + seconds * catCadence(motion, speed)) % 1;
     }
   }
 
@@ -966,7 +1032,7 @@ export class FollowController {
       previousGlyph: this.catPreviousGlyph,
       startleGlyph,
       sourceTransitionProgress,
-      bodyHeadingRadians: this.catLeanHeadingRadians,
+      bodyHeadingRadians: pitchHeading(this.pitchRadians, this.facesRight),
       facingScaleX: this.facingScaleX,
       reducedMotion: this.reducedMotion,
       lookBack: lookBackStep.frame,
@@ -1045,13 +1111,14 @@ export class FollowController {
     this.facingState = initialFacingState(this.facesRight);
     this.facingStartedAtMs = null;
     this.facingScaleX = 1;
-    this.catLeanHeadingRadians = this.facesRight ? 0 : Math.PI;
+    this.turnWantedSinceMs = null;
+    this.pitchRadians = 0;
+    this.speed = 0;
     this.lastSample = null;
     this.targetHeading = { x: 1, y: 0 };
     this.preferredAutoSide = "left";
     this.facesRight = true;
     this.facingState = initialFacingState(true);
-    this.catLeanHeadingRadians = 0;
     this.motion = "idle";
     this.motionStartedAtMs = 0;
     this.catLookBackState = initialCatIdleLookBackState();
@@ -1087,6 +1154,39 @@ function restCatLookBackFrame(): CatIdleLookBackFrame {
 
 function pointsEqual(left: Point, right: Point): boolean {
   return left.x === right.x && left.y === right.y;
+}
+
+// Steps cycle faster as the classic Cat speeds up; speed is at 100% follow speed.
+function catCadence(motion: "walk" | "run", speed: number): number {
+  if (speed < 5) {
+    return 0;
+  }
+  if (motion === "walk") {
+    return CAT_CADENCE_HZ.walk * Math.min(1, Math.max(0.5, Math.sqrt(speed / PURSUIT_WALK_SPEED)));
+  }
+  const gallop = (speed - PURSUIT_GALLOP_END_SPEED) / (PURSUIT_RUN_SPEED - PURSUIT_GALLOP_END_SPEED);
+  return CAT_CADENCE_HZ.walk + (CAT_CADENCE_HZ.run - CAT_CADENCE_HZ.walk) * Math.min(1, Math.max(0, gallop));
+}
+
+// Keeps whichever axis of a step stays clear of the cursor and drops the other
+// axis, with its momentum.
+function slideAlongCursor(
+  from: Point,
+  state: PursuitState,
+  cursor: Point,
+  size: Readonly<{ width: number; height: number }>,
+  gap: number,
+): PursuitState {
+  const to = state.position;
+  const alongX = { x: to.x, y: from.y };
+  if (overlayOriginClearsCursor(alongX, cursor, size, gap)) {
+    return { ...state, position: alongX, velocity: { x: state.velocity.x, y: 0 } };
+  }
+  const alongY = { x: from.x, y: to.y };
+  if (overlayOriginClearsCursor(alongY, cursor, size, gap)) {
+    return { ...state, position: alongY, velocity: { x: 0, y: state.velocity.y } };
+  }
+  return { ...state, position: from, velocity: { x: 0, y: 0 } };
 }
 
 function pointsMateriallyEqual(left: Point, right: Point): boolean {

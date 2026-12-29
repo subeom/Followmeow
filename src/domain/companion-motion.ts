@@ -161,6 +161,8 @@ const NEVER = 1e6;
 // Turns start past the side pose: the app already took a beat to flip.
 const TURN_START = 0.7;
 const TURN_RATE = 6;
+// View-box units per second below which the step cycle slows with the body.
+const STILL_SPEED = 12;
 
 export const REST_RIG: Rig = Object.freeze({
   timeSec: 0,
@@ -394,11 +396,14 @@ export class CompanionAnimator {
     );
 
     let { phase, duty, cadenceHz } = previous;
+    // Barely moving, the step cycle slows to a stop with the body rather than
+    // marching in place.
+    const stepping = Math.min(1, input.speed / STILL_SPEED);
     if (input.motion !== "idle") {
       const cadence = gaitCadence(profile, input.motion, input.speed);
       duty = cadence.duty;
       cadenceHz = cadence.hz;
-      phase = (phase + cadenceHz * seconds) % 1;
+      phase = (phase + cadenceHz * stepping * seconds) % 1;
     } else if (moveWeight > 0.02) {
       // Finish the step in flight instead of freezing mid-air.
       phase = (phase + cadenceHz * moveWeight * seconds) % 1;

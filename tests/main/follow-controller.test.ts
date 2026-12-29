@@ -1,15 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { defaultSettings } from "../../src/domain/settings";
 import { ALTERNATE_COMPANIONS } from "../../src/domain/companion-art";
-import { desiredOverlayOriginForPlacement } from "../../src/domain/geometry";
 import { isRenderFrame } from "../../src/domain/contracts";
-import { advanceCatLean } from "../../src/domain/facing";
+import { headingPitch } from "../../src/domain/pitch";
 import {
-  advancePursuit,
-  initialPursuitState,
-} from "../../src/domain/pursuit";
-import {
-  overlaySizeForPercent,
+  type CompanionStyle,
   type CursorSample,
   type RenderFrame,
 } from "../../src/domain/types";
@@ -68,7 +63,7 @@ describe("follow controller", () => {
       kind: "show",
       sequence: 2,
       glyph: "한",
-      motion: "run",
+      motion: "walk",
     });
 
   });
@@ -216,115 +211,28 @@ describe("follow controller", () => {
     expect(initialized?.kind).toBe("show");
     expect(moved).toMatchObject({
       kind: "show",
-      motion: "run",
+      motion: "walk",
       cat: {
         facingScaleX: 1,
       },
     });
     if (initialized?.kind === "show" && moved?.kind === "show") {
+      // Setting off: 7.2 and then 14.9 DIP/s, not the running speed at once.
       expect(
         Math.hypot(
           moved.bounds.x - initialized.bounds.x,
           moved.bounds.y - initialized.bounds.y,
         ),
-      ).toBeCloseTo(11.52, 6);
+      ).toBeCloseTo(0.176832, 6);
     }
   });
 
   it.each([
-    { x: 600, y: 450 },
-    { x: 600, y: 350 },
-    { x: 400, y: 450 },
-    { x: 400, y: 350 },
-    { x: 500, y: 600 },
-    { x: 500, y: 200 },
-    { x: 450, y: 425.25 },
-  ])(
-    "interleaves Cat lean after each intermediate pursuit step to $x,$y",
-    (nextCursor) => {
-      const frames: RenderFrame[] = [];
-      const settings = {
-        ...defaultSettings("darwin"),
-        cursorPlacement: "bottomRight" as const,
-      };
-      const controller = new FollowController(
-        settings,
-        false,
-        (frame) => frames.push(frame),
-      );
-      controller.rendererReady();
-      controller.tick(sample(1, 500, 1_000), 1_000);
-      controller.tick(
-        {
-          ...sample(2, nextCursor.x, 1_016),
-          cursor: nextCursor,
-        },
-        1_016,
-      );
-
-      const size = overlaySizeForPercent(settings.catSizePercent);
-      const initialTarget = desiredOverlayOriginForPlacement(
-        { x: 500, y: 400 },
-        { x: 1, y: 0 },
-        size,
-        settings.cursorGapDip,
-        "bottomRight",
-      );
-      const target = desiredOverlayOriginForPlacement(
-        nextCursor,
-        { x: 1, y: 0 },
-        size,
-        settings.cursorGapDip,
-        "bottomRight",
-      );
-      const targetSpeed =
-        Math.hypot(
-          target.x - initialTarget.x,
-          target.y - initialTarget.y,
-        ) *
-        1_000 /
-        16;
-      let pursuit = initialPursuitState(initialTarget);
-      let expectedLean = Math.PI;
-      for (let index = 0; index < 2; index += 1) {
-        const step = advancePursuit(pursuit, {
-          target,
-          targetSpeed,
-          elapsedMs: 8,
-          initialize: false,
-          reducedMotion: false,
-          speedMultiplier: settings.followSpeedPercent / 100,
-        })!;
-        pursuit = step.state;
-        expectedLean = advanceCatLean(
-          expectedLean,
-          {
-            x: pursuit.position.x + size.width / 2,
-            y: -(pursuit.position.y + size.height / 2),
-          },
-          { x: nextCursor.x, y: -nextCursor.y },
-          8,
-          pursuit.motionState !== "idle",
-          false,
-          false,
-        );
-      }
-
-      expect(frames.at(-1)).toMatchObject({
-        kind: "show",
-        cat: {
-          bodyHeadingRadians: expectedLean,
-        },
-      });
-    },
-  );
-
-  it.each([
-    [75, 8.64],
-    [100, 11.52],
-    [150, 17.28],
+    [75, 0.132624],
+    [100, 0.176832],
+    [150, 0.265248],
   ] as const)(
-    "applies %s%% follow speed to the exact two-step Run movement",
+    "applies %s%% follow speed to the exact two-step start",
     (followSpeedPercent, expectedDistance) => {
       const frames: RenderFrame[] = [];
       const controller = new FollowController(
@@ -353,6 +261,75 @@ describe("follow controller", () => {
       }
     },
   );
+
+  // Cursor samples every 16 ms along cursorAt(tick), and the frame per tick.
+  function follow(
+    cursorAt: (tick: number) => { x: number; y: number },
+    ticks: number,
+    companionStyle: CompanionStyle = "cat",
+  ) {
+    const shown: Extract<RenderFrame, { kind: "show" }>[] = [];
+    let latest: RenderFrame | null = null;
+    const controller = new FollowController(
+      { ...defaultSettings("darwin"), companionStyle },
+      false,
+      (frame) => (latest = frame),
+    );
+    controller.rendererReady();
+    for (let tick = 0; tick <= ticks; tick += 1) {
+      const now = 1_000 + tick * 16;
+      controller.tick({ ...sample(tick + 1, 0, now), cursor: cursorAt(tick) }, now);
+      const frame = latest as RenderFrame | null;
+      if (frame?.kind === "show") shown.push(frame);
+    }
+    return shown;
+  }
+
+  const pitchDegrees = (frame: Extract<RenderFrame, { kind: "show" }>) =>
+    (headingPitch(frame.cat.bodyHeadingRadians) * 180) / Math.PI;
+
+  it("gathers speed and brakes gently around a cursor jump", () => {
+    const frames = follow((tick) => ({ x: tick < 2 ? 500 : 900, y: 400 }), 120);
+    const x = frames.map((frame) => frame.bounds.x);
+    const travel = (from: number, to: number) => x[to]! - x[from]!;
+    const arrived = x.findIndex((at) => x.at(-1)! - at < 0.5);
+    // Each stretch faster than the last to the top speed (11.52 per tick), and
+    // slower than the last from there to the stop.
+    expect(travel(2, 6)).toBeLessThan(travel(6, 10));
+    expect(travel(6, 10)).toBeLessThan(travel(10, 14));
+    expect(travel(10, 14)).toBeLessThan(travel(14, 18));
+    expect(travel(24, 28)).toBeCloseTo(4 * 11.52, 6);
+    expect(travel(arrived - 24, arrived - 16)).toBeGreaterThan(travel(arrived - 16, arrived - 8));
+    expect(travel(arrived - 16, arrived - 8)).toBeGreaterThan(travel(arrived - 8, arrived));
+    expect(frames.at(-1)!.motion).toBe("idle");
+  });
+
+  it.each([
+    ["up and right", 8, -6, true, 1],
+    ["down and left", -8, 6, false, -1],
+    ["up and left", -8, -6, false, 1],
+    ["down and right", 8, 6, true, -1],
+    ["straight up", 0, -10, true, 1],
+  ] as const)("tips toward travel %s and levels once stopped", (_name, dx, dy, right, climb) => {
+    const frames = follow(
+      (tick) => ({ x: 960 + dx * Math.min(tick, 50), y: 540 + dy * Math.min(tick, 50) }),
+      150,
+    );
+    const moving = frames.filter((frame) => frame.motion === "run").at(-1)!;
+    expect(moving.facesRight).toBe(right);
+    expect(pitchDegrees(moving) * climb).toBeGreaterThan(20);
+    expect(Math.abs(pitchDegrees(moving))).toBeLessThanOrEqual(32 + 1e-9);
+    expect(frames.at(-1)!.motion).toBe("idle");
+    expect(Math.abs(pitchDegrees(frames.at(-1)!))).toBeLessThan(0.5);
+  });
+
+  it("leans a floating ghost into sideways travel but keeps it upright rising", () => {
+    const diagonal = follow((tick) => ({ x: 500 + 8 * tick, y: 800 - 6 * tick }), 50, "ghost").at(-1)!;
+    expect(pitchDegrees(diagonal)).toBeLessThan(-8);
+    expect(pitchDegrees(diagonal)).toBeGreaterThanOrEqual(-20 - 1e-9);
+    const rising = follow((tick) => ({ x: 500, y: 900 - 10 * tick }), 50, "ghost").at(-1)!;
+    expect(Math.abs(pitchDegrees(rising))).toBeLessThan(1);
+  });
 
   it("uses the selected fixed cursor placement and faces the cursor", () => {
     const frames: RenderFrame[] = [];
@@ -422,7 +399,7 @@ describe("follow controller", () => {
     }
   });
 
-  it("routes a reversal around the cursor at the exact pursuit rate", () => {
+  it("routes a reversal around the cursor and comes to rest beyond it", () => {
     const frames: RenderFrame[] = [];
     const controller = new FollowController(
       defaultSettings("darwin"),
@@ -434,7 +411,7 @@ describe("follow controller", () => {
     const initial = frames.at(-1);
     expect(initial?.kind).toBe("show");
 
-    for (let index = 1; index <= 24; index += 1) {
+    for (let index = 1; index <= 60; index += 1) {
       controller.tick(
         sample(index + 1, 480, 1_000 + index * 16),
         1_000 + index * 16,
@@ -447,6 +424,8 @@ describe("follow controller", () => {
         frame.sequence > 1,
     );
     expect(shown.length).toBeGreaterThan(2);
+    // A deep overlap hides it only briefly.
+    expect(shown[0]!.observedAtMs).toBeLessThanOrEqual(1_000 + 6 * 16);
     for (const frame of shown) {
       expect(
         excludesExpandedCursor(
@@ -469,22 +448,9 @@ describe("follow controller", () => {
     if (initial?.kind !== "show") {
       throw new Error("expected initial show frame");
     }
-    const initialY = initial.bounds.y;
-    const deepestY = Math.max(...shown.map((frame) => frame.bounds.y));
-    const deepestIndex = shown.findIndex(
-      (frame) => frame.bounds.y === deepestY,
-    );
-    expect(deepestY).toBeGreaterThan(initialY);
-    expect(deepestIndex).toBe(0);
-    expect(
-      shown
-        .slice(deepestIndex)
-        .every(
-          (frame, index, framesAfterWaypoint) =>
-            index === 0 ||
-            frame.bounds.y <= framesAfterWaypoint[index - 1].bounds.y,
-        ),
-    ).toBe(true);
+    expect(shown.at(-1)).toMatchObject({ motion: "idle" });
+    expect(shown.at(-1)!.bounds.x).toBeCloseTo(487, 6);
+    expect(shown.at(-1)!.bounds.y).toBeCloseTo(initial.bounds.y, 6);
   });
 
   // One tick of cursor movement that a walking step cannot clear; the second is
@@ -749,7 +715,7 @@ describe("follow controller", () => {
     });
   });
 
-  it("emits the follower body heading without rotating the glyph contract", () => {
+  it("tips the body toward its travel, not the cursor, without rotating the glyph contract", () => {
     const frames: RenderFrame[] = [];
     const controller = new FollowController(
       { ...defaultSettings("darwin"), languageMode: "hidden" },
@@ -766,10 +732,12 @@ describe("follow controller", () => {
       1_016,
     );
 
+    // Barely moving yet, so still level.
     expect(frames.at(-1)).toMatchObject({
       kind: "show",
+      glyph: "hidden",
       cat: {
-        bodyHeadingRadians: expect.closeTo(-0.16, 5),
+        bodyHeadingRadians: 0,
       },
     });
   });
@@ -1299,10 +1267,11 @@ describe("follow controller", () => {
             last.bounds.x + last.bounds.width / 2 - cx,
             last.bounds.y + last.bounds.height / 2 - cy,
           );
+          // With momentum it trails for a moment after a sudden stop.
           expect(
             dist,
             `trial ${trial} step ${i} drifted ${dist.toFixed(1)}px from cursor`,
-          ).toBeLessThan(180);
+          ).toBeLessThan(i < 50 ? 200 : 120);
         }
       }
     }

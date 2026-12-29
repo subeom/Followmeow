@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  advanceCatLean,
   advanceFacing,
   facingDirection,
   initialFacingState,
@@ -62,45 +61,5 @@ describe("Deskflow Cat facing parity", () => {
       horizontalScale: 1,
       progress: 1,
     });
-  });
-});
-
-describe("Deskflow Cat lean parity", () => {
-  it("turns toward the AppKit/Y-up cursor at 10 rad/s and caps 8 ms", () => {
-    const heading = advanceCatLean(
-      0,
-      { x: 0, y: 0 },
-      { x: 20, y: -100 },
-      16,
-      true,
-      false,
-      true,
-    );
-    expect(Math.abs(heading)).toBeLessThanOrEqual(0.0800001);
-  });
-
-  it("uses facing-neutral heading when idle or reduced", () => {
-    expect(
-      advanceCatLean(
-        0.3,
-        { x: 0, y: 0 },
-        { x: 20, y: 20 },
-        8,
-        false,
-        false,
-        true,
-      ),
-    ).toBeCloseTo(0.22, 9);
-    expect(
-      advanceCatLean(
-        0.3,
-        { x: 0, y: 0 },
-        { x: 20, y: 20 },
-        8,
-        true,
-        true,
-        false,
-      ),
-    ).toBeCloseTo(-Math.PI, 9);
   });
 });

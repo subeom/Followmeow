@@ -1,16 +1,11 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 //
-// Pure facing and lean state are independently reexpressed from Deskflow
-// v2.0.32, commit 6755739860769c57861d2ac964dff03d340056d4.
-
-import { normalizeAngle } from "./pursuit";
-import type { Point } from "./types";
+// Pure facing state is independently reexpressed from Deskflow v2.0.32,
+// commit 6755739860769c57861d2ac964dff03d340056d4.
 
 export const FACING_TURN_MS = 280;
 export const FACING_DEAD_ZONE = 0.25;
-const LEAN_RATE = 10;
-const PURSUIT_FRAME_CAP_MS = 8;
 
 export type FacingState = Readonly<{
   facesRight: boolean;
@@ -98,50 +93,6 @@ export function advanceFacing(
         },
     frame,
   };
-}
-
-export function advanceCatLean(
-  previousHeadingRadians: number,
-  companionCenter: Point,
-  cursor: Point,
-  elapsedMs: number,
-  moving: boolean,
-  reducedMotion: boolean,
-  facesRight: boolean,
-): number {
-  const neutralHeading = facesRight ? 0 : Math.PI;
-  if (reducedMotion) {
-    return normalizeAngle(neutralHeading);
-  }
-  const previous = Number.isFinite(previousHeadingRadians)
-    ? normalizeAngle(previousHeadingRadians)
-    : normalizeAngle(neutralHeading);
-  let requested = neutralHeading;
-  if (
-    moving &&
-    finitePoint(companionCenter) &&
-    finitePoint(cursor)
-  ) {
-    const deltaX = cursor.x - companionCenter.x;
-    const deltaY = cursor.y - companionCenter.y;
-    if (Math.hypot(deltaX, deltaY) > 0.25) {
-      requested = Math.atan2(deltaY, deltaX);
-    }
-  }
-  const simulatedMs =
-    Number.isFinite(elapsedMs) && elapsedMs > 0
-      ? Math.min(elapsedMs, PURSUIT_FRAME_CAP_MS)
-      : 0;
-  const maximumTurn = LEAN_RATE * simulatedMs / 1_000;
-  const change = normalizeAngle(requested - previous);
-  return normalizeAngle(
-    previous +
-      Math.max(-maximumTurn, Math.min(maximumTurn, change)),
-  );
-}
-
-function finitePoint(point: Point): boolean {
-  return Number.isFinite(point.x) && Number.isFinite(point.y);
 }
 
 function clampFinite(
