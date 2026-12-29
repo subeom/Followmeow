@@ -1,26 +1,25 @@
-# Followmeow 0.8.0
+# Followmeow 0.8.1
 
-## Ten new companions, seven animation styles and a gallery
+## Natural movement and a fuller 3D Cat
 
-- Add ten original animated companions beside the Cat and Copilot: Fox, Bunny,
-  Penguin, Owl, Dragon, Robot, Ghost, Jellyfish, Axolotl and Hummingbird.
-- Draw the Cat and the new companions in **Anime / Manga**, **Claymation**,
-  **Sci-Fi Hologram**, **Watercolor**, **Oil Painting** or **Realistic** style,
-  and the Cat also as a textured **3D Cat**. Jointed gaits with planted feet,
-  three-quarter and front turns, easing, blinks and sitting replace rigid
-  sliding sprites.
-- Keep the **Classic Cat** as the default, with a redrawn walk and gallop on a
-  jointed skeleton. A saved choice is kept.
-- Add a **Gallery…** tray entry with a thumbnail of every look: one click
-  applies it, arrow keys move between tiles, and nothing moves under Reduce
-  motion.
-- Play short clipboard comedy routines on a new copy (hiding in a box, a fish
-  bonk, a returning paper plane, a paw-print photocopy, keyboard mashing or a
-  sneeze). Nothing copied is ever shown.
-- Keep the `한`/`A` letter inside each companion's torso in every look, in the
-  overlay and the menu bar icon; it shrinks where the body is narrow.
-- Let a visible companion step aside from a fast cursor reversal instead of
-  disappearing for a moment.
+- Companions gather speed from rest instead of jumping to full speed: half speed
+  in about 0.2 s and full running speed in about 0.3 s, then they brake into a
+  stop over about half a second. The walk, gallop and sit follow the actual
+  speed. The times are the same at every follow speed.
+- Moving diagonally, up or down, every companion tips toward its travel and
+  levels out as it slows: up to 32° for the cats, further for birds and
+  swimmers, a few degrees for robots and penguins; ghosts and jellyfish lean
+  into sideways travel. The `한`/`A` letter stays inside the body while tipped.
+- Turn round only for sideways movement that lasts, so a detour around the
+  cursor no longer spins a companion round and back.
+- Give the 3D Cat natural proportions: a fuller body and legs, a larger head and
+  a shorter tail carried lower.
+
+Because companions now speed up and brake, they trail a moving cursor a little:
+at 100% follow speed about 50 px behind a steady 400 px/s drag and 125 px behind
+700 px/s, and a sudden 600 px jump takes about half a second longer to finish.
+The cursor clearance rules are unchanged; a cursor swept straight through a
+companion can hide it for an instant, a little more often than before.
 
 The 3D Cat is a modified copy of
 [“Cat named Maggie” by ChamberSu1996](https://sketchfab.com/3d-models/cat-named-maggie-7a078f6d97c748e3b19a042d71e2f012),
@@ -28,18 +27,23 @@ licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
 Realistic and 3D Cat styles need WebGL2.
 
 Known limits: at 50% size the letter is small on the small Realistic animals and
-the 3D Cat, the 3D Cat hides it for an instant when it faces you head-on, and
-the 3D Cat's coat does not follow the coat colour setting.
+the 3D Cat, the 3D Cat hides it for an instant when it faces you head-on, the
+classic Cat's drawn paws still glide a little, and the 3D Cat's coat does not
+follow the coat colour setting.
 
 ## Preview & Animations
 
-### New: the Cat in every style
+### New: speed, braking and tilt
 
-![Followmeow Cat walking in Classic, anime, clay, sci-fi, watercolor, oil, realistic and 3D styles](https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-styles-demo.gif)
+![Followmeow 0.8.1 speed, braking and tilt for the Classic Cat, 3D Cat, dragon and ghost](https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-motion-demo.gif)
 
 3D Cat: “Cat named Maggie” by ChamberSu1996, CC BY 4.0, modified.
 
-### New: Companion gallery
+### The Cat in every style
+
+![Followmeow Cat walking in Classic, anime, clay, sci-fi, watercolor, oil, realistic and 3D styles](https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-styles-demo.gif)
+
+### Companion gallery
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-gallery.png" alt="Followmeow companion gallery with every look" width="600" />
@@ -66,6 +70,28 @@ the 3D Cat's coat does not follow the coat colour setting.
 <p align="center">
   <img src="https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-settings.png" alt="Followmeow Settings window" width="380" />
 </p>
+
+## 0.8.0 Ten new companions, seven animation styles and a gallery
+
+- Add ten original animated companions beside the Cat and Copilot: Fox, Bunny,
+  Penguin, Owl, Dragon, Robot, Ghost, Jellyfish, Axolotl and Hummingbird.
+- Draw the Cat and the new companions in **Anime / Manga**, **Claymation**,
+  **Sci-Fi Hologram**, **Watercolor**, **Oil Painting** or **Realistic** style,
+  and the Cat also as a textured **3D Cat**. Jointed gaits with planted feet,
+  three-quarter and front turns, easing, blinks and sitting replace rigid
+  sliding sprites.
+- Keep the **Classic Cat** as the default, with a redrawn walk and gallop on a
+  jointed skeleton. A saved choice is kept.
+- Add a **Gallery…** tray entry with a thumbnail of every look: one click
+  applies it, arrow keys move between tiles, and nothing moves under Reduce
+  motion.
+- Play short clipboard comedy routines on a new copy (hiding in a box, a fish
+  bonk, a returning paper plane, a paw-print photocopy, keyboard mashing or a
+  sneeze). Nothing copied is ever shown.
+- Keep the `한`/`A` letter inside each companion's torso in every look, in the
+  overlay and the menu bar icon; it shrinks where the body is narrow.
+- Let a visible companion step aside from a fast cursor reversal instead of
+  disappearing for a moment.
 
 ## 0.7.1 macOS menu bar only
 
@@ -286,8 +312,8 @@ allowed under System Settings → Privacy & Security. The Windows builds are
 unsigned, so SmartScreen may warn. Cross-packaged targets provide architecture
 and packaging evidence, not physical-runtime proof on unavailable hardware.
 
-Not tested for 0.8.0: the Windows builds have not been run at all (CI builds them
+Not tested for 0.8.1: the Windows builds have not been run at all (CI builds them
 and checks their architecture, and its tests run the code without launching the
-app), so neither have the new WebGL2 styles or Korean IME detection there; the
-macOS x64 app has not been run on an Intel Mac. The macOS arm64 build was checked
-on Apple silicon.
+app), so neither have the WebGL2 styles, the new movement or Korean IME
+detection there; the macOS x64 app has not been run on an Intel Mac. The macOS
+arm64 build was checked on Apple silicon.

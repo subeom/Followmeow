@@ -16,6 +16,10 @@ under `artwork/icon/`.
 
 ![Followmeow live cursor following, IME switch, and clipboard comedy demo](docs/media/followmeow-cursor-demo.gif)
 
+### Speed, braking and tilt
+
+![Followmeow speed, braking and tilt for the Classic Cat, 3D Cat, dragon and ghost](docs/media/followmeow-motion-demo.gif)
+
 ### The Cat in every style
 
 ![Followmeow Cat walking in Classic, anime, clay, sci-fi, watercolor, oil, realistic and 3D styles](docs/media/followmeow-styles-demo.gif)
@@ -93,7 +97,7 @@ changes the complete overlay bounds, so the cat continues to stay within the
 active display and never overlaps the cursor. Opacity affects only the
 rendered cat canvas.
 
-`Auto trail` keeps the natural spring-follow behavior and subtle motion lean.
+`Auto trail` follows behind the cursor's direction of travel.
 Fixed quadrant modes place the cat above or below the cursor on the selected
 side without overlap. The settings window exposes all appearance, placement,
 reduced-motion, full-screen, and launch-at-login controls.
@@ -118,25 +122,34 @@ Reduce motion.
 
 ## Cat motion
 
-Every companion follows with Deskflow v2.0.32's bounded pursuit model: 120 pt/s
-Walk, 720 pt/s Run, 8 ms substeps, 180 ms Idle settle, 280 ms facing
-transition, and bounded cursor lean. Cursor distance uses Close 4 DIP, Normal
-7 DIP, and Far 10 DIP. When a fast reversal grazes that gap, a visible
-companion steps up to 10 DIP aside instead of hiding.
+Every companion follows the cursor with momentum, built on Deskflow v2.0.32's
+pursuit limits: 120 pt/s Walk, 720 pt/s Run, the 48/12 Run gates and 8 ms
+substeps. From rest it pushes off gently and reaches full running speed in
+about 0.3 s; it brakes into a stop over about half a second, never harder than
+a fixed rate, and jumps out of the way of a cursor heading into it. These times
+do not change with the follow speed setting. Behind a steadily moving cursor it
+trails by about 50 pt at 400 pt/s and 125 pt at 700 pt/s (at 100%). Moving
+diagonally or vertically it tips toward its travel (cats up to 32°, birds and
+swimmers further, robots and penguins a little, ghosts and jellyfish only
+leaning into sideways travel) and levels out as it slows (`src/domain/pitch.ts`).
+It turns round (280 ms) only for sideways movement that lasts. Cursor distance
+uses Close 4 DIP, Normal 7 DIP, and Far 10 DIP. When a fast reversal grazes that
+gap, a visible companion steps up to 10 DIP aside instead of hiding.
 
 The classic Cat keeps Deskflow's rear-facing seated idle artwork, its
 6.2-second lookback/tail cycle, reversible 320 ms pose transition, and 300 ms
 source-change startle. Its walk and gallop are drawn from a jointed skeleton
 (`src/domain/cat-gait.ts`): a lateral-sequence walk with curled paws, rolling
-shoulders and hips and a swaying tail at 2.4 cycles per second, and a gallop
-with stretched and gathered suspension at 3.2. Stopping sits the drawn Cat down
-before it turns away into the rear view. The pursuit speed outruns what these
-short legs can cover, so planted paws still glide a little. Latin and Korean
-body colors remain distinct. `A` and `한` are SVG text fitted and clipped to the
-Cat's trunk, at most 8 x 7 units; the glyph stays upright while the body
-mirrors and leans. At 50% the complete overlay is 33 x 31 DIP with Deskflow's
-1.1 source scale. The rigged Cat keeps the 한/A coat colour, the startle and the
-clipboard props, and sits down when it rests.
+shoulders and hips and a swaying tail at up to 2.4 cycles per second, and a
+gallop with stretched and gathered suspension at up to 3.2, both slowing with
+the Cat. Stopping sits the drawn Cat down before it turns away into the rear
+view. The pursuit speed outruns what these short legs can cover, so planted
+paws still glide a little. Latin and Korean body colors remain distinct. `A` and
+`한` are SVG text fitted and clipped to the Cat's trunk, at most 8 x 7 units;
+the glyph stays upright while the body mirrors and tips. At 50% the complete
+overlay is 33 x 31 DIP with Deskflow's 1.1 source scale. The rigged Cat keeps
+the 한/A coat colour, the startle and the clipboard props, and sits down when it
+rests.
 
 Reduced Motion selects exact endpoints and disables lookback, tail, transition
 micro motion, startle, and halo. Rigged companions also settle into a fixed
