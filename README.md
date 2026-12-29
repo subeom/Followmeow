@@ -8,12 +8,23 @@ The classic Cat is the default; its seated idle art is synchronized from
 Deskflow v2.0.32 and its walk and gallop are Followmeow's own drawing. The Cat
 and ten original companions can also be drawn by a local procedural rig in
 anime/manga, claymation, sci-fi hologram, watercolor, oil painting or
-realistic 3D styles; Copilot has its own art. No Deskflow native runtime or
-external artwork is loaded. The Release app icon uses an original 1024 x 1024
+realistic 3D styles, and the Cat as a textured 3D model; Copilot has its own
+art. No Deskflow native runtime is loaded, and the only third-party artwork is
+the 3D Cat's CC BY 4.0 model. The Release app icon uses an original 1024 x 1024
 metaphysical cat/orbit composition; source and license provenance are preserved
 under `artwork/icon/`.
 
 ![Followmeow live cursor following, IME switch, and clipboard comedy demo](docs/media/followmeow-cursor-demo.gif)
+
+### The Cat in every style
+
+![Followmeow Cat walking in Classic, anime, clay, sci-fi, watercolor, oil, realistic and 3D styles](docs/media/followmeow-styles-demo.gif)
+
+### Companion gallery
+
+<p align="center">
+  <img src="docs/media/followmeow-gallery.png" alt="Followmeow companion gallery with every look" width="600" />
+</p>
 
 ### 2026 Copilot companion mode (`Thinking` / `Planning` / `Retrieval` + center `한`/`A`)
 
@@ -135,7 +146,8 @@ low-duty cadence; static Reduced Motion still deduplicates repeated ticks.
 ## Companion animation
 
 The rigged Cat and the ten companions are original procedural rigs drawn on a
-canvas in the overlay, with no sprite sheets, images or third-party artwork:
+canvas in the overlay, with no sprite sheets, images or third-party artwork
+(only the 3D Cat below uses a third-party model):
 
 - `src/domain/companion-motion.ts` keeps the performance state: gait phase,
   eased idle/walk/run weights, squash, lean and follow-through springs, blinks,

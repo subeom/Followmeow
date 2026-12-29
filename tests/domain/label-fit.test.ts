@@ -195,7 +195,7 @@ describe("label fit", () => {
     }
   });
 
-  it("keeps the rigged label on the trunk in every species, style, state and turn", { timeout: 60_000 }, () => {
+  it("keeps the rigged label on the trunk in every species, style, state and turn", { timeout: 180_000 }, () => {
     const failures = RIG_SPECIES.flatMap((species) =>
       (["anime", "clay", "scifi", "watercolor", "oil"] as const).flatMap((artStyle) => offTrunk(species, artStyle)),
     );

@@ -50,6 +50,9 @@ described below no longer exists; `companion-art` now only holds the names.
 - The Cat is rigged in the same three styles, and `anime` is the default, so it
   looks different on first launch. `artStyle: "classic"` keeps the Deskflow
   art; other companions treat `classic` as `anime`. Copilot is unchanged.
+  (Before 0.8.0 shipped, the classic Cat became the default again and
+  watercolor, oil painting, realistic and 3D Cat styles and a gallery were
+  added.)
 - Planted feet stay anchored to the desktop through start, run and stop.
 - Small sizes are drawn bolder.
 - A visible companion that a fast reversal brings up to 10 DIP inside the
