@@ -15,21 +15,22 @@
 - Give the 3D Cat natural proportions: a fuller body and legs, a larger head and
   a shorter tail carried lower.
 
-Because companions now speed up and brake, they trail a moving cursor a little:
-at 100% follow speed about 50 px behind a steady 400 px/s drag and 125 px behind
-700 px/s, and a sudden 600 px jump takes about half a second longer to finish.
-The cursor clearance rules are unchanged; a cursor swept straight through a
-companion can hide it for an instant, a little more often than before.
-
 The 3D Cat is a modified copy of
 [“Cat named Maggie” by ChamberSu1996](https://sketchfab.com/3d-models/cat-named-maggie-7a078f6d97c748e3b19a042d71e2f012),
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
 Realistic and 3D Cat styles need WebGL2.
 
-Known limits: at 50% size the letter is small on the small Realistic animals and
-the 3D Cat, the 3D Cat hides it for an instant when it faces you head-on, the
-classic Cat's drawn paws still glide a little, and the 3D Cat's coat does not
-follow the coat colour setting.
+Known limits:
+
+- Companions now speed up and brake, so they trail a fast drag a little: at 100%
+  follow speed about 50 px behind a steady 400 px/s drag and 125 px behind
+  700 px/s, and a sudden 600 px jump takes about half a second longer to finish.
+- A cursor swept straight through a companion can hide it for an instant,
+  slightly more often than before. The cursor clearance rules are unchanged.
+- At 50% size the letter is small on the small Realistic animals and the 3D Cat,
+  and the 3D Cat hides it for an instant when it faces you head-on.
+- The classic Cat's drawn paws still glide a little.
+- The 3D Cat's coat does not follow the coat colour setting.
 
 ## Preview & Animations
 
