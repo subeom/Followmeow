@@ -54,7 +54,8 @@ const MESHES = [
   { name: "ears", source: "EarFur_BrowAndBreadAndEarFur_0", color: [0.95, 0.89, 0.88] },
   { name: "whiskers", source: "BrowAndBread_BrowAndBreadAndEarFur_0", color: [0.76, 0.74, 0.72] },
   { name: "tongue", source: "Mouth_Touge_0", sitting: "Mouth.002_Touge_0", texture: "tongue" },
-  // Only places the eyes; they are drawn larger, see face().
+  // The artist's eyeballs and irises, sitting in the head's eye openings.
+  { name: "eyeballs", source: "EyeBall_EyeBall_0", sitting: "EyeBall.002_EyeBall_0" },
   { name: "iris", source: "EyeBall_CatIris_0", sitting: "EyeBall.002_CatIris_0" },
 ];
 
@@ -147,6 +148,10 @@ function vertices(mesh) {
 }
 const indicesOf = (mesh) => Array.from(accessor(prim(meshIndex(mesh)).indices).array);
 const meshes = MESHES.map((m) => ({ ...m, vertices: vertices(m.source), indices: indicesOf(m.source) }));
+// Brow hairs grow above the lids, not on them: a blink leaves them on the head.
+for (const v of meshes.find((m) => m.name === "whiskers").vertices) {
+  v.joints = v.joints.map(([j, w]) => [names[j].startsWith("lid.") ? names.indexOf("spine.006") : j, w]);
+}
 
 // --- A finer tail -----------------------------------------------------------
 // Four bones carry whole stretches of the tail rigidly, so it bent like a
@@ -694,36 +699,59 @@ function lynx() {
 }
 meshes.push(lynx());
 
-// The eyes and nose, drawn as discs facing the viewer and larger than life so
-// the face reads at companion size: where, which way, radius and kind (in uv:
-// 0 eye, 1 nose).
-function face() {
-  const iris = meshes.find((m) => m.name === "iris");
-  const body = meshes.find((m) => m.name === "body");
-  const mesh = { name: "face", vertices: [], indices: [], morph: [], lick: [], fur: [] };
-  const anchor = (source, p, n, radius, kind) => {
-    let nearest = 0;
-    let best = Infinity;
-    source.vertices.forEach((v, i) => {
-      const d = Math.hypot(...v.p.map((c, k) => c - p[k]));
-      if (d < best) [nearest, best] = [i, d];
-    });
-    mesh.vertices.push({ p, n: unit(n), uv: [radius, kind], joints: source.vertices[nearest].joints });
-    mesh.morph.push(source.morph[nearest]);
-    mesh.lick.push(source.lick[nearest]);
-    mesh.fur.push(0);
-  };
-  for (const side of [1, -1]) {
-    const eye = iris.vertices.filter((v) => Math.sign(v.p[2]) === side);
-    const centre = [0, 1, 2].map((k) => eye.reduce((s, v) => s + v.p[k], 0) / eye.length);
-    anchor(iris, centre, [1, 0.1, side * 0.45], 0.012, 0);
+// Where the renderer paints the face: the nose tip, and each eyeball as a
+// sphere [x, y, z, radius], the cat's right (+z) one first. The irises carry
+// where each point lies on its eye, in iris radii across and up.
+const IRIS_SPREAD = 1.14;
+const noseAt = meshes[0].vertices.filter((v) => Math.abs(v.p[2]) < 0.006).reduce((a, b) => (b.p[0] > a.p[0] ? b : a)).p;
+const eyeSpheres = [1, -1].map((side) => {
+  const of = (name) => meshes.find((m) => m.name === name).vertices.filter((v) => Math.sign(v.p[2]) === side);
+  const iris = of("iris");
+  const centre = [0, 1, 2].map((k) => (Math.min(...iris.map((v) => v.p[k])) + Math.max(...iris.map((v) => v.p[k]))) / 2);
+  const radius = Math.max(...iris.map((v) => Math.hypot(v.p[1] - centre[1], v.p[2] - centre[2])));
+  for (const v of iris) v.uv = [(v.p[2] - centre[2]) / radius, (v.p[1] - centre[1]) / radius];
+  return fitSphere(of("eyeballs").map((v) => v.p));
+});
+// The artist's irises are dishes seen through a clear cornea; lay each on its
+// eyeball instead, just under the lids, a little wider so it fills the opening
+// as a cat's does, with the dark of the ball only in the corners.
+[1, -1].forEach((side, i) => {
+  const [cx, cy, cz, r] = eyeSpheres[i];
+  const of = (name) => meshes.find((m) => m.name === name).vertices.filter((v) => Math.sign(v.p[2]) === side);
+  const iris = of("iris");
+  const middle = [1, 2].map((k) => (Math.min(...iris.map((v) => v.p[k])) + Math.max(...iris.map((v) => v.p[k]))) / 2);
+  for (const v of iris) {
+    const [y, z] = [1, 2].map((k, j) => middle[j] + (v.p[k] - middle[j]) * IRIS_SPREAD);
+    v.p = [cx + Math.sqrt(Math.max(0, (r - 0.0008) ** 2 - (y - cy) ** 2 - (z - cz) ** 2)), y, z];
+    v.n = unit([v.p[0] - cx, y - cy, z - cz]);
   }
-  const front = body.vertices.filter((v) => Math.abs(v.p[2]) < 0.006).reduce((a, b) => (b.p[0] > a.p[0] ? b : a));
-  anchor(body, [front.p[0] - 0.002, front.p[1] - 0.001, 0], [1, -0.2, 0], 0.01, 1);
-  return mesh;
+  for (const v of of("eyeballs")) {
+    const d = [v.p[0] - cx, v.p[1] - cy, v.p[2] - cz];
+    const reach = Math.hypot(...d);
+    if (reach > r - 0.0018) v.p = [cx, cy, cz].map((c, k) => c + (d[k] * (r - 0.0018)) / reach);
+  }
+});
+// Least squares: |p|^2 = 2c.p + (r^2 - |c|^2).
+function fitSphere(points) {
+  const a = Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]);
+  for (const p of points) {
+    const row = [2 * p[0], 2 * p[1], 2 * p[2], 1];
+    const square = p[0] ** 2 + p[1] ** 2 + p[2] ** 2;
+    for (let i = 0; i < 4; i += 1) {
+      for (let j = 0; j < 4; j += 1) a[i][j] += row[i] * row[j];
+      a[i][4] += row[i] * square;
+    }
+  }
+  for (let i = 0; i < 4; i += 1) {
+    for (let k = i + 1; k < 4; k += 1) {
+      const f = a[k][i] / a[i][i];
+      for (let j = i; j < 5; j += 1) a[k][j] -= f * a[i][j];
+    }
+  }
+  const x = [0, 0, 0, 0];
+  for (let i = 3; i >= 0; i -= 1) x[i] = (a[i][4] - x.reduce((s, v, j) => (j > i ? s + a[i][j] * v : s), 0)) / a[i][i];
+  return [...x.slice(0, 3), Math.sqrt(x[3] + x[0] ** 2 + x[1] ** 2 + x[2] ** 2)];
 }
-meshes.push(face());
-meshes.splice(meshes.findIndex((m) => m.name === "iris"), 1);
 for (const m of meshes) {
   m.fur ??= m.vertices.map(() => 0);
   m.flow ??= m.vertices.map(() => [0, 0, 0]);
@@ -758,6 +786,8 @@ const header = {
   lick: chunk("f32", lickPose.flatMap((p) => [...p.q, ...p.p, ...p.s])),
   raisedSide: raised,
   furMax: FUR_MAX,
+  nose: noseAt,
+  eyes: eyeSpheres,
   meshes: meshes.map((m) => {
     const positions = m.vertices.flatMap((v) => v.p);
     const morph = m.morph.flat();

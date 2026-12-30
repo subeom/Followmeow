@@ -42,6 +42,9 @@ export type ModelCatAsset = Readonly<{
   raisedSide: "L" | "R";
   // The longest fur, in model units.
   furMax: number;
+  // In the rest pose: the nose tip, and each eyeball as a sphere [x, y, z, r].
+  nose: readonly [number, number, number];
+  eyes: readonly (readonly [number, number, number, number])[];
   meshes: readonly ModelMesh[];
   textures: Readonly<Record<string, Uint8Array>>;
 }>;
@@ -78,6 +81,8 @@ export function parseModelCat(bytes: Uint8Array): ModelCatAsset {
     lick: f32(header.lick),
     raisedSide: header.raisedSide,
     furMax: header.furMax,
+    nose: header.nose,
+    eyes: header.eyes,
     meshes: header.meshes.map((mesh: PackedMesh) => ({
       ...mesh,
       position: i16(mesh.position),

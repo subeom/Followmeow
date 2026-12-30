@@ -7,7 +7,7 @@
 // short on the face. Strands gather into long locks whose tips draw together.
 // The roots come from a fixed seed, so the coat is the same every time.
 
-import type { ModelMesh } from "./model-cat-asset";
+import type { ModelCatAsset, ModelMesh } from "./model-cat-asset";
 import { seeded, shuffleRecords } from "./strands";
 
 export const STRAND_COUNT = 20000;
@@ -61,10 +61,23 @@ function brushed(joint: string, p: readonly number[], n: readonly number[], fur:
   return Math.min(0.092, fur * mixNumber(body, skull, head));
 }
 
+// No hair over the eyes, the nose leather or the mouth, and only short hair
+// close round them.
+function clearOfFace(p: readonly number[], face: Pick<ModelCatAsset, "nose" | "eyes">): number {
+  let clear = 1;
+  for (const [x, y, z, r] of face.eyes) {
+    clear *= smooth(0.0015, 0.012, Math.hypot(p[0]! - x, p[1]! - y, p[2]! - z) - r);
+  }
+  const [x, y, z] = face.nose;
+  const mouth = Math.hypot((p[0]! - x) * 0.6, p[1]! - (y - 0.006), (p[2]! - z) * 0.85);
+  return clear * smooth(0.008, 0.017, mouth);
+}
+
 export function growStrands(
   body: ModelMesh,
   jointNames: readonly string[],
   furMax: number,
+  face: Pick<ModelCatAsset, "nose" | "eyes">,
   count = STRAND_COUNT,
 ): Strands {
   const random = seeded(0x5eed);
@@ -107,7 +120,7 @@ export function growStrands(
     const flow = unit([0, 1, 2].map((k) => at(root, (i) => body.flow[i * 3 + k]! / 127)));
     const fur = at(root, (i) => body.fur[i]! / 255);
     const lock = locks[nearestLock(locks, p, normal, flow)]!;
-    let length = brushed(joint, p, normal, fur * furMax) * (0.95 + 0.1 * random());
+    let length = brushed(joint, p, normal, fur * furMax) * (0.95 + 0.1 * random()) * clearOfFace(p, face);
     const long = smooth(0.012, 0.035, length);
     length *= mixNumber(1, lock.length, long);
     // The end of the plume runs on into a soft brush.

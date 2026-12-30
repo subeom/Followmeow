@@ -438,11 +438,12 @@ vec3 eyeColor(int e, vec3 p, vec3 n, vec3 v, vec3 light, out bool lid) {
   return mix(iris, vec3(1.0), clamp(glint + small * 0.6, 0.0, 1.0));
 }
 
-// The long-haired cat's eyes, drawn into the face so they sit in the head: soft
-// almonds with a fine eye-line, a clear iris lit from below, a relaxed round
-// pupil and two catchlights, the lids keeping their curve as they close. Returns
-// the eye's colour where the eye is; elsewhere lid is set, with how much the
-// coat around it shades.
+// The long-haired cat's eyes, painted into the face so they sit in the head: an
+// almond opening between soft lids with a fine pink-brown rim, a muted iris
+// with radial fibres filling it, a vertical oval pupil and one small
+// catchlight, the lids keeping their curve as they close. Returns the eye's
+// colour where the eye is; elsewhere lid is set, with how much the coat around
+// it shades.
 vec3 softEye(vec3 p, vec3 n, vec3 light, out bool lid, out float socket) {
   lid = true;
   socket = 1.0;
@@ -455,42 +456,48 @@ vec3 softEye(vec3 p, vec3 n, vec3 light, out bool lid, out float socket) {
     if (uEyeC[e].w <= 0.0 || dot(d, f) < -1.4 || length(d) > 2.4 || (transpose(uInverse) * f).z < 0.45) continue;
     float open = uEyeF[e].w;
     float small = max(0.0, uShade - 0.35);
-    // Larger when the cat is small, so they still read.
-    float size = 0.74 * (1.0 + 0.6 * small);
+    // A little larger when the cat is small.
+    float size = 0.6 * (1.0 + 0.35 * small);
     // u runs from the inner corner (-1) to the outer (+1), which sits a little
     // higher; v is up.
     float u = dot(d, right) * (e == 0 ? -1.0 : 1.0) / size;
-    float v = dot(d, up) / size - 0.14 * u * clamp(open, 0.0, 1.0);
+    float v = dot(d, up) / size - 0.11 * u * clamp(open, 0.0, 1.0);
     float arc = max(0.0, 1.0 - u * u);
-    float topOpen = 0.68 * pow(arc, 0.6) + 0.05 * u * arc;
-    float bottomOpen = -0.56 * pow(arc, 0.7);
-    float shut = -0.05 - 0.17 * arc;
+    float topOpen = 0.62 * pow(arc, 0.65) + 0.04 * u * arc;
+    float bottomOpen = -0.52 * pow(arc, 0.75);
+    float shut = -0.05 - 0.16 * arc;
     bool closed = open < 0.1;
     float top = closed ? shut : topOpen * open - 0.06 * (1.0 - min(open, 1.0));
     float bottom = closed ? shut : bottomOpen * clamp(0.35 + 0.65 * open, 0.0, 1.0) - 0.04 * (1.0 - min(open, 1.0));
     float outside = max(max(v - top, bottom - v), abs(u) - 1.0);
     bool upper = closed || v > 0.5 * (top + bottom);
-    float width = (upper ? 0.07 : 0.045) + 0.16 * small;
+    float width = (upper ? 0.06 : 0.035) + 0.1 * small;
     if (outside > width) {
-      socket = 1.0 - 0.18 * (1.0 - smoothstep(width, 0.5, outside));
+      socket = 1.0 - 0.14 * (1.0 - smoothstep(width, 0.6, outside));
       // The crease of the upper lid.
-      socket *= 1.0 - 0.08 * (1.0 - smoothstep(0.03, 0.1, abs(v - top - 0.34))) * (1.0 - smoothstep(0.6, 1.0, abs(u)));
+      socket *= 1.0 - 0.07 * (1.0 - smoothstep(0.04, 0.14, abs(v - top - 0.3))) * (1.0 - smoothstep(0.6, 1.0, abs(u)));
       continue;
     }
     lid = false;
-    vec3 ink = max((upper ? vec3(0.27, 0.19, 0.22) : vec3(0.58, 0.42, 0.47)) - 0.45 * small, vec3(0.04));
-    if (closed || outside > 0.02) return ink;
-    vec3 iris = mix(mix(uColors[6], vec3(1.0), 0.45), uColors[6], smoothstep(-0.42, 0.28, v));
-    iris = mix(iris, uColors[6] * vec3(0.3, 0.34, 0.5), smoothstep(0.62, 1.02, length(vec2(u, v) / vec2(0.95, 0.8))));
-    iris *= 0.92 + 0.16 * noise(vec3(atan(v, u) * 9.0, length(vec2(u, v)) * 2.0, 0.0));
-    iris *= (1.0 - 0.42 * smoothstep(top - 0.4, top, v)) * (0.86 + 0.2 * clamp(dot(n, light), 0.0, 1.0));
-    float pupil = length(vec2(u, v + 0.02) / vec2(uEyeU[e].w * 1.2, 0.52));
-    iris = mix(vec3(0.02, 0.03, 0.07), iris, smoothstep(0.86, 1.12, pupil));
-    // Catchlights from the upper left of the screen.
+    vec3 ink = max((upper ? vec3(0.4, 0.27, 0.3) : vec3(0.64, 0.49, 0.52)) - 0.25 * small, vec3(0.04));
+    if (closed || outside > 0.015) return ink;
+    vec2 q = vec2(u, v - 0.02);
+    float r = length(q) / 0.88;
+    float a = atan(q.y, q.x);
+    vec3 tint = mix(uColors[6], vec3(dot(uColors[6], vec3(0.3, 0.6, 0.1))), 0.2);
+    vec3 iris = mix(mix(tint, vec3(1.0), 0.35), tint * 0.88, smoothstep(0.25, 0.75, r));
+    iris *= 1.0 + 0.32 * (noise(vec3(cos(a), sin(a), r * 0.25) * 13.0) - 0.5);
+    iris = mix(iris, tint * vec3(0.36, 0.4, 0.52), smoothstep(0.74, 1.0, r));
+    // Past the iris the corners show dim.
+    iris = mix(iris, vec3(0.4, 0.31, 0.33), smoothstep(0.98, 1.08, r));
+    iris *= (1.0 + 0.1 * smoothstep(0.1, -0.5, v)) * (1.0 - 0.4 * smoothstep(top - 0.45, top, v));
+    iris *= 0.88 + 0.16 * clamp(dot(n, light), 0.0, 1.0);
+    float pupil = length(q / vec2(uEyeU[e].w * 0.9, 0.56));
+    iris = mix(vec3(0.03, 0.03, 0.05), iris, smoothstep(0.86, 1.12, pupil));
+    // A catchlight from the upper left of the screen.
     vec2 seen = (transpose(uInverse) * d).xy / size;
-    iris = mix(iris, vec3(1.0), 1.0 - smoothstep(0.14, 0.24, length(seen - vec2(-0.27, -0.24))));
-    iris = mix(iris, vec3(0.85, 0.94, 1.0), 1.0 - smoothstep(0.04, 0.1, length(seen - vec2(0.45, 0.18))));
-    return mix(iris, ink, smoothstep(-0.05, 0.02, outside));
+    iris = mix(iris, vec3(0.95, 0.97, 1.0), 0.85 * (1.0 - smoothstep(0.06, 0.15, length(seen - vec2(-0.26, -0.22)))));
+    return mix(iris, ink, smoothstep(-0.05, 0.015, outside));
   }
   return vec3(0.0);
 }
@@ -643,7 +650,10 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float pixel, bool edge, out int surface, out
   // A white coat's cast shade and crevices stay soft, so it never looks dirty.
   vec3 color = albedo * (sun * diffuse * mix(0.35 + 0.25 * uEdge, 1.0, shadow) + ambient * mix(ao, 1.0, 0.3 * uEdge));
   color += albedo * vec3(1.0, 0.95, 0.88) * rim * rimK * ao * (1.0 - uEdge);
+  // Where long hair makes the outline, the skin under it keeps a softer edge,
+  // except drawn small, where the edge helps the cat read.
   float outline = uEdge * smoothstep(0.6 + 0.3 * uShade, 0.05, facing);
+  if (surface == FUR) outline *= 1.0 - 0.6 * smoothstep(0.35, 0.7, furOf(best)) * clamp(1.0 - 2.5 * (uShade - 0.35), 0.0, 1.0);
   color *= mix(vec3(1.0), vec3(0.73, 0.745, 0.78) - 0.26 * uShade, outline);
   // Small, a white coat shades more underneath, so its shape reads.
   color *= 1.0 - uEdge * uShade * (0.08 + 0.3 * smoothstep(0.45, -0.6, dot(n, up)));

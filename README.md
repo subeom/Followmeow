@@ -208,10 +208,12 @@ canvas in the overlay, with no sprite sheets, images or third-party artwork
   paw-washing) and `src/renderer/model-cat-renderer.ts` draws it as a long-haired
   white Maine Coon in WebGL2: 20,000 strands rooted on the skin
   (`model-cat-strands.ts`), brushed out into airy locks that are longest on the
-  ruff, belly, britches and plume and short on the face, with soft tips, drawn
-  blue eyes that blink, half close and widen, and a small nose and mouth. The
-  ~0.9 MB asset is loaded only when the style is used; its coat stays white
-  whatever the coat colour setting.
+  ruff, belly, britches and plume and short on the face, with soft tips. The
+  artist's eyeballs and irises sit in the head's eye openings, painted blue, and
+  the lids close over them to blink or rest; the nose and mouth are painted on
+  the muzzle. Sitting, it wraps its plume round to the front paws. The ~1 MB
+  asset is loaded only when the style is used; its coat stays white whatever the
+  coat colour setting.
 
 In both long-haired styles the hair tips trail when the Cat speeds off, swing
 past and settle when it brakes, follow turns, tilts and the tail, and stir

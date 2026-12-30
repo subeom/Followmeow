@@ -63,7 +63,7 @@ function mouth(scene: PhotoScene): DrawOp[] {
   return (scene.mouth ?? []).map((line) => {
     const [a, b, c] = line.map((p) => toScreen(p, scene.yaw));
     const path = `M ${n(a!.x)} ${n(a!.y)} Q ${n(b!.x)} ${n(b!.y)} ${n(c!.x)} ${n(c!.y)}`;
-    return { kind: "stroke" as const, path, color: "#7a5250", width: 0.16, alpha: 0.85 * alpha };
+    return { kind: "stroke" as const, path, color: "#8f6a6c", width: 0.06, alpha: 0.65 * alpha };
   });
 }
 
@@ -81,9 +81,11 @@ function whiskers(scene: PhotoScene, fade = 0): DrawOp[] {
     const path =
       `M ${n(from.x)} ${n(from.y)} C ${n(middle!.x)} ${n(middle!.y)} ` +
       `${n(middle!.x)} ${n(middle!.y)} ${n(end!.x)} ${n(end!.y)}`;
+    // The long-haired cat's whiskers are finer.
+    const fine = scene.softEyes ? 0.7 : 1;
     return [
-      { kind: "stroke" as const, path, color: "#4a403a", width: 0.09, alpha: 0.28 * (1 - 0.5 * fade) },
-      { kind: "stroke" as const, path, color: "#fffaf2", width: 0.05, alpha: 0.9 * (1 - 0.7 * fade) },
+      { kind: "stroke" as const, path, color: "#4a403a", width: 0.09 * fine, alpha: 0.28 * (1 - 0.5 * fade) },
+      { kind: "stroke" as const, path, color: "#fffaf2", width: 0.05 * fine, alpha: 0.9 * (1 - 0.7 * fade) },
     ];
   });
 }

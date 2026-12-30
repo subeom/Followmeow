@@ -9,10 +9,9 @@ import type { DrawOp, Painting } from "./companion-paint";
 import { GROUND_Y, type Rig } from "./companion-motion";
 import { blockOps, labelFootprint, type LabelCells, type LabelRegion } from "./label-fit";
 import type { ModelCatAsset, ModelMesh } from "./model-cat-asset";
-import { boneMatrices, poseModelCat, position, skeletonOf, type Point3 } from "./model-cat-pose";
+import { boneMatrices, eyesOpen, poseModelCat, position, skeletonOf, type Point3 } from "./model-cat-pose";
 import { n, oval } from "./paint-common";
 import { clipboardProps } from "./paint-photo";
-import { eyeOpen } from "./photo-kit";
 
 // View-box units per model unit; the cat is about half a unit long.
 export const MODEL_CAT_SCALE = 34;
@@ -261,14 +260,7 @@ export function paintModelCat(
           bold,
         );
   const fur = Float32Array.from([...rig.fur.trail.flat(), ...rig.fur.tail]);
-  // Blinking, contented just after stopping, asleep after a long rest, wide
-  // when startled, as the Realistic cat's eyes are.
-  const eyes = eyeOpen(
-    rig.blink,
-    rig.stoppedAgo < 0.9 && rig.moveWeight < 0.5,
-    rig.idleFor > 14,
-    rig.startledAgo < 0.6,
-  );
+  const eyes = eyesOpen(rig);
   const raster: ModelCatJob = {
     model: "cat",
     bones,

@@ -3,8 +3,9 @@
 //
 // Draws the 3D cat with WebGL2: skinned on the GPU, its long white coat as
 // fine strands rooted all over the skin, grouped into locks and combed the way
-// the hair lies, their tips following the coat's motion; eyes and nose as discs
-// facing the viewer.
+// the hair lies, their tips following the coat's motion; the eyeballs and
+// irises sit in the head's eye openings, and the lid rims, nose and mouth are
+// painted on the skin.
 
 import type { ModelCatAsset, ModelMesh } from "../domain/model-cat-asset";
 import type { ModelCatJob } from "../domain/paint-model-cat";
@@ -37,7 +38,6 @@ uniform float uLick;
 uniform float uFurMax;
 uniform float uTip; // 1 for the ear tufts, which bend whole
 uniform float uStrand; // 1 drawing strands: a ribbon of 5 points each
-uniform float uSprite; // 1 drawing the eyes and nose as discs
 uniform float uWidth; // half a strand's width, in model units
 uniform float uShade; // the white coat's shading, more when drawn small
 uniform vec3 uTrail[8]; // the coat's lag, newest first
@@ -45,9 +45,9 @@ uniform vec3 uTail; // the plume's extra trailing
 uniform mat3 uView;
 uniform vec3 uFrame; // view units per model unit, ground line, depth scale
 uniform float uPuff; // how far the plush coat stands off the skin, by fur length
-uniform vec3 uNose; // the nose tip, in the rest pose
-out vec2 vToNose; // from an eye to the nose, on screen
+uniform vec4 uEyeBall[2]; // the eyeballs in the rest pose: centre and radius
 out vec2 vUv;
+out vec3 vPosed;
 out vec3 vNormal;
 out vec3 vTangent; // which way the hair lies, seen
 out vec3 vRest;
@@ -108,23 +108,6 @@ void main() {
   vShade = aShade;
   vAlong = 0.0;
   vRipple = 0.0;
-  vToNose = vec2(0.0);
-  if (uSprite > 0.5) {
-    // The disc's corners as a triangle strip; seen side on, it narrows.
-    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
-    vec3 centre = uView * posed;
-    // Eyes large and nose small, and both larger when the cat is small; an
-    // eye's disc leaves room for its lids and socket.
-    float size = aUv.x * (aUv.y < 0.5 ? 1.38 * 1.4 : 1.6) * (1.0 + (aUv.y < 0.5 ? 1.2 : 0.9) * max(0.0, uShade - 0.35));
-    vToNose = (uView * (turn * (uNose - aPosition * uPositionScale))).xy;
-    centre.xy += corner * size * vec2(mix(0.6, 1.0, clamp(vNormal.z, 0.0, 1.0)), 1.0);
-    centre.z += 0.016;
-    vUv = corner;
-    vFur = aUv.y;
-    vShade = vNormal.z;
-    gl_Position = vNormal.z < -0.2 ? vec4(2.0, 2.0, 2.0, 1.0) : project(centre);
-    return;
-  }
   // The coat follows the body late, the further back the later.
   float x = aPosition.x * uPositionScale;
   float back = clamp((0.3 - x) / 0.78, 0.0, 1.0) * 7.0;
@@ -135,9 +118,13 @@ void main() {
   vRipple = clamp(sway.x + 0.5 * sway.y, -0.6, 0.6);
   if (uTip > 0.5) posed += sway * aFur * uFurMax;
   // A plush undercoat fills the coat out smoothly, most in the plume, easing
-  // off at its tip.
+  // off at its tip and lying flat round the eyes so the lids stay on them.
+  float socket = 1.0;
+  for (int side = 0; side < 2; side++) {
+    socket *= smoothstep(0.002, 0.012, distance(vRest, uEyeBall[side].xyz) - uEyeBall[side].w);
+  }
   float ground = min(posed.y, 0.006);
-  posed += normal * (aFur * uFurMax * uPuff * (1.0 + 0.45 * tail) * (1.0 - 0.4 * tip));
+  posed += normal * (aFur * uFurMax * uPuff * socket * (1.0 + 0.45 * tail) * (1.0 - 0.4 * tip));
   posed.y = onFloor(posed.y, ground);
   if (uStrand > 0.5) {
     // Brushed out: each hair stands off the coat and sweeps back along the
@@ -180,6 +167,7 @@ void main() {
     gl_Position = project(view);
     return;
   }
+  vPosed = posed;
   gl_Position = project(uView * posed);
 }`;
 
@@ -199,11 +187,14 @@ uniform sampler2D uTexture;
 uniform vec3 uColor;
 uniform float uStreaks; // combed streaks per model unit across the hair
 uniform float uShade; // the white coat's shading, more when drawn small
-uniform int uKind; // 0 skin, 2 plain colour, 6 strand, 7 eyes and nose
+uniform int uKind; // 0 skin, 1 tongue, 2 plain colour, 3 eyeball, 4 iris, 6 strand
 uniform float uSoft; // 1 drawing the strands' fading outer halves
 uniform vec3 uNose; // the nose tip, in the rest pose
+uniform vec4 uEyeBall[2]; // the eyeballs in the rest pose: centre and radius
+uniform vec3 uEyeAt[2]; // the eyeballs' centres as posed
+uniform mat3 uHead; // the head's turn
 uniform float uEyes; // how open the eyes are
-in vec2 vToNose; // from an eye to the nose, on screen
+in vec3 vPosed;
 out vec4 outColor;
 
 // Upper left, toward the viewer.
@@ -244,116 +235,117 @@ vec3 coat(vec3 base, vec3 n, vec3 t, float sheen, float rim) {
   return base * light + vec3(0.05) * glow * sheen * clamp(wrap * 1.6 - 0.3, 0.0, 1.0);
 }
 
-// A blue almond eye set into the head: soft lids, a fine eye-line and a faint
-// socket shade, a clear iris lit from below, a relaxed round pupil and two
-// catchlights. toNose points from the eye to the nose on screen, so the outer
-// corner sits away from it, a little higher; open is 1 relaxed, 0 closed, over
-// 1 wide. Small, the lines are thicker so the eye still reads. Premultiplied.
-vec4 over(vec3 colour, float alpha, vec4 below) {
-  return vec4(colour * alpha, alpha) + below * (1.0 - alpha);
+// Coverage of a pixel px wide by a line of half-width h, d from its middle, so
+// lines thinner than a pixel fade instead of shimmering.
+float stroke(float d, float h, float px) {
+  return clamp((h - d) / px + 0.5, 0.0, 1.0) - clamp((-h - d) / px + 0.5, 0.0, 1.0);
 }
 
-vec4 eye(vec2 p, vec2 toNose, float open, float facing) {
-  float small = max(0.0, uShade - 0.35);
-  float side = toNose.x > 0.0 ? -1.0 : 1.0;
-  vec2 e = p * 1.4;
-  // u runs from the inner corner (-1) to the outer (+1); v is up. The slant
-  // eases off as the lids close, so a half-closed eye looks content, not cross.
-  float slant = 0.17 * clamp(open, 0.0, 1.0);
-  float u = dot(e, normalize(vec2(side, slant)));
-  float v = dot(e, normalize(vec2(-slant * side, 1.0)));
-  float arc = max(0.0, 1.0 - u * u);
-  float topOpen = 0.68 * pow(arc, 0.6) + 0.05 * u * arc;
-  float bottomOpen = -0.56 * pow(arc, 0.7);
-  float shut = -0.05 - 0.17 * arc;
-  // Lids keep their curve as they close, meeting in a gentle one.
-  bool closed = open < 0.1;
-  float top = closed ? shut : topOpen * open - 0.06 * (1.0 - min(open, 1.0));
-  float bottom = closed ? shut : bottomOpen * clamp(0.35 + 0.65 * open, 0.0, 1.0) - 0.04 * (1.0 - min(open, 1.0));
-  // How far outside the opening, in half-widths of the eye.
-  float outside = max(max(v - top, bottom - v), abs(u) - 1.0);
-  bool upper = closed || v > 0.5 * (top + bottom);
+float segment(vec2 p, vec2 a, vec2 b) {
+  vec2 ab = b - a;
+  return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
+}
 
-  // A faint socket shade all round, deeper toward the nose.
-  float socket = (0.16 + 0.12 * smoothstep(0.2, -0.9, u)) * (1.0 - smoothstep(0.0, 0.42, outside));
-  vec4 colour = vec4(vec3(0.56, 0.54, 0.61) * socket, socket);
-  // The closing lids cover where the open eye was.
-  float covered = 1.0 - smoothstep(-0.2, 0.18, max(max(v - topOpen, bottomOpen - v), abs(u) - 1.0));
-  colour = over(vec3(0.88, 0.868, 0.885), 0.8 * covered * smoothstep(-0.02, 0.04, outside), colour);
-  // The upper lid: a pale fold with a soft crease above it.
-  if (v > top) {
-    float above = v - top;
-    float cover = (1.0 - smoothstep(0.22, 0.42, above)) * (1.0 - smoothstep(0.85, 1.15, abs(u)));
-    vec3 lid = mix(vec3(0.83, 0.81, 0.84), vec3(0.95, 0.94, 0.95), smoothstep(0.0, 0.26, above));
-    lid *= 1.0 - 0.09 * (1.0 - smoothstep(0.02, 0.07, abs(above - 0.3)));
-    colour = over(lid, 0.85 * cover, colour);
+// The cat's blue eye: a soft limbus, fine radial fibres, lighter round the
+// pupil and below, shaded by the upper lid, a vertical oval pupil and one small
+// soft catchlight. p is in iris radii, across and up. Detail fades as the iris
+// shrinks to a few pixels, keeping a blue glint.
+vec3 iris(vec2 p) {
+  float px = max(length(fwidth(p)) * 0.7, 1e-4);
+  float fine = 1.0 - smoothstep(0.15, 0.6, px);
+  float r = length(p);
+  float a = atan(p.y, p.x);
+  float fibre = noise(vec3(cos(a), sin(a), r * 0.25) * 13.0) - 0.5;
+  vec3 colour = mix(vec3(0.57, 0.75, 0.87), vec3(0.3, 0.52, 0.76), smoothstep(0.25, 0.75, r));
+  colour *= 1.0 + 0.36 * fibre * fine * smoothstep(0.2, 0.5, r);
+  colour = mix(colour, vec3(0.13, 0.22, 0.36), smoothstep(0.76, 1.0, r) * (0.45 + 0.55 * fine));
+  colour *= 1.0 + 0.14 * smoothstep(0.1, -0.7, p.y);
+  colour *= 1.0 - (0.2 + 0.24 * fine) * smoothstep(0.1, 0.8, p.y);
+  // A vertical oval, rounder and wider when startled.
+  float wide = clamp((uEyes - 1.0) * 6.0, 0.0, 1.0);
+  vec2 oval = vec2(0.3 + 0.18 * wide, 0.64 + 0.04 * wide);
+  float pupil = clamp(0.5 - (length(p / oval) - 1.0) * oval.x / px, 0.0, 1.0);
+  colour = mix(colour, vec3(0.03, 0.035, 0.05), pupil * (0.7 + 0.3 * fine));
+  // Seen from afar the eyes read a deeper blue.
+  colour = mix(colour, vec3(0.08, 0.3, 0.74), 0.78 * smoothstep(0.3, 0.8, px));
+  float glint = clamp(0.5 - (length(p - vec2(0.3, 0.32)) - 0.13) / px, 0.0, 1.0);
+  return mix(colour, vec3(0.94, 0.97, 1.0), 0.85 * glint * fine);
+}
+
+// The face painted on the skin in the rest pose, so it moves with it: a fine
+// dark rim and a soft socket shade round each eye, a small rose nose with its
+// nostrils, and the mouth below. Only the body's program has it: run for every
+// hair as well, it costs more than the hair itself.
+#ifndef FACE
+vec3 face(vec3 colour) {
+  return colour;
+}
+#else
+vec3 face(vec3 colour) {
+  if (vRest.x < uNose.x - 0.07) return colour;
+  float px = max(length(fwidth(vRest)) * 0.7, 1e-5);
+  for (int side = 0; side < 2; side++) {
+    vec4 eye = uEyeBall[side];
+    float front = smoothstep(eye.x - 0.003, eye.x + 0.007, vRest.x);
+    if (front <= 0.0) continue;
+    float d = abs(distance(vRest, eye.xyz) - eye.w);
+    colour *= 1.0 - front * (1.0 - smoothstep(0.001, 0.01, d)) * vec3(0.08, 0.1, 0.07);
+    colour = mix(colour, vec3(0.45, 0.31, 0.34), 0.82 * front * stroke(d, max(0.001, 0.2 * px), px));
   }
-  // A fine eye-line, darker above, pink-grey below, with a short flick at the
-  // outer corner.
-  float width = (upper ? 0.11 : 0.065) + 0.15 * small;
-  vec3 ink = max((upper ? vec3(0.27, 0.19, 0.22) : vec3(0.6, 0.44, 0.48)) - 0.5 * small, vec3(0.04));
-  colour = over(ink, (1.0 - smoothstep(width - 0.04, width + 0.04, outside)) * (1.0 - smoothstep(1.0, 1.1, abs(u))), colour);
-  vec2 corner = vec2(u - 1.0, v - (closed ? shut : -0.03 * (1.0 - min(open, 1.0))));
-  float along = clamp(dot(corner, vec2(0.89, 0.45)) / 0.2, 0.0, 1.0);
-  float tail = length(corner - vec2(0.89, 0.45) * 0.2 * along);
-  colour = over(ink, (1.0 - smoothstep(0.02, 0.06 + 0.08 * small, tail)) * (1.0 - 0.5 * along), colour);
-
-  // The eye itself: a clear blue iris, lighter below, deep at its rim, shaded
-  // under the upper lid.
-  vec3 iris = mix(vec3(0.6, 0.87, 0.99), vec3(0.16, 0.49, 0.89), smoothstep(-0.42, 0.28, v));
-  iris = mix(iris, vec3(0.06, 0.17, 0.45), smoothstep(0.62, 1.02, length(vec2(u, v) / vec2(0.95, 0.8))));
-  iris *= 1.0 - 0.42 * smoothstep(top - 0.4, top, v);
-  // A relaxed round pupil, toward the front when seen side on, wider when
-  // startled.
-  float wide = clamp((open - 1.0) * 6.0, 0.0, 1.0);
-  vec2 centre = vec2(-0.3 * (1.0 - facing), -0.02);
-  float pupil = length((vec2(u, v) - centre) / vec2(0.29 + 0.14 * wide + 0.06 * small, 0.45 + 0.06 * wide));
-  iris = mix(vec3(0.02, 0.03, 0.07), iris, smoothstep(0.88, 1.1, pupil));
-  // Catchlights from the upper left, whichever the eye.
-  iris = mix(iris, vec3(1.0), 1.0 - smoothstep(0.14, 0.26, length(e - vec2(-0.26, 0.2))));
-  iris = mix(iris, vec3(0.85, 0.94, 1.0), 1.0 - smoothstep(0.04, 0.11, length(e - vec2(0.46, -0.22))));
-  float shows = (1.0 - smoothstep(-0.03, 0.04, outside)) * (closed ? 0.0 : smoothstep(0.04, 0.14, top - bottom));
-  return over(iris, shows, colour);
+  // Shut, the lids meet in one soft downward curve.
+  float shut = smoothstep(0.7, 0.97, 1.0 - min(uEyes, 1.0));
+  if (shut > 0.0) {
+    vec3 local = transpose(uHead) * (vPosed - uEyeAt[vRest.z > 0.0 ? 0 : 1]);
+    float along = local.z / 0.0108;
+    if (local.x > 0.004 && abs(along) < 1.1 && abs(local.y) < 0.012) {
+      float d = abs(local.y - (0.0038 * along * along - 0.0024));
+      float line = stroke(d, max(0.0008, 0.2 * px), px) * (1.0 - smoothstep(0.85, 1.05, abs(along)));
+      colour = mix(colour, vec3(0.42, 0.29, 0.32), shut * line);
+    }
+  }
+  vec3 q = vRest - uNose;
+  if (q.x < -0.02 || abs(q.y) > 0.02 || abs(q.z) > 0.02) return colour;
+  vec2 p = vec2(abs(q.z), q.y);
+  // A rounded, inverted triangle of leather, a little darker at its edge.
+  float down = clamp((0.0032 - p.y) / 0.0085, 0.0, 1.0);
+  float width = 0.0064 * (1.0 - pow(down, 1.7)) + 0.0004;
+  float top = 0.0032 - 0.0012 * (p.x / 0.0064) * (p.x / 0.0064);
+  float edge = max(p.x - width, max(p.y - top, -0.0052 - p.y));
+  float leather = clamp(0.5 - edge / px, 0.0, 1.0);
+  vec3 rose = mix(vec3(0.74, 0.48, 0.52), vec3(0.91, 0.69, 0.7), smoothstep(-0.004, 0.003, p.y));
+  rose = mix(rose, vec3(0.62, 0.39, 0.43), clamp(0.5 + (edge + 0.0008) / px, 0.0, 1.0));
+  vec2 e = p - vec2(0.0041, 0.0002);
+  e = vec2(e.x * 0.82 - e.y * 0.57, e.x * 0.57 + e.y * 0.82);
+  float nostril = clamp(0.5 - (length(e / vec2(0.0017, 0.0009)) - 1.0) * 0.0009 / px, 0.0, 1.0);
+  colour = mix(colour, mix(rose, vec3(0.34, 0.17, 0.2), nostril), leather);
+  // The line under it, and the two curves of the mouth.
+  float mouth = min(segment(p, vec2(0.0, -0.005), vec2(0.0, -0.0094)),
+                    min(segment(p, vec2(0.0, -0.0094), vec2(0.0046, -0.0122)),
+                        segment(p, vec2(0.0046, -0.0122), vec2(0.009, -0.0112))));
+  return mix(colour, vec3(0.5, 0.35, 0.39), 0.8 * stroke(mouth, max(0.0005, 0.14 * px), px) * (1.0 - leather));
 }
-
-// A small rounded triangle of a nose, a short line under it and the two soft
-// curves of the mouth; the mouth fades out side on. Premultiplied.
-vec4 nose(vec2 p, float facing) {
-  float small = max(0.0, uShade - 0.35);
-  float x = abs(p.x);
-  float shape = max(x - (0.05 + 0.75 * (p.y - 0.14)), p.y - 0.52);
-  shape = max(shape, 0.14 - p.y);
-  float pink = 1.0 - smoothstep(-0.04, 0.07, shape);
-  float thick = 0.045 + 0.05 * small;
-  float philtrum = (1.0 - smoothstep(thick * 0.8, thick * 1.6, x)) * step(-0.04, p.y) * step(p.y, 0.18);
-  float curve = -0.04 - 0.2 * sin(3.14159 * clamp(x / 0.42, 0.0, 1.0));
-  float mouth = (1.0 - smoothstep(thick, thick * 2.2, abs(p.y - curve))) * (1.0 - smoothstep(0.38, 0.46, x));
-  float line = max(philtrum, mouth) * smoothstep(0.3, 0.7, facing);
-  vec3 colour = mix(vec3(0.8, 0.45, 0.5), vec3(0.96, 0.68, 0.71), smoothstep(0.16, 0.5, p.y));
-  colour = mix(colour, vec3(1.0, 0.9, 0.91), 1.0 - smoothstep(0.03, 0.1, length(p - vec2(-0.1, 0.43))));
-  colour *= 1.0 - 0.45 * small;
-  colour = mix(vec3(0.5, 0.35, 0.36), colour, step(line * (1.0 - pink), 0.001));
-  float alpha = max(pink, line * 0.85);
-  return vec4(colour * alpha, alpha);
-}
+#endif
 
 void main() {
-  if (uKind == 7) {
-    vec4 face = vFur < 0.5 ? eye(vUv, vToNose, uEyes, vShade) : nose(vUv, vShade);
-    if (face.a < 0.01) discard;
-    outColor = face;
-    return;
-  }
   vec3 n = normalize(vNormal);
   if (uKind != 6 && !gl_FrontFacing) n = -n;
+  if (uKind == 3 || uKind == 4) {
+    // Eyes: the dark corners of the eyeballs and the irises, lit softly.
+    float wrap = dot(n, KEY) * 0.5 + 0.5;
+    vec3 eye = uKind == 4 ? iris(vUv) * (0.9 + 0.16 * wrap) : vec3(0.36, 0.3, 0.34) * (0.8 + 0.3 * wrap);
+    outColor = vec4(min(eye, 1.0), 1.0);
+    return;
+  }
   vec3 t = vTangent - n * dot(vTangent, n) * 0.8;
   t = dot(t, t) > 1e-8 ? normalize(t) : vec3(0.0, -1.0, 0.0);
   vec4 texel = uKind == 2 ? vec4(uColor, 1.0) : texture(uTexture, vUv);
-  // A clean white muzzle round the drawn nose and mouth; hairs stay white even
-  // where they grow from pink skin.
+  // A clean white muzzle round the nose and mouth; hairs stay white even where
+  // they grow from pink skin.
   float muzzle = 1.0 - smoothstep(0.022, 0.042, distance(vRest, uNose));
-  float pale = max(muzzle * 0.95, uKind == 6 ? 0.85 : 0.0);
+  float pale = uKind == 1 ? 0.0 : max(muzzle * 0.95, uKind == 6 ? 0.85 : 0.0);
   texel.rgb = mix(texel.rgb, vec3(0.97, 0.962, 0.962), pale);
+  // A pink tongue; its texture's dark surround would show at the edges.
+  if (uKind == 1) texel.rgb = mix(vec3(0.88, 0.6, 0.64), texel.rgb, 0.2);
   vec3 color;
   float alpha = 1.0;
   // Turning away, the coat shades so it stands off light backgrounds.
@@ -367,7 +359,7 @@ void main() {
     flow *= 2.6 / (uStreaks * max(length(flow), 1e-4));
     float streak = (noise((vRest - flow) * uStreaks) + noise(vRest * uStreaks) + noise((vRest + flow) * uStreaks)) / 3.0;
     streak = clamp((streak - 0.5) * 2.2 + 0.5, 0.0, 1.0);
-    color = coat(texel.rgb * (0.95 + 0.07 * streak), n, t, 0.0, rim) * (1.0 - 0.06 * smoothstep(0.1, 0.3, vFur));
+    color = coat(face(texel.rgb) * (0.95 + 0.07 * streak), n, t, 0.0, rim) * (1.0 - 0.06 * smoothstep(0.1, 0.3, vFur));
   } else if (uKind == 6) {
     // Darker at the root, where the hair above lies over it, lighter at the
     // tip; locks and the grooves between them keep their own tone.
@@ -377,7 +369,7 @@ void main() {
     color = coat(tone, n, shifted, longHair, rim * (1.0 - 0.45 * vAlong));
     if (uSoft > 0.5) alpha = 1.0 - 0.85 * smoothstep(0.5, 1.0, vAlong);
   } else {
-    color = coat(texel.rgb, n, t, 0.5, rim);
+    color = coat(texel.rgb, n, t, uKind == 2 ? 0.5 : 0.0, rim);
   }
   outColor = vec4(min(color, 1.0) * alpha, alpha);
 }`;
@@ -394,15 +386,17 @@ type Loaded = Readonly<{
   textures: ReadonlyMap<string, WebGLTexture>;
   bones: WebGLTexture;
   joints: number;
-  // The nose tip in the rest pose.
-  nose: readonly [number, number, number];
 }>;
+
+// The body paints the face on its skin; everything else uses the plain program.
+type Programs = Readonly<{ body: WebGLProgram; other: WebGLProgram }>;
 
 export class ModelCatRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext | null;
+  private programs: Programs | null = null;
   private program: WebGLProgram | null = null;
-  private readonly uniforms = new Map<string, WebGLUniformLocation | null>();
+  private readonly uniforms = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private loaded: Loaded | null = null;
   private loading = false;
   private readonly waiting = new Set<() => void>();
@@ -419,7 +413,7 @@ export class ModelCatRenderer {
     this.canvas.addEventListener("webglcontextlost", (event) => {
       event.preventDefault();
       this.loaded = null;
-      this.program = null;
+      this.programs = null;
     });
   }
 
@@ -453,7 +447,8 @@ export class ModelCatRenderer {
       this.canvas.width = width;
       this.canvas.height = height;
     }
-    const { parts, strands, textures, bones, joints, nose } = this.loaded;
+    const { parts, strands, textures, bones, joints } = this.loaded;
+    const programs = this.programs!;
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
     gl.depthMask(true);
@@ -461,35 +456,48 @@ export class ModelCatRenderer {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.CULL_FACE);
-    gl.useProgram(this.program);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, bones);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 3, joints, gl.RGBA, gl.FLOAT, job.bones);
-    gl.uniform1i(this.at("uBones"), 1);
-    gl.uniform1i(this.at("uTexture"), 0);
     gl.activeTexture(gl.TEXTURE0);
     // Uniform matrices are column-major.
     const v = job.view;
-    gl.uniformMatrix3fv(this.at("uView"), false, [v[0]!, v[3]!, v[6]!, v[1]!, v[4]!, v[7]!, v[2]!, v[5]!, v[8]!]);
-    gl.uniform3f(this.at("uFrame"), MODEL_CAT_SCALE, GROUND_Y, 0.9);
-    gl.uniform1f(this.at("uSit"), job.sit);
-    gl.uniform1f(this.at("uLick"), job.lick);
-    gl.uniform1f(this.at("uFurMax"), asset.furMax);
-    gl.uniform3f(this.at("uNose"), ...nose);
-    gl.uniform1f(this.at("uEyes"), job.eyes);
-    gl.uniform3fv(this.at("uTrail[0]"), job.fur.subarray(0, 24));
-    gl.uniform3fv(this.at("uTail"), job.fur.subarray(24, 27));
+    const view = [v[0]!, v[3]!, v[6]!, v[1]!, v[4]!, v[7]!, v[2]!, v[5]!, v[8]!];
+    // Where the pose carries the eyeballs, and the head's turn with them.
+    const b = job.bones;
+    const [right, left] = ["ORG-eye.R", "ORG-eye.L"].map((name) => asset.joints.indexOf(name) * 12);
+    const centres = [right!, left!].flatMap((joint, side) => {
+      const [x, y, z] = asset.eyes[side]!;
+      return [0, 4, 8].map((row) => b[joint + row]! * x + b[joint + row + 1]! * y + b[joint + row + 2]! * z + b[joint + row + 3]!);
+    });
+    const head = [0, 1, 2].flatMap((column) => [0, 4, 8].map((row) => b[right! + row + column]!));
     // Strands a couple of pixels wide at the root, a little wider when small to
     // stay solid; combed streaks a few pixels, at any size.
     const pixels = (MODEL_CAT_SCALE * width) / 30;
-    gl.uniform1f(this.at("uWidth"), (0.9 + 0.3 * job.shade) / pixels);
-    gl.uniform1f(this.at("uStreaks"), pixels / 2.6);
-    gl.uniform1f(this.at("uShade"), job.shade);
+    for (const program of [programs.other, programs.body]) {
+      this.use(program);
+      gl.uniform1i(this.at("uBones"), 1);
+      gl.uniform1i(this.at("uTexture"), 0);
+      gl.uniformMatrix3fv(this.at("uView"), false, view);
+      gl.uniform3f(this.at("uFrame"), MODEL_CAT_SCALE, GROUND_Y, 0.9);
+      gl.uniform1f(this.at("uSit"), job.sit);
+      gl.uniform1f(this.at("uLick"), job.lick);
+      gl.uniform1f(this.at("uFurMax"), asset.furMax);
+      gl.uniform3f(this.at("uNose"), ...asset.nose);
+      gl.uniform4fv(this.at("uEyeBall[0]"), asset.eyes.flat());
+      gl.uniform3fv(this.at("uEyeAt[0]"), centres);
+      gl.uniformMatrix3fv(this.at("uHead"), false, head);
+      gl.uniform1f(this.at("uEyes"), job.eyes);
+      gl.uniform3fv(this.at("uTrail[0]"), job.fur.subarray(0, 24));
+      gl.uniform3fv(this.at("uTail"), job.fur.subarray(24, 27));
+      gl.uniform1f(this.at("uWidth"), (0.9 + 0.3 * job.shade) / pixels);
+      gl.uniform1f(this.at("uStreaks"), pixels / 2.6);
+      gl.uniform1f(this.at("uShade"), job.shade);
+    }
 
-    const set = (kind: number, strand: number, sprite: number, tip: number, puff = 0): void => {
+    const set = (kind: number, strand: number, tip: number, puff = 0): void => {
       gl.uniform1i(this.at("uKind"), kind);
       gl.uniform1f(this.at("uStrand"), strand);
-      gl.uniform1f(this.at("uSprite"), sprite);
       gl.uniform1f(this.at("uTip"), tip);
       gl.uniform1f(this.at("uPuff"), puff);
     };
@@ -503,21 +511,25 @@ export class ModelCatRenderer {
       if (part === undefined) return;
       if (texture !== null) gl.bindTexture(gl.TEXTURE_2D, textures.get(texture)!);
       if (part.mesh.color !== undefined) gl.uniform3fv(this.at("uColor"), [...part.mesh.color]);
-      set(kind, 0, 0, name === "lynx" ? 1 : 0, name === "body" ? PUFF : 0);
+      set(kind, 0, name === "lynx" ? 1 : 0, name === "body" ? PUFF : 0);
       bind(part);
       gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_SHORT, 0);
     };
 
     gl.disable(gl.BLEND);
+    this.use(programs.body);
     draw("body", 0, "skin");
+    this.use(programs.other);
+    draw("eyeballs", 3, null);
+    draw("iris", 4, null);
     draw("ears", 2, null);
     draw("lynx", 2, null);
-    draw("tongue", 0, "tongue");
+    draw("tongue", 1, "tongue");
     draw("whiskers", 2, null);
     // The coat: the root halves of the strands opaque, so it never looks
     // glassy, then their outer halves fading out softly over it.
     gl.bindTexture(gl.TEXTURE_2D, textures.get("skin")!);
-    set(6, 1, 0, 0, PUFF);
+    set(6, 1, 0, PUFF);
     gl.uniform1f(this.at("uPositionScale"), 1);
     gl.uniform1f(this.at("uMorphScale"), 1);
     gl.bindVertexArray(strands.array);
@@ -530,22 +542,23 @@ export class ModelCatRenderer {
     gl.uniform1f(this.at("uSoft"), 1);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 2, 3, hairs);
     gl.uniform1f(this.at("uSoft"), 0);
-    // The eyes and nose over the coat, soft at their edges.
-    const face = parts.get("face");
-    if (face !== undefined) {
-      set(7, 0, 1, 0);
-      bind(face);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, face.mesh.vertexCount);
-    }
     gl.bindVertexArray(null);
     return this.canvas;
   }
 
+  private use(program: WebGLProgram): void {
+    this.program = program;
+    this.gl!.useProgram(program);
+  }
+
   private at(name: string): WebGLUniformLocation | null {
-    if (!this.uniforms.has(name)) {
-      this.uniforms.set(name, this.gl!.getUniformLocation(this.program!, name));
+    const program = this.program!;
+    let cache = this.uniforms.get(program);
+    if (cache === undefined) this.uniforms.set(program, (cache = new Map()));
+    if (!cache.has(name)) {
+      cache.set(name, this.gl!.getUniformLocation(program, name));
     }
-    return this.uniforms.get(name)!;
+    return cache.get(name)!;
   }
 
   private async load(asset: ModelCatAsset): Promise<boolean> {
@@ -569,7 +582,7 @@ export class ModelCatRenderer {
     if (gl.isContextLost()) {
       return false;
     }
-    this.program = compile(gl);
+    this.programs = { body: compile(gl, "#define FACE\n"), other: compile(gl, "") };
     this.uniforms.clear();
     const textures = new Map<string, WebGLTexture>();
     for (const [name, image] of images) {
@@ -591,15 +604,11 @@ export class ModelCatRenderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 3, joints, 0, gl.RGBA, gl.FLOAT, null);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    const parts = new Map(asset.meshes.map((mesh) => [mesh.name, upload(gl, mesh, mesh.name === "face")] as const));
+    const parts = new Map(asset.meshes.map((mesh) => [mesh.name, upload(gl, mesh)] as const));
     const body = asset.meshes.find((mesh) => mesh.name === "body")!;
-    const strands = uploadStrands(gl, growStrands(body, asset.joints, asset.furMax));
-    // The face's one nose disc (kind 1 in its second uv).
-    const face = asset.meshes.find((mesh) => mesh.name === "face")!;
-    const tip = face.uv.findIndex((value, i) => i % 2 === 1 && value === 1) >> 1;
-    const at = (k: number) => (face.position[tip * 3 + k]! * face.positionScale) / 32767;
+    const strands = uploadStrands(gl, growStrands(body, asset.joints, asset.furMax, asset));
     this.asset = asset;
-    this.loaded = { parts, strands, textures, bones, joints, nose: [at(0), at(1), at(2)] };
+    this.loaded = { parts, strands, textures, bones, joints };
     return true;
   }
 }
@@ -609,8 +618,7 @@ function buffer(gl: WebGL2RenderingContext, data: ArrayBufferView): void {
   gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
 }
 
-// Instanced meshes hold one vertex per instance.
-function upload(gl: WebGL2RenderingContext, mesh: ModelMesh, instanced: boolean): Part {
+function upload(gl: WebGL2RenderingContext, mesh: ModelMesh): Part {
   const array = gl.createVertexArray()!;
   gl.bindVertexArray(array);
   const attribute = (
@@ -625,7 +633,6 @@ function upload(gl: WebGL2RenderingContext, mesh: ModelMesh, instanced: boolean)
     gl.enableVertexAttribArray(location);
     if (integer) gl.vertexAttribIPointer(location, size, type, 0, 0);
     else gl.vertexAttribPointer(location, size, type, normalized, 0, 0);
-    gl.vertexAttribDivisor(location, instanced ? 1 : 0);
   };
   attribute(0, mesh.position, 3, gl.SHORT, true);
   attribute(1, mesh.normal, 3, gl.BYTE, true);
@@ -662,11 +669,11 @@ function uploadStrands(gl: WebGL2RenderingContext, strands: Strands): Loaded["st
   return { array, count: strands.count };
 }
 
-function compile(gl: WebGL2RenderingContext): WebGLProgram {
+function compile(gl: WebGL2RenderingContext, defines: string): WebGLProgram {
   const program = gl.createProgram()!;
   for (const [type, source] of [
     [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, FRAGMENT],
+    [gl.FRAGMENT_SHADER, FRAGMENT.replace("\n", `\n${defines}`)],
   ] as const) {
     const shader = gl.createShader(type)!;
     gl.shaderSource(shader, source);

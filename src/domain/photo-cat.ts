@@ -85,6 +85,24 @@ export function photoCoat(tint: string): Readonly<{
   };
 }
 
+// A soft, solid undercoat under the longest hair, so the outline reads plush
+// rather than spiky: most in the plume, easing off toward its tip, and some
+// under the trunk and ruff. A startled coat is puffed up already.
+function fluffed(prims: PhotoPrimitive[], startle: number): PhotoPrimitive[] {
+  let tail = 0;
+  const calm = 1 - startle;
+  return prims.map((prim) => {
+    if (prim.marks === MARKS.tabbyTail) {
+      const more = (end: number) => 0.45 * (1 - end / TAIL_LENGTHS.length) * calm;
+      const swollen = { ...prim, ra: prim.ra + more(tail), rb: prim.rb + more(tail + 1) };
+      tail += 1;
+      return swollen;
+    }
+    const more = (prim.fur ?? 0) >= 0.9 ? 0.2 * calm : 0;
+    return { ...prim, ra: prim.ra + more, rb: prim.rb + more };
+  });
+}
+
 // The coat's tips lagging behind the body, in hair lengths: later the further
 // back from the head, and the plume also trails its own swinging.
 function swayed(prims: PhotoPrimitive[], rig: Rig, headX: number): PhotoPrimitive[] {
@@ -352,7 +370,7 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
   ]);
   const { coat, pale: white, stripe } = photoCoat(coatTint);
   return {
-    prims: swayed(prims, rig, headAt[0]),
+    prims: swayed(fluffed(prims, startle), rig, headAt[0]),
     eyes,
     whiskers,
     // The philtrum and the two curves of the mouth, drawn on the muzzle.

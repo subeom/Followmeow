@@ -33,6 +33,15 @@ describe("3D model cat", () => {
     expect(joint(sitting(1, 6), raised)[1]).toBeGreaterThan(joint(sitting(1, 1), raised)[1] + 0.15);
   });
 
+  it("closes every part of the lids over the eyes in a blink", () => {
+    const open = stillRig("cat", "idle", 0);
+    const shut = { ...open, blink: 1 };
+    for (const part of ["", ".001", ".002"]) {
+      expect(joint(shut, `lid.T.L${part}`)[1]).toBeLessThan(joint(open, `lid.T.L${part}`)[1] - 0.003);
+      expect(joint(shut, `lid.B.L${part}`)[1]).toBeGreaterThan(joint(open, `lid.B.L${part}`)[1] + 0.003);
+    }
+  });
+
   it("keeps the tail one smooth curve while sitting down", () => {
     for (let step = 0; step <= 20; step += 1) {
       const tail = TAIL.map((name) => joint(sitting(step / 20, step / 10), name));

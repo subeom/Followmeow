@@ -48,6 +48,7 @@ uniform vec3 uMuzzle;
 uniform vec4 uEyeC[2];
 uniform vec3 uCoat;
 uniform float uLift; // a white coat's strands never shade below this much of it
+uniform float uGlow; // how much a white coat's tips catch the light
 uniform float uWidth; // half a strand's width, in view units
 uniform vec3 uTailTip; // the end of the plume
 out vec3 vColor;
@@ -140,14 +141,14 @@ void main() {
   // The lag slides along the coat rather than lifting tips off it.
   vec3 swing = fur.xyz - n * max(0.0, dot(fur.xyz, n)) * 0.85;
   swing /= max(1.0, length(swing) / (marks == 3 ? 0.8 : 0.55));
-  float lift = mix(0.15, marks == 3 ? 0.7 : 0.48, shaggy) * (1.0 - 0.5 * u);
+  float lift = mix(0.15, marks == 3 ? 0.55 : 0.42, shaggy) * (1.0 - 0.5 * u);
   vec3 direction = normalize(n * lift + comb + (lean * (marks == 3 ? 0.5 : 1.0) + swing + droop) * u);
-  float reach = (mix(1.6, 1.7, shaggy) + 1.2 * fringe) * aLook.y;
+  float reach = (mix(1.6, 1.7, shaggy) + 1.2 * fringe) * aLook.y * (marks == 3 ? 0.72 : 0.9);
   // Toward the plume's end the side hair shortens, and a soft cap rounds it off.
   if (marks == 3 && aRoot.y < 0.5) reach *= 1.0 - 0.25 * smoothstep(0.3, 1.0, t) * step(distance(b.xyz, uTailTip), 0.01);
   if (marks == 3 && aRoot.y > 1.5) {
     direction = normalize(axis + n * 0.75 + swing * u);
-    reach *= 0.75;
+    reach *= 0.9;
   }
   // Blending the shapes raises the drawn surface above some of them: move the
   // root along the view ray onto what was drawn, so it grows from the skin.
@@ -172,9 +173,11 @@ void main() {
   vec2 extent = uSize / uScale;
   px = (extent - inside(extent - inside(px / uScale))) * uScale;
   gl_Position = vec4(px.x / uSize.x * 2.0 - 1.0, 1.0 - px.y / uSize.y * 2.0, (40.0 - view.z) / 40.0 - 1.0, 1.0);
-  // The coat's colour at the root, or just inside it, or the plain coat.
-  if (!snapped) {
-    vec2 under = toPixel(toView(p - n * 0.3));
+  // The coat's colour at the root, or just inside it, or the plain coat. A
+  // white coat takes it from a little inside, so hair at the outline does not
+  // pick up its shaded rim.
+  if (!snapped || uLift > 0.0) {
+    vec2 under = toPixel(toView(p - n * (uLift > 0.0 ? 0.6 : 0.3)));
     at = ivec2(clamp(vec2(under.x, uSize.y - under.y), vec2(0.0), uSize - 1.0));
   }
   vec4 coat = texelFetch(uScene, at, 0);
@@ -189,6 +192,8 @@ void main() {
   }
   if (distance(sampled, toPixel(toView(uMuzzle))) < 1.2 * unit) base = plain;
   base = max(base, uCoat * uLift);
+  // A white coat's tips catch the light.
+  if (uLift > 0.0) base = mix(base, uCoat * 0.97, uGlow * u);
   // Deeper at the root, lighter toward the tip; locks and the grooves between
   // them keep their own tone.
   float k = clamp(fur.w * 1.1, 0.55, 1.0);
@@ -216,7 +221,7 @@ in float vAlong;
 uniform float uSoft; // 1 drawing the strands' fading outer halves
 out vec4 outColor;
 void main() {
-  float alpha = uSoft > 0.5 ? 1.0 - 0.85 * smoothstep(0.5, 1.0, vAlong) : 1.0;
+  float alpha = uSoft > 0.5 ? 1.0 - 0.95 * smoothstep(0.5, 1.0, vAlong) : 1.0;
   outColor = vec4(vColor * alpha, alpha);
 }`;
 
@@ -319,6 +324,8 @@ export class StrandPass {
     gl.uniform4fv(at("uEyeC[0]"), [...view.eyes]);
     gl.uniform3f(at("uCoat"), ...view.coat);
     gl.uniform1f(at("uLift"), view.lift);
+    // Less when drawn small, so the outline still reads.
+    gl.uniform1f(at("uGlow"), 0.5 * Math.max(0, 1 - 2 * Math.max(0, view.shade - 0.35)));
     const end = prims.filter((prim) => prim.marks === MARKS.tabbyTail).at(-1)?.b ?? [0, -100, 0];
     gl.uniform3f(at("uTailTip"), end[0]!, end[1]!, end[2]!);
     // A couple of pixels wide at the root, wider when small to stay solid.

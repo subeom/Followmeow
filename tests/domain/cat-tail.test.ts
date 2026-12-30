@@ -63,6 +63,16 @@ describe("cat tails", () => {
     }
   });
 
+  it("wrap the seated 3D plume forward round the viewer's side", () => {
+    for (const facing of [1, -1]) {
+      const tail = model({ ...stand, sit: 1, facing });
+      const [base, tip] = [tail[0]!, tail.at(-1)!];
+      expect(tip[0] - base[0]).toBeGreaterThan(0.12);
+      // Facing right shows its +z side, facing left the other.
+      expect((tip[2] - base[2]) * facing).toBeGreaterThan(0.04);
+    }
+  });
+
   it("grow a long plume, ruff, britches and lynx tips on the Realistic and 3D cats", () => {
     const prims = buildCat(stand, null).prims;
     const fur = prims.filter((prim) => (prim.fur ?? 0) > 0.8);

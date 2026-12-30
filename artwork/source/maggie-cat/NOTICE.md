@@ -14,16 +14,16 @@ in `source-manifest.json`. No code from either source was run.
 
 Changes made by the scripts in `artwork/model-cat/tools/`:
 
-- only the cat's body, ear-fur, brow-and-whisker, tongue and iris meshes are
-  packed into the compact `artwork/model-cat/maggie-cat.bin`; the source's fur
-  layers, fur planes, corneas and eye textures are left out, and the iris mesh
-  is used only to place the new eyes;
+- only the cat's body, ear-fur, brow-and-whisker, tongue, eyeball and iris
+  meshes are packed into the compact `artwork/model-cat/maggie-cat.bin`; the
+  source's fur layers, fur planes, corneas and eye textures are left out;
 - the skin and tongue textures are resized to 512 and 256 px WebP, and the skin
   is recoloured to a white coat that keeps the pink nose, mouth, paw pads, inner
   ears and eye rims;
-- the eyes and nose are replaced by small discs the app draws (blue almond eyes
-  with round pupils, soft lids and a fine eye-line, and a pink nose and mouth
-  line), with a white muzzle round the nose;
+- the irises are laid on the eyeballs, a little wider, and painted by the app a
+  soft blue with a vertical pupil and a catchlight; the lids close over them; a
+  pink nose, mouth line and fine lid rims are painted on the muzzle and face,
+  and the tongue is painted a soft pink;
 - the tail rig is refined from four to nine joints;
 - the proportions are changed to read well at companion size: a fuller trunk
   and legs, a head about a quarter larger and a tail about three fifths as long

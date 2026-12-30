@@ -7,6 +7,7 @@
 
 import type { Rig } from "./companion-motion";
 import { POSE_STRIDE, type ModelCatAsset, type Pose } from "./model-cat-asset";
+import { eyeOpen } from "./photo-kit";
 import { tailAngle } from "./tail-motion";
 
 export type Quat = readonly [number, number, number, number];
@@ -240,19 +241,26 @@ export function gallopPose(asset: ModelCatAsset, phase: number): Pose {
 // sitting and laid out as a chain from its base.
 export const TAIL = Array.from({ length: 9 }, (_unused, i) => `tail.00${i + 1}`);
 
-// Sitting, it settles along the floor behind the rump, leaning a little toward
-// the viewer, and curls its tip up. No part turns near head-on to the viewer, so
-// it never bunches.
-const WRAPPED_HEADING = [3.14, 3.08, 3, 2.9, 2.78, 2.64, 2.48, 2.34, 2.2];
-const WRAPPED_ELEVATION = [-0.36, -0.26, -0.1, 0.06, 0.3, 0.65, 1.1, 1.6, 2.1];
+// Sitting, it curls round from the rump along the floor on the viewer's side,
+// out past the thigh and forward to the front paws, its tip turned in and up.
+// Facing left the viewer sees its other side, so it curls round that one.
+const WRAPPED_HEADING = [1.75, 1.05, 0.5, 0.28, 0.16, 0.05, -0.15, -0.4, -0.65];
+const WRAPPED_ELEVATION = [-0.25, -0.2, -0.1, 0, 0, 0.05, 0.2, 0.5, 0.8];
 
 export type TailSegment = Readonly<{ heading: number; elevation: number }>;
 
 export function tailShape(rig: Rig, sit: number): TailSegment[] {
-  const w = smooth(sit);
+  // Sitting down, the plume swings up as the haunches drop, turns round while
+  // raised, then comes down to the paws: never pointing flat at the viewer,
+  // where it would show as a ball.
+  const turn = smooth((sit - 0.55) / 0.25);
+  const lie = smooth((sit - 0.55) / 0.45);
+  const raise = 1.5 * Math.sin(Math.PI * smooth((sit - 0.3) / 0.65));
   const angle = tailAngle(rig);
   // Head-on it curves further aside, to show beside the head.
   const headOn = 1 - Math.min(1, Math.abs(rig.facing));
+  // How far it curls round the other side; while changing over it swings behind.
+  const mirror = 1 - smooth((rig.facing + 0.7) / 0.4);
   return TAIL.map((_name, i) => {
     const s = (i + 0.5) / TAIL.length;
     const carried = angle(s);
@@ -262,8 +270,9 @@ export function tailShape(rig: Rig, sit: number): TailSegment[] {
     // Pi is straight back; a swing turns it toward the viewer.
     let heading = Math.PI - carried.swing - 1.5 * headOn * s;
     const flick = i >= 6 ? 0.35 * Math.max(0, Math.sin(rig.timeSec * 1.7)) ** 4 : 0;
-    heading += (WRAPPED_HEADING[i]! - 0.9 * headOn * s + flick - heading) * w;
-    elevation += (WRAPPED_ELEVATION[i]! - elevation) * w;
+    const around = WRAPPED_HEADING[i]! + flick;
+    heading += (around + (2 * Math.PI - 2 * around) * mirror - heading) * turn;
+    elevation += (WRAPPED_ELEVATION[i]! - elevation) * lie + raise * (0.3 + 0.7 * s);
     return { heading, elevation };
   });
 }
@@ -277,9 +286,10 @@ function multiply([ax, ay, az, aw]: Quat, [bx, by, bz, bw]: Quat): Quat {
   ];
 }
 
-// Each segment keeps its bind length; its joint turns the straight-back bind
-// direction to the segment's heading and elevation.
-function layTail(pose: Pose, skeleton: Skeleton, shape: readonly TailSegment[]): void {
+// Each segment keeps its bind length, stretched a little to reach round when
+// seated; its joint turns the straight-back bind direction to the segment's
+// heading and elevation.
+function layTail(pose: Pose, skeleton: Skeleton, shape: readonly TailSegment[], stretch: number): void {
   shape.forEach(({ heading, elevation }, i) => {
     const j = skeleton.index.get(TAIL[i]!)!;
     const q = multiply(aboutY(Math.PI - heading), aboutZ(-elevation));
@@ -291,7 +301,8 @@ function layTail(pose: Pose, skeleton: Skeleton, shape: readonly TailSegment[]):
       const to = position(skeleton.bind, next);
       const [x, y, z] = rotateVector(q, to[0] - from[0], to[1] - from[1], to[2] - from[2]);
       const at = position(pose, j);
-      pose.set([at[0] + x, at[1] + y, at[2] + z], next * POSE_STRIDE + 4);
+      // Lying down, it rests on the floor rather than sinking into it.
+      pose.set([at[0] + x * stretch, Math.max(0.022, at[1] + y * stretch), at[2] + z * stretch], next * POSE_STRIDE + 4);
     }
   });
 }
@@ -325,6 +336,42 @@ export type ModelCatPose = Readonly<{
   lick: number;
 }>;
 
+// How open the eyes are: 1 relaxed, 0 closed, over 1 wide. Blinking, contented
+// just after stopping, asleep after a long rest, wide when startled.
+export function eyesOpen(rig: Rig): number {
+  return eyeOpen(
+    rig.blink,
+    rig.stoppedAgo < 0.9 && rig.moveWeight < 0.5,
+    rig.idleFor > 14,
+    rig.startledAgo < 0.6,
+  );
+}
+
+// The lids carry the eyes' openness, rolling over the eyeballs: the upper comes
+// down to meet the lower, the middle of each moving most.
+function moveLids(pose: Pose, skeleton: Skeleton, open: number): void {
+  const close = 1 - Math.min(1, open);
+  const wide = Math.max(0, open - 1) / 0.15;
+  for (const side of ["L", "R"]) {
+    const eye = skeleton.index.get(`ORG-eye.${side}`);
+    if (eye === undefined) continue;
+    const centre = position(pose, eye);
+    const o = eye * POSE_STRIDE;
+    const turn: Quat = [pose[o]!, pose[o + 1]!, pose[o + 2]!, pose[o + 3]!];
+    const [x, y, z] = rotateVector(turn, 0, 0, 1);
+    const [fx, fy, fz] = rotateVector(turn, 1, 0, 0);
+    // The inner corner lags a little when half closed, so it looks content
+    // rather than cross.
+    for (const [lid, part, closed] of [["", 0.9, close], [".001", 1, close], [".002", 0.95, close ** 1.7]] as const) {
+      const shut = part * closed;
+      rotate(pose, skeleton, `lid.T.${side}${lid}`, axisAngle(x, y, z, -0.92 * shut + 0.08 * part * wide), centre);
+      rotate(pose, skeleton, `lid.B.${side}${lid}`, axisAngle(x, y, z, 0.38 * shut - 0.04 * part * wide), centre);
+      // The upper lid meets the lower from just in front of it.
+      shift(pose, skeleton, `lid.T.${side}${lid}`, fx * 0.0008 * shut, fy * 0.0008 * shut, fz * 0.0008 * shut);
+    }
+  }
+}
+
 export function poseModelCat(asset: ModelCatAsset, rig: Rig): ModelCatPose {
   const skeleton = skeletonOf(asset);
   const move = clamp01(rig.moveWeight);
@@ -348,7 +395,7 @@ export function poseModelCat(asset: ModelCatAsset, rig: Rig): ModelCatPose {
       return smooth((sit - delay) / (1 - delay));
     });
   }
-  layTail(pose, skeleton, tailShape(rig, sit));
+  layTail(pose, skeleton, tailShape(rig, sit), 1 + 0.16 * smooth(sit));
 
   // Breathing, looking about, ear twitches and blinks.
   const breath = Math.sin((rig.timeSec * 2 * Math.PI) / 2.8) * 0.013 * still;
@@ -358,11 +405,7 @@ export function poseModelCat(asset: ModelCatAsset, rig: Rig): ModelCatPose {
   rotate(pose, skeleton, "spine.004", aboutY(-0.22 * gaze));
   rotate(pose, skeleton, "spine.006", aboutY(-0.26 * gaze));
   rotate(pose, skeleton, "ear.L", axisAngle(1, 0, 0, -0.35 * rig.twitch));
-  for (const side of ["L", "R"]) {
-    // Scaled with the asset's enlarged head.
-    shift(pose, skeleton, `lid.T.${side}`, 0, -0.0107 * rig.blink, 0);
-    shift(pose, skeleton, `lid.B.${side}`, 0, 0.0032 * rig.blink, 0);
-  }
+  moveLids(pose, skeleton, eyesOpen(rig));
 
   // Startled: a hop with the back arched (the tail goes bolt upright).
   if (rig.startledAgo < 0.7) {
