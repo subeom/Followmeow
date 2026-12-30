@@ -14,14 +14,23 @@ in `source-manifest.json`. No code from either source was run.
 
 Changes made by the scripts in `artwork/model-cat/tools/`:
 
-- only the cat's meshes and textures are kept, packed into the compact
-  `artwork/model-cat/maggie-cat.bin`;
-- textures are resized to 512, 384 or 256 px WebP, and the iris is recoloured
-  from dark red to amber;
+- only the cat's body, ear-fur, brow-and-whisker, tongue and iris meshes are
+  packed into the compact `artwork/model-cat/maggie-cat.bin`; the source's fur
+  layers, fur planes, corneas and eye textures are left out, and the iris mesh
+  is used only to place the new eyes;
+- the skin and tongue textures are resized to 512 and 256 px WebP, and the skin
+  is recoloured to a white coat that keeps the pink nose, mouth, paw pads, inner
+  ears and eye rims;
+- the eyes and nose are replaced by small discs the app draws (amber slit-pupil
+  eyes, a pink nose and mouth line);
 - the tail rig is refined from four to nine joints;
 - the proportions are changed to read well at companion size: a fuller trunk
-  and legs, a head about a quarter larger and a tail about three fifths as long,
-  carried lower;
+  and legs, a head about a quarter larger and a tail about three fifths as long
+  with a thicker core, carried low and curled;
+- the coat is changed to a long-haired (Maine Coon) one: a hair length and
+  direction per vertex for the ruff, chest, belly, britches, legs and plume
+  tail, drawn as strands rooted on the skin, and small pale lynx tips added to
+  the ears;
 - the walk clip is resampled and each paw's stance retargeted to a steady speed;
 - the sitting and paw-licking poses are fitted from the author's static sitting
   copy, and the calm sit mirrors one front leg.

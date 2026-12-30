@@ -7,6 +7,7 @@
 
 import type { Rig } from "./companion-motion";
 import { POSE_STRIDE, type ModelCatAsset, type Pose } from "./model-cat-asset";
+import { tailAngle } from "./tail-motion";
 
 export type Quat = readonly [number, number, number, number];
 export type Point3 = readonly [number, number, number];
@@ -239,33 +240,32 @@ export function gallopPose(asset: ModelCatAsset, phase: number): Pose {
 // sitting and laid out as a chain from its base.
 export const TAIL = Array.from({ length: 9 }, (_unused, i) => `tail.00${i + 1}`);
 
-// Sitting, it wraps round the near side and forward to the paws, on the floor.
-const WRAPPED_HEADING = [2.15, 1.75, 1.25, 0.75, 0.35, 0.05, -0.2, -0.45, -0.75];
-const WRAPPED_ELEVATION = [-0.25, -0.18, -0.08, 0, 0, 0, 0, 0, 0];
+// Sitting, it wraps round the near side and forward to the paws, on the floor,
+// the tip turned up.
+const WRAPPED_HEADING = [1.3, 0.75, 0.35, 0.1, 0, 0, -0.05, -0.15, -0.3];
+const WRAPPED_ELEVATION = [-0.25, -0.18, -0.08, 0, 0, 0, 0.05, 0.15, 0.3];
+// Swinging round, the tail arcs up; level, its plume would point straight at
+// the viewer and read as a ball.
+const WRAP_ARC = 1.8;
 
 export type TailSegment = Readonly<{ heading: number; elevation: number }>;
 
 export function tailShape(rig: Rig, sit: number): TailSegment[] {
-  const move = clamp01(rig.moveWeight);
-  const run = clamp01(rig.runWeight) * move;
-  const still = 1 - move;
-  const gather = Math.cos(2 * Math.PI * (rig.phase - 0.92));
-  const swing = 0.05 + 0.04 * still;
-  const hz = 0.55 + 0.6 * move;
-  const jolt = rig.startledAgo < 0.7 ? Math.sin(Math.PI * Math.min(1, rig.startledAgo / 0.7)) : 0;
   const w = smooth(sit);
-  let sway = 0;
+  const angle = tailAngle(rig);
+  // Head-on it curves further aside, to show beside the head.
+  const headOn = 1 - Math.min(1, Math.abs(rig.facing));
   return TAIL.map((_name, i) => {
-    sway += swing * (0.25 + 0.06 * i) * Math.sin(2 * Math.PI * hz * rig.timeSec - i * 0.4);
-    // Up and back in an even curve, the way a relaxed cat carries it; running,
-    // it streams out lower behind but stays inside the window.
-    let elevation = (0.6 + 0.11 * i) * (1 - 0.15 * run);
-    elevation += run * (0.2 + 0.12 * gather + (i >= 4 ? 0.15 * Math.sin(2 * Math.PI * (rig.phase - 0.3)) : 0));
-    elevation += (1.5 - elevation) * jolt;
-    let heading = Math.PI + sway;
+    const s = (i + 0.5) / TAIL.length;
+    const carried = angle(s);
+    // A little higher than the drawn tails, to keep its plume inside the window;
+    // head-on it leans lower and aside, so it never stands like a rod.
+    let elevation = carried.lift + 0.15 - 0.45 * headOn * s;
+    // Pi is straight back; a swing turns it toward the viewer.
+    let heading = Math.PI - carried.swing - 1.5 * headOn * s;
     const flick = i >= 6 ? 0.35 * Math.max(0, Math.sin(rig.timeSec * 1.7)) ** 4 : 0;
     heading += (WRAPPED_HEADING[i]! + flick - heading) * w;
-    elevation += (WRAPPED_ELEVATION[i]! - elevation) * w;
+    elevation += (WRAPPED_ELEVATION[i]! - elevation) * w + WRAP_ARC * Math.sin(Math.PI * w) * (0.4 + 0.6 * s);
     return { heading, elevation };
   });
 }
@@ -316,6 +316,9 @@ export function lickAmount(idleFor: number): number {
   const t = since % 9.5;
   return t < 3 ? smooth(Math.min(t, 3 - t) / 0.5) : 0;
 }
+
+// How far forward the whole cat stands, in model units.
+const FORWARD = 0.045;
 
 export type ModelCatPose = Readonly<{
   pose: Pose;
@@ -381,6 +384,10 @@ export function poseModelCat(asset: ModelCatAsset, rig: Rig): ModelCatPose {
       pose[o] = pose[o]! * (1 + squash * 0.6);
       pose[o + 1] = pose[o + 1]! * (1 - squash);
     }
+  }
+  // It stands a little forward in the window, leaving room for the plume.
+  for (let o = 4; o < pose.length; o += POSE_STRIDE) {
+    pose[o] = pose[o]! + FORWARD;
   }
   return { pose, sit: smooth(sit), lick: licking };
 }

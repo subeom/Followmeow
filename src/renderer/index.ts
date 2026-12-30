@@ -3,6 +3,7 @@
 
 import { headingPitch, pitchTransform } from "../domain/pitch";
 import type { RenderFrame } from "../domain/types";
+import { ClassicTail } from "./classic-tail";
 import { CompanionStage } from "./companion-canvas";
 import { GagPlayer } from "./gag-player";
 import { toViewModel, type RenderViewModel } from "./view-model";
@@ -98,6 +99,7 @@ if (
 }
 
 const stage = new CompanionStage(riggedCanvas);
+const classicTail = new ClassicTail();
 let performing: number | null = null;
 const gags = new GagPlayer(gagLayer, [cat, riggedCanvas]);
 let gagTick: number | null = null;
@@ -109,7 +111,7 @@ window.followmeow.onFrame((frame) => {
     return;
   }
   lastSequence = frame.sequence;
-  const model = toViewModel(frame);
+  const model = toViewModel(frame, classicTail.update(frame, window.performance.now()));
   direct(frame, model);
   clown(frame, model);
   const visualKey = [

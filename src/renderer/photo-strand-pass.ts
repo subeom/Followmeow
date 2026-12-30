@@ -1,0 +1,379 @@
+// SPDX-FileCopyrightText: 2026 subeomlee
+// SPDX-License-Identifier: GPL-2.0-only
+//
+// Long hair for ray-marched scenes: the marcher draws the body off screen with
+// its depth, then strands rooted on the furred shapes are drawn over a copy of
+// it, each taking the colour of the coat under its root, so markings and chosen
+// colours carry into the hair.
+
+import { GROUND_Y } from "../domain/companion-motion";
+import { MARKS, SHAPE, type PhotoPrimitive, type Vec3 } from "../domain/photo-kit";
+import { furred, growPhotoStrands, PHOTO_STRAND_FLOATS, photoStrandsFor } from "../domain/photo-strands";
+
+const COPY_VERTEX = `#version 300 es
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const COPY_FRAGMENT = `#version 300 es
+precision highp float;
+uniform sampler2D uScene;
+uniform highp sampler2D uDepth;
+out vec4 outColor;
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  outColor = texelFetch(uScene, at, 0);
+  gl_FragDepth = outColor.a > 0.0 ? texelFetch(uDepth, at, 0).r : 1.0;
+}`;
+
+const STRAND_VERTEX = `#version 300 es
+precision highp float;
+precision highp int;
+layout(location = 0) in vec4 aRoot; // shape, side or cap, along, around
+layout(location = 1) in vec3 aLean; // toward its lock
+layout(location = 2) in vec2 aLook; // lock shade, reach
+uniform highp sampler2D uPrims;
+uniform sampler2D uScene;
+uniform highp sampler2D uDepth;
+uniform mat3 uInverse;
+uniform vec3 uPivot;
+uniform vec2 uOrigin;
+uniform float uScale;
+uniform float uFit;
+uniform vec2 uSize;
+uniform vec3 uHeadF;
+uniform vec3 uHeadU;
+uniform vec3 uMuzzle;
+uniform vec4 uEyeC[2];
+uniform vec3 uCoat;
+uniform float uLift; // a white coat's strands never shade below this much of it
+uniform float uWidth; // half a strand's width, in view units
+uniform vec3 uTailTip; // the end of the plume
+out vec3 vColor;
+
+vec3 toView(vec3 p) {
+  return transpose(uInverse) * (p - uPivot) + uPivot;
+}
+
+// Pixels from the top left, as the marcher places them.
+vec2 toPixel(vec3 view) {
+  vec2 v = vec2(15.0, ${GROUND_Y}.0) + (view.xy - vec2(15.0, ${GROUND_Y}.0)) * uFit;
+  return v * uScale + uOrigin;
+}
+
+// Eases a distance from a window edge (view units) back inside, so long hair
+// bends there instead of being cut off.
+float inside(float v) {
+  return v > 1.2 ? v : 0.2 + exp(v - 1.2);
+}
+
+vec2 inside(vec2 v) {
+  return vec2(inside(v.x), inside(v.y));
+}
+
+void hide() {
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  vColor = vec3(0.0);
+}
+
+void main() {
+  int i = int(aRoot.x + 0.5);
+  vec4 a = texelFetch(uPrims, ivec2(0, i), 0);
+  vec4 b = texelFetch(uPrims, ivec2(1, i), 0);
+  vec4 m = texelFetch(uPrims, ivec2(2, i), 0);
+  vec4 fur = texelFetch(uPrims, ivec2(4, i), 0); // lag, length
+  vec4 flow = texelFetch(uPrims, ivec2(5, i), 0); // direction, mode
+  vec3 along = b.xyz - a.xyz;
+  float span = length(along);
+  vec3 axis = span > 1e-3 ? along / span : vec3(1.0, 0.0, 0.0);
+  vec3 e1 = normalize(cross(abs(axis.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0), axis));
+  if (span <= 1e-3 && flow.w > 1.5) {
+    // Balls of the head turn their hair with it.
+    axis = uHeadF;
+    e1 = uHeadU;
+  }
+  vec3 e2 = cross(axis, e1);
+  vec3 radial = cos(aRoot.w) * e1 + sin(aRoot.w) * e2;
+  float t = aRoot.z;
+  vec3 n;
+  vec3 p;
+  if (aRoot.y < 0.5) {
+    n = normalize(radial + axis * (span > 1e-3 ? (a.w - b.w) / span : 0.0));
+    p = mix(a.xyz, b.xyz, t) + n * mix(a.w, b.w, t);
+  } else {
+    bool far = aRoot.y > 1.5;
+    n = normalize(radial * sqrt(1.0 - t * t) + axis * (far ? t : -t));
+    p = far ? b.xyz + n * b.w : a.xyz + n * a.w;
+  }
+  int shape = int(m.z / 10.0);
+  float squash = m.z - 10.0 * float(shape);
+  if (shape > 0) {
+    vec3 thin = shape == ${SHAPE.flatSide} ? vec3(0.0, 0.0, 1.0)
+      : shape == ${SHAPE.flatHead} ? uHeadF : vec3(0.0, 1.0, 0.0);
+    thin -= along * dot(thin, along) / max(dot(along, along), 1e-4);
+    thin = normalize(thin + vec3(1e-5));
+    p -= thin * dot(p - 0.5 * (a.xyz + b.xyz), thin) * (1.0 - squash);
+    n = normalize(n + thin * dot(n, thin) * (1.0 / squash - 1.0));
+  }
+  // None over the eyes or the nose.
+  for (int k = 0; k < 2; k++) {
+    if (uEyeC[k].w > 0.0 && distance(p, uEyeC[k].xyz) < uEyeC[k].w * 1.5) { hide(); return; }
+  }
+  if (distance(p, uMuzzle) < 1.3) { hide(); return; }
+  vec3 comb = flow.w < 0.5 ? axis : flow.w < 1.5 ? normalize(flow.xyz) : normalize(p - uMuzzle);
+  comb -= n * dot(comb, n);
+  comb /= max(length(comb), 1e-4);
+  vec3 lean = aLean.x * axis + aLean.y * e1 + aLean.z * e2;
+  // Rooted on the skin, lying close along its flow and leaning gently into its
+  // lock; long hair falls, most underneath, and the outer part lags.
+  float u = float(min(gl_VertexID, 4) / 2) * 0.5;
+  int marks = int(m.w + 0.5);
+  float shaggy = smoothstep(0.35, 0.95, fur.w);
+  float under = smoothstep(-0.2, 0.7, n.y);
+  // Long locks hang under the chest and belly; legs keep a little feathering.
+  float fringe = under * smoothstep(0.3, 0.55, fur.w) * (marks == 2 && fur.w < 0.9 ? 0.25 : marks == 3 ? 0.3 : 1.0);
+  vec3 droop = vec3(0.0, (0.15 + 0.55 * under) * shaggy * (marks == 3 ? 0.3 : 1.0) + 0.8 * fringe, 0.0);
+  // The lag slides along the coat rather than lifting tips off it.
+  vec3 swing = fur.xyz - n * max(0.0, dot(fur.xyz, n)) * 0.85;
+  swing /= max(1.0, length(swing) / (marks == 3 ? 0.8 : 0.55));
+  // The tip bends back toward the skin, so long hair follows curved shapes
+  // instead of bristling off them.
+  vec3 direction = normalize(n * (0.2 - 0.2 * u * (marks == 3 ? 1.0 : 1.0 - under)) + comb + (lean * (marks == 3 ? 0.5 : 1.0) + swing + droop) * u);
+  float reach = (mix(1.6, 1.7, shaggy) + 1.3 * fringe) * aLook.y;
+  // Toward the plume's end the side hair shortens, and a short cap rounds it off.
+  if (marks == 3 && aRoot.y < 0.5) reach *= 1.0 - 0.25 * smoothstep(0.4, 1.0, t) * step(distance(b.xyz, uTailTip), 0.01);
+  if (marks == 3 && aRoot.y > 1.5) {
+    direction = normalize(axis + n * 0.2 + swing * u);
+    reach *= 0.55;
+  }
+  // Blending the shapes raises the drawn surface above some of them: move the
+  // root along the view ray onto what was drawn, so it grows from the skin.
+  vec3 root = toView(p);
+  vec2 rootPixel = toPixel(root);
+  ivec2 at = ivec2(clamp(vec2(rootPixel.x, uSize.y - rootPixel.y), vec2(0.0), uSize - 1.0));
+  bool snapped = false;
+  if ((transpose(uInverse) * n).z > -0.1) {
+    float depth = texelFetch(uDepth, at, 0).r;
+    float raised = 40.0 - depth * 80.0 - root.z;
+    if (depth < 1.0 && raised > -0.05 && raised < 1.0) {
+      root.z += raised + 0.02;
+      snapped = true;
+    }
+  }
+  vec3 view = root + (toView(p + direction) - toView(p)) * (u * fur.w * reach);
+  vec2 ahead = (toView(p + direction) - toView(p)).xy;
+  vec2 across = vec2(-ahead.y, ahead.x) / max(length(ahead), 1e-4);
+  float side = gl_VertexID == 4 ? 0.0 : float(gl_VertexID & 1) * 2.0 - 1.0;
+  view.xy += across * side * uWidth * (1.0 - 0.65 * u * u);
+  vec2 px = toPixel(view);
+  vec2 extent = uSize / uScale;
+  px = (extent - inside(extent - inside(px / uScale))) * uScale;
+  gl_Position = vec4(px.x / uSize.x * 2.0 - 1.0, 1.0 - px.y / uSize.y * 2.0, (40.0 - view.z) / 40.0 - 1.0, 1.0);
+  // The coat's colour at the root, or just inside it, or the plain coat.
+  if (!snapped) {
+    vec2 under = toPixel(toView(p - n * 0.3));
+    at = ivec2(clamp(vec2(under.x, uSize.y - under.y), vec2(0.0), uSize - 1.0));
+  }
+  vec4 coat = texelFetch(uScene, at, 0);
+  vec3 base = coat.a > 0.5 ? coat.rgb / coat.a : uCoat;
+  // Never the colour of an eye or the nose lying in front of the root; the plain
+  // coat instead, shaded a little like the head around it.
+  vec2 sampled = vec2(at.x, uSize.y - float(at.y));
+  float unit = uScale * uFit;
+  vec3 plain = uLift > 0.0 ? uCoat * vec3(0.93, 0.932, 0.94) : uCoat;
+  for (int k = 0; k < 2; k++) {
+    if (uEyeC[k].w > 0.0 && distance(sampled, toPixel(toView(uEyeC[k].xyz))) < uEyeC[k].w * unit * 1.5) base = plain;
+  }
+  if (distance(sampled, toPixel(toView(uMuzzle))) < 1.2 * unit) base = plain;
+  base = max(base, uCoat * uLift);
+  // Deeper at the root, lighter toward the tip, each long lock a touch its own.
+  float k = clamp(fur.w * 1.1, 0.55, 1.0);
+  float longHair = smoothstep(0.35, 0.7, fur.w);
+  vec3 color = base * mix(mix(1.0, 0.91, k), mix(1.0, 1.04, k), u) * (1.0 + (aLook.x - 0.5) * (0.05 + 0.11 * longHair) * k);
+  // Silky highlight bands along the hair where it faces the light, broken into
+  // fine streaks.
+  vec3 N = transpose(uInverse) * n;
+  vec3 T = normalize(transpose(uInverse) * direction);
+  vec3 L = normalize(vec3(-0.5, -0.72, 0.5));
+  vec3 lag = transpose(uInverse) * fur.xyz;
+  vec3 H = normalize(L + vec3(lag.xy * 0.6, 1.0));
+  vec3 lie = N - T * dot(N, T);
+  lie /= max(length(lie), 1e-4);
+  vec3 toward = H - T * dot(H, T);
+  toward /= max(length(toward), 1e-4);
+  float facing = max(0.0, dot(lie, toward));
+  float second = max(0.0, dot(lie, normalize(toward + vec3(0.0, 1.1, 0.0))));
+  float shine = (0.2 * pow(facing, 24.0) + 0.06 * pow(second, 16.0)) * (0.65 + 0.7 * fract(aLook.x * 13.7));
+  // Short hair shines through the coat below; loose dashes would look messy.
+  shine *= mix(0.08, 1.0, longHair) * clamp((dot(N, L) * 0.5 + 0.5) * 1.6 - 0.3, 0.0, 1.0);
+  vColor = min(color + mix(base, vec3(1.0), 0.6) * shine, vec3(1.0));
+}`;
+
+const STRAND_FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 vColor;
+out vec4 outColor;
+void main() {
+  outColor = vec4(vColor, 1.0);
+}`;
+
+export type StrandView = Readonly<{
+  inverse: Float32Array;
+  pivot: Vec3;
+  origin: readonly [number, number];
+  scale: number;
+  fit: number;
+  head: Readonly<{ forward: Vec3; up: Vec3 }>;
+  muzzle: Vec3;
+  // Centre and radius of each eye.
+  eyes: readonly number[];
+  coat: readonly [number, number, number];
+  lift: number;
+  // How much more it is shaded when small.
+  shade: number;
+}>;
+
+type Program = Readonly<{ program: WebGLProgram; at: (name: string) => WebGLUniformLocation | null }>;
+
+export class StrandPass {
+  private readonly copy: Program;
+  private readonly strands: Program;
+  private readonly framebuffer: WebGLFramebuffer;
+  private readonly color: WebGLTexture;
+  private readonly depth: WebGLTexture;
+  private size: readonly [number, number] = [0, 0];
+  private grown: { key: string; array: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number } | null = null;
+
+  constructor(private readonly gl: WebGL2RenderingContext) {
+    this.copy = build(gl, COPY_VERTEX, COPY_FRAGMENT);
+    this.strands = build(gl, STRAND_VERTEX, STRAND_FRAGMENT);
+    this.framebuffer = gl.createFramebuffer()!;
+    this.color = gl.createTexture()!;
+    this.depth = gl.createTexture()!;
+  }
+
+  // Binds the off-screen target the body is marched into.
+  target(width: number, height: number): void {
+    const gl = this.gl;
+    if (this.size[0] !== width || this.size[1] !== height) {
+      this.size = [width, height];
+      gl.activeTexture(gl.TEXTURE1);
+      for (const [texture, internal, format, type, attachment] of [
+        [this.color, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.COLOR_ATTACHMENT0],
+        [this.depth, gl.DEPTH_COMPONENT24, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, gl.DEPTH_ATTACHMENT],
+      ] as const) {
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, internal, width, height, 0, format, type, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, attachment, gl.TEXTURE_2D, texture, 0);
+      }
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer);
+    // Depth is written only with the test on.
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.ALWAYS);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  }
+
+  // Copies the marched picture to the canvas and grows the hair over it; prims
+  // is the marcher's primitive texture.
+  draw(prims: readonly PhotoPrimitive[], texture: WebGLTexture, view: StrandView): void {
+    const gl = this.gl;
+    const [width, height] = this.size;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, width, height);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.color);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.depth);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.useProgram(this.copy.program);
+    gl.uniform1i(this.copy.at("uScene"), 1);
+    gl.uniform1i(this.copy.at("uDepth"), 2);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    const grown = this.grow(prims);
+    const at = this.strands.at;
+    gl.useProgram(this.strands.program);
+    gl.depthFunc(gl.LEQUAL);
+    gl.uniform1i(at("uPrims"), 0);
+    gl.uniform1i(at("uScene"), 1);
+    gl.uniform1i(at("uDepth"), 2);
+    gl.uniformMatrix3fv(at("uInverse"), false, view.inverse);
+    gl.uniform3f(at("uPivot"), ...view.pivot);
+    gl.uniform2f(at("uOrigin"), ...view.origin);
+    gl.uniform1f(at("uScale"), view.scale);
+    gl.uniform1f(at("uFit"), view.fit);
+    gl.uniform2f(at("uSize"), width, height);
+    gl.uniform3f(at("uHeadF"), ...view.head.forward);
+    gl.uniform3f(at("uHeadU"), ...view.head.up);
+    gl.uniform3f(at("uMuzzle"), ...view.muzzle);
+    gl.uniform4fv(at("uEyeC[0]"), [...view.eyes]);
+    gl.uniform3f(at("uCoat"), ...view.coat);
+    gl.uniform1f(at("uLift"), view.lift);
+    const end = prims.filter((prim) => prim.marks === MARKS.tabbyTail).at(-1)?.b ?? [0, -100, 0];
+    gl.uniform3f(at("uTailTip"), end[0]!, end[1]!, end[2]!);
+    // A couple of pixels wide at the root, wider when small to stay solid.
+    gl.uniform1f(at("uWidth"), (0.9 + 0.35 * view.shade) / (view.scale * view.fit));
+    gl.bindVertexArray(grown.array);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 5, Math.min(grown.count, photoStrandsFor(width * height)));
+    gl.bindVertexArray(null);
+    gl.disable(gl.DEPTH_TEST);
+  }
+
+  // Strands are regrown only when the set of furred shapes changes.
+  private grow(prims: readonly PhotoPrimitive[]) {
+    const gl = this.gl;
+    const key = prims.map((prim) => (furred(prim) ? prim.fur : 0)).join(",");
+    if (this.grown?.key === key) return this.grown;
+    const data = growPhotoStrands(prims);
+    const array = this.grown?.array ?? gl.createVertexArray()!;
+    const buffer = this.grown?.buffer ?? gl.createBuffer()!;
+    gl.bindVertexArray(array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const stride = PHOTO_STRAND_FLOATS * 4;
+    for (const [location, size, offset] of [[0, 4, 0], [1, 3, 4], [2, 2, 7]] as const) {
+      gl.enableVertexAttribArray(location);
+      gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset * 4);
+      gl.vertexAttribDivisor(location, 1);
+    }
+    gl.bindVertexArray(null);
+    this.grown = { key, array, buffer, count: data.length / PHOTO_STRAND_FLOATS };
+    return this.grown;
+  }
+}
+
+function build(gl: WebGL2RenderingContext, vertex: string, fragment: string): Program {
+  const program = gl.createProgram()!;
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
+  ] as const) {
+    const shader = gl.createShader(type)!;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      throw new Error(`photo strand shader: ${gl.getShaderInfoLog(shader)}`);
+    }
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(`photo strand program: ${gl.getProgramInfoLog(program)}`);
+  }
+  const uniforms = new Map<string, WebGLUniformLocation | null>();
+  return {
+    program,
+    at: (name) => {
+      if (!uniforms.has(name)) uniforms.set(name, gl.getUniformLocation(program, name));
+      return uniforms.get(name)!;
+    },
+  };
+}

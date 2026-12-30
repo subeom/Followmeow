@@ -49,17 +49,13 @@ const BIND = multiply(N, K);
 const BIND_INVERSE = invert(BIND);
 
 // --- Meshes -----------------------------------------------------------------
-const FUR_ALPHA = [0.5, 1, 1, 1, 1, 0.5, 0.5];
-// Fur layer k sits k offsets along the normal (measured on the source mesh).
-const SHELL_STEP = 0.0258 * scale;
 const MESHES = [
   { name: "body", source: "CatFurLayer0_CatFurLayer0_0", sitting: "Cat Fur Layer.000_MaggieKittyMode.001_0", texture: "skin" },
-  { name: "tufts", source: "CatFurPlane_CatFurPlane_0", texture: "tufts" },
-  { name: "ears", source: "EarFur_BrowAndBreadAndEarFur_0", color: [0.62, 0.55, 0.5] },
-  { name: "whiskers", source: "BrowAndBread_BrowAndBreadAndEarFur_0", color: [0.86, 0.84, 0.8] },
+  { name: "ears", source: "EarFur_BrowAndBreadAndEarFur_0", color: [0.95, 0.89, 0.88] },
+  { name: "whiskers", source: "BrowAndBread_BrowAndBreadAndEarFur_0", color: [0.76, 0.74, 0.72] },
   { name: "tongue", source: "Mouth_Touge_0", sitting: "Mouth.002_Touge_0", texture: "tongue" },
-  { name: "iris", source: "EyeBall_CatIris_0", sitting: "EyeBall.002_CatIris_0", texture: "iris" },
-  { name: "cornea", source: "EyeBall_EyeBall_0", sitting: "EyeBall.002_EyeBall_0", texture: "cornea" },
+  // Only places the eyes; they are drawn larger, see face().
+  { name: "iris", source: "EyeBall_CatIris_0", sitting: "EyeBall.002_CatIris_0" },
 ];
 
 // Joints used by any included mesh, and their names.
@@ -467,8 +463,8 @@ for (const m of meshes) {
 // --- Proportions ------------------------------------------------------------
 // The source cat is slim, small-headed and long-tailed, which reads as gaunt at
 // companion size. After every pose is fitted, the trunk and legs are made
-// fuller, the head larger and the tail shorter, in bind space, with the posed
-// joint positions and sit corrections moved to match.
+// fuller, the head larger and the tail shorter and thicker, in bind space, with
+// the posed joint positions and sit corrections moved to match.
 const SHAPE = {
   head: 1.26,
   // Trunk depth below and above its axis, and width.
@@ -478,6 +474,8 @@ const SHAPE = {
   axis: 0.255,
   legs: 0.16,
   tail: 0.62,
+  // The plume's core; its fur does the rest.
+  tailGirth: 1.35,
 };
 const TRUNK = /^(spine(\.00[123])?|belly\.C|Breast\.C|pelvis(\.(L|R|C))?)$/;
 const HIPS = /^(shoulder\.[LR]|thigh\.[LR])$/;
@@ -504,6 +502,7 @@ function reshape(v) {
   let p = v.p.slice();
   for (const [j, w] of v.joints) {
     if (LEG.test(names[j])) p = p.map((c, k) => c + w * SHAPE.legs * offAxis(v.p, j)[k]);
+    if (tailJoints[j]) p = p.map((c, k) => c + w * (SHAPE.tailGirth - 1) * offAxis(v.p, j)[k]);
   }
   const depth = 1 + trunk * (v.p[1] < SHAPE.axis ? SHAPE.belly : SHAPE.back);
   const width = 1 + trunk * SHAPE.flank;
@@ -538,6 +537,198 @@ heads = heads.map((h, j) => {
   return h;
 });
 
+// --- Long fur ---------------------------------------------------------------
+// A Maine Coon coat: how long the fur grows at each vertex, in model units, from
+// where on the body it sits.
+const FUR_MAX = 0.064;
+const smoothstep = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+const lerp = (a, b, t) => a + (b - a) * t;
+const unit = (v) => {
+  const length = Math.hypot(...v) || 1;
+  return v.map((c) => c / length);
+};
+const tailEnd = Math.min(...meshes[0].vertices.map((v) => v.p[0]));
+const tailRoot = heads[names.indexOf("tail.001")][0];
+// Palm and toe joints, which count as the lower leg.
+const PAW = /^[fr]_(palm|ring|middle|pinky|index|toe)\./;
+function coat(v) {
+  const on = (pattern) => weightOf(v, (j) => pattern.test(names[j]));
+  const head = weightOf(v, (j) => headJoints[j]);
+  const tail = weightOf(v, (j) => tailJoints[j]);
+  const neck = on(/^spine\.00[45]$/);
+  const thigh = on(/^thigh\./);
+  const lower = on(/^(shin|foot|forearm|hand)\./) + on(PAW);
+  const upper = on(/^(shoulder|upper_arm)/);
+  const trunk = Math.max(0, 1 - head - tail - neck - thigh - lower - upper);
+  const [x, y, z] = v.p;
+  const [nx, ny] = unit(v.n);
+  const under = smoothstep(0.1, 0.8, -ny);
+  // The ruff covers the front and underside ahead of the shoulders.
+  const ruff = smoothstep(0.06, 0.16, x) * smoothstep(-0.2, 0.55, nx * 0.6 - ny * 0.8);
+  // Fur trails behind the thighs as britches, not over the top of the rump.
+  const behind = smoothstep(-0.11, -0.17, x) * (1 - smoothstep(0.2, 0.7, ny));
+  // Chops below and beside the eyes; the face itself stays short.
+  const chop = smoothstep(0.02, 0.04, Math.abs(z)) * smoothstep(0.3, 0.265, y) * smoothstep(0.318, 0.29, x);
+  const face = smoothstep(0.285, 0.305, x);
+  const along = Math.min(1, Math.max(0, (tailRoot - x) / (tailRoot - tailEnd)));
+  const length =
+    trunk * lerp(lerp(0.016, 0.028, under), 0.054, ruff) +
+    neck * lerp(0.034, 0.055, Math.max(under, ruff)) +
+    tail * (0.042 + 0.022 * Math.sin(Math.PI * Math.min(1, along * 0.85 + 0.12))) +
+    thigh * lerp(0.016, 0.044, behind) +
+    upper * 0.016 +
+    lower * 0.009 +
+    head * lerp(lerp(0.009, 0.006, face), 0.036, chop);
+  return Math.min(FUR_MAX, length);
+}
+// Which way the hair lies at each vertex: back from the nose over the head,
+// down the ruff, back along the trunk, down the legs and forward over the paws,
+// and out along the tail.
+const noseTip = meshes[0].vertices.filter((v) => Math.abs(v.p[2]) < 0.006).reduce((a, b) => (b.p[0] > a.p[0] ? b : a)).p;
+function hairFlow(v) {
+  const on = (pattern) => weightOf(v, (j) => pattern.test(names[j]));
+  const head = weightOf(v, (j) => headJoints[j]);
+  const tail = weightOf(v, (j) => tailJoints[j]);
+  const neck = on(/^spine\.00[45]$/);
+  const legs = on(/^(thigh|shin|foot|upper_arm|forearm|hand)\./) + on(PAW);
+  const trunk = Math.max(0, 1 - head - tail - neck - legs);
+  const [x, y, z] = v.p;
+  const fromNose = unit(v.p.map((c, k) => c - noseTip[k]));
+  const britches = smoothstep(-0.11, -0.17, x);
+  const paw = 1 - smoothstep(0.012, 0.04, y);
+  const leg = unit([-0.2 - 0.6 * britches, -1, 0]);
+  const toes = unit([1, -0.3, 0]);
+  return unit(
+    [0, 1, 2].map(
+      (k) =>
+        head * fromNose[k] +
+        neck * [-0.45, -1, 0.2 * Math.sign(z)][k] +
+        trunk * [-1, -0.4, 0][k] +
+        legs * lerp(leg[k], toes[k], paw) +
+        tail * [-1, 0, 0][k],
+    ),
+  );
+}
+{
+  const body = meshes.find((m) => m.name === "body");
+  body.fur = body.vertices.map(coat);
+  // Vertices split at texture seams share a position, so they share a coat,
+  // and a few smoothing passes leave no hard edges between regions.
+  const ids = new Map();
+  const weld = body.vertices.map((v) => {
+    const key = v.p.map((c) => Math.round(c * 1e5)).join(",");
+    if (!ids.has(key)) ids.set(key, ids.size);
+    return ids.get(key);
+  });
+  const near = Array.from({ length: ids.size }, () => new Set());
+  for (let t = 0; t < body.indices.length; t += 3) {
+    const corners = [0, 1, 2].map((k) => weld[body.indices[t + k]]);
+    for (const a of corners) for (const b of corners) if (a !== b) near[a].add(b);
+  }
+  const smooth = (of, passes) => {
+    let values = Array.from({ length: ids.size }, () => null);
+    body.vertices.forEach((_v, i) => (values[weld[i]] = of[i]));
+    for (let pass = 0; pass < passes; pass += 1) {
+      values = values.map((value, i) => {
+        if (near[i].size === 0) return value;
+        const around = [...near[i]].map((j) => values[j]);
+        return value.map((c, k) => (c + around.reduce((s, other) => s + other[k], 0) / around.length) / 2);
+      });
+    }
+    return body.vertices.map((_v, i) => values[weld[i]]);
+  };
+  // Paws stay neat: short hair there, and none on the pads.
+  body.fur = smooth(body.fur.map((length) => [length]), 3).map(([length], i) => {
+    const { p, n } = body.vertices[i];
+    const pad = p[1] < 0.02 && unit(n)[1] < -0.4;
+    return pad ? 0 : length * lerp(0.45, 1, smoothstep(0.012, 0.06, p[1]));
+  });
+  body.flow = smooth(body.vertices.map(hairFlow), 4).map(unit);
+}
+
+// The lynx tips: three tapered strands standing off each ear, bending at the
+// tip with the coat.
+function lynx() {
+  const body = meshes.find((m) => m.name === "body");
+  const mesh = { name: "lynx", color: [0.9, 0.89, 0.9], vertices: [], indices: [], morph: [], lick: [], fur: [] };
+  for (const side of ["L", "R"]) {
+    const ear = names.map((name) => new RegExp(`^ear\\.${side}(\\.|$)`).test(name));
+    let tip = 0;
+    let best = -Infinity;
+    body.vertices.forEach((v, i) => {
+      if (weightOf(v, (j) => ear[j]) > 0.5 && v.p[1] > best) [tip, best] = [i, v.p[1]];
+    });
+    const top = body.vertices[tip];
+    const out = Math.sign(top.p[2]);
+    const up = unit(top.p.map((c, k) => c - heads[names.indexOf(`ear.${side}`)][k]));
+    for (const [lean, length] of [[[0, 0, 0], 0.028], [[0.3, 0, 0.14], 0.019], [[-0.34, 0, 0.18], 0.02]]) {
+      const dir = unit(up.map((c, k) => c + lean[k] * (k === 2 ? out : 1)));
+      const across = unit([dir[1], -dir[0], 0]);
+      const around = unit([
+        dir[1] * across[2] - dir[2] * across[1],
+        dir[2] * across[0] - dir[0] * across[2],
+        dir[0] * across[1] - dir[1] * across[0],
+      ]);
+      const base = top.p.map((c, k) => c - up[k] * 0.008);
+      const start = mesh.vertices.length;
+      const push = (p, n, bend) => {
+        mesh.vertices.push({ p, n, uv: [0, 0], joints: top.joints });
+        mesh.morph.push(body.morph[tip]);
+        mesh.lick.push(body.lick[tip]);
+        mesh.fur.push(bend);
+      };
+      const sides = 5;
+      for (let i = 0; i < sides; i += 1) {
+        const angle = (i / sides) * 2 * Math.PI;
+        const radial = across.map((c, k) => c * Math.cos(angle) + around[k] * Math.sin(angle));
+        push(base.map((c, k) => c + radial[k] * 0.0055), radial, 0);
+      }
+      push(base.map((c, k) => c + dir[k] * length), dir, length);
+      for (let i = 0; i < sides; i += 1) mesh.indices.push(start + i, start + ((i + 1) % sides), start + sides);
+    }
+  }
+  return mesh;
+}
+meshes.push(lynx());
+
+// The eyes and nose, drawn as discs facing the viewer and larger than life so
+// the face reads at companion size: where, which way, radius and kind (in uv:
+// 0 eye, 1 nose).
+function face() {
+  const iris = meshes.find((m) => m.name === "iris");
+  const body = meshes.find((m) => m.name === "body");
+  const mesh = { name: "face", vertices: [], indices: [], morph: [], lick: [], fur: [] };
+  const anchor = (source, p, n, radius, kind) => {
+    let nearest = 0;
+    let best = Infinity;
+    source.vertices.forEach((v, i) => {
+      const d = Math.hypot(...v.p.map((c, k) => c - p[k]));
+      if (d < best) [nearest, best] = [i, d];
+    });
+    mesh.vertices.push({ p, n: unit(n), uv: [radius, kind], joints: source.vertices[nearest].joints });
+    mesh.morph.push(source.morph[nearest]);
+    mesh.lick.push(source.lick[nearest]);
+    mesh.fur.push(0);
+  };
+  for (const side of [1, -1]) {
+    const eye = iris.vertices.filter((v) => Math.sign(v.p[2]) === side);
+    const centre = [0, 1, 2].map((k) => eye.reduce((s, v) => s + v.p[k], 0) / eye.length);
+    anchor(iris, centre, [1, 0.1, side * 0.45], 0.012, 0);
+  }
+  const front = body.vertices.filter((v) => Math.abs(v.p[2]) < 0.006).reduce((a, b) => (b.p[0] > a.p[0] ? b : a));
+  anchor(body, [front.p[0] - 0.002, front.p[1] - 0.001, 0], [1, -0.2, 0], 0.01, 1);
+  return mesh;
+}
+meshes.push(face());
+meshes.splice(meshes.findIndex((m) => m.name === "iris"), 1);
+for (const m of meshes) {
+  m.fur ??= m.vertices.map(() => 0);
+  m.flow ??= m.vertices.map(() => [0, 0, 0]);
+}
+
 // --- Pack -------------------------------------------------------------------
 const chunks = [];
 let offset = 0;
@@ -566,8 +757,7 @@ const header = {
   sit: chunk("f32", calmPose.flatMap((p) => [...p.q, ...p.p, ...p.s])),
   lick: chunk("f32", lickPose.flatMap((p) => [...p.q, ...p.p, ...p.s])),
   raisedSide: raised,
-  shellStep: SHELL_STEP,
-  shells: FUR_ALPHA.map((alpha, i) => ({ texture: `fur${i}`, alpha })),
+  furMax: FUR_MAX,
   meshes: meshes.map((m) => {
     const positions = m.vertices.flatMap((v) => v.p);
     const morph = m.morph.flat();
@@ -593,11 +783,15 @@ const header = {
       weights: chunk("u8", jointWeights),
       morph: chunk("i16", quantize(morph, morphScale, 32767)),
       lick: chunk("u8", m.lick.map((v) => Math.round(Math.min(1, v) * 255))),
+      // How long the fur grows, or how far a loose tip bends, over furMax.
+      fur: chunk("u8", m.fur.map((length) => Math.round((length / FUR_MAX) * 255))),
+      // Which way the hair lies.
+      flow: chunk("i8", quantize(m.flow.flat(), 1, 127)),
       indices: chunk("u16", m.indices),
     };
   }),
   textures: Object.fromEntries(
-    ["skin", ...FUR_ALPHA.map((_, i) => `fur${i}`), "tufts", "tongue", "iris", "cornea"].map((name) => [
+    ["skin", "tongue"].map((name) => [
       name,
       chunk("u8", new Uint8Array(readFileSync(`${textureDir}/${name}.webp`))),
     ]),

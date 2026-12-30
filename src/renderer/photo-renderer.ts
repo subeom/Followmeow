@@ -10,8 +10,10 @@ import { FIT } from "../domain/companion-paint";
 import { GROUND_Y } from "../domain/companion-motion";
 import { MAX_PRIMS, SHAPE, type PhotoPrimitive, type Vec3 } from "../domain/photo-kit";
 import { PHOTO_PITCH, PHOTO_PIVOT, type PhotoScene } from "../domain/photo-scene";
+import { furred } from "../domain/photo-strands";
+import { StrandPass } from "./photo-strand-pass";
 
-const TEXELS = 5;
+const TEXELS = 6;
 
 const VERTEX = `#version 300 es
 void main() {
@@ -43,6 +45,8 @@ uniform vec4 uEyeF[2];
 uniform vec4 uEyeU[2];
 uniform vec3 uColors[7];
 uniform float uFuzz;
+uniform float uEdge;
+uniform float uShade;
 uniform float uGel;
 
 out vec4 outColor;
@@ -175,6 +179,16 @@ int surfaceOf(vec4 m) { return int(m.x + 0.5) / 16; }
 // The primitives near the current ray; map() looks at no others.
 int near[MAX_PRIMS];
 int nearCount;
+// How far along the ray the drawn surface lies, for the hair drawn over it.
+float depthT;
+
+float furOf(int i) { return texelFetch(uPrims, ivec2(4, i), 0).w; }
+
+// Long locks leave the skin and sweep back and down.
+vec3 combed(vec3 p, vec3 n) {
+  vec3 sweep = normalize(n * 0.6 + vec3(-0.7, 0.55, 0.0));
+  return p - sweep * dot(p, sweep) * 0.8;
+}
 
 void gather(vec3 ro, vec3 rd, float margin, bool skipGel) {
   nearCount = 0;
@@ -340,7 +354,13 @@ vec3 paint(int i, vec3 p, vec3 n, vec3 up, vec3 v, float freq, out vec3 flow) {
 
   if (surface == FUR) {
     vec3 grain = vec3(dot(rel, axis) * 0.28, dot(rel, e1), dot(rel, e2)) * freq;
-    color *= 0.78 + 0.34 * noise(grain) + 0.1 * noise(p * freq * 0.9);
+    // Long hair covers most coats, so its grain stays quiet, a white one most.
+    float quiet = furOf(i) > 0.0 ? 0.35 - 0.1 * uEdge : 1.0 - 0.75 * uEdge;
+    color *= 1.0 + (0.78 + 0.34 * noise(grain) + 0.1 * noise(p * freq * 0.9) - 1.0) * quiet;
+    if (furOf(i) > 0.4) {
+      // The undercoat lies in locks on its own part.
+      color *= 1.0 + (0.32 * noise(combed(rel, n) * 2.4) - 0.16) * (1.0 - 0.7 * uEdge);
+    }
   } else if (surface == FEATHER) {
     // Overlapping feathers, jittered so no grid shows.
     float along = dot(rel, axis) * freq * 0.34;
@@ -516,7 +536,7 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float pixel, bool edge, out int surface, out
   float specK = 0.0;
   float specPow = 40.0;
   float tufted = 0.0;
-  if (surface == FUR || surface == EYE) tufted = 0.55;
+  if (surface == FUR || surface == EYE) tufted = 0.55 - 0.4 * uEdge;
   if (surface == FEATHER) { tufted = 0.25; rimK = 0.35; specK = 0.08; specPow = 14.0; }
   if (surface == SCALE) { wrap = 0.2; rimK = 0.25; specK = 0.35; specPow = 26.0; }
   if (surface == SKIN) { wrap = 0.55; rimK = 0.3; specK = 0.28; specPow = 45.0; }
@@ -536,9 +556,12 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float pixel, bool edge, out int surface, out
     shadow = softShadow(p + n * 0.06, light);
   }
   float diffuse = clamp((dot(bumped, light) + wrap) / (1.0 + wrap), 0.0, 1.0);
-  vec3 sun = vec3(1.0, 0.92, 0.8) * 1.45;
+  vec3 sun = mix(vec3(1.0, 0.92, 0.8) * 1.45, vec3(1.0, 0.995, 0.985) * 0.4, uEdge);
   float sky = clamp(0.5 + 0.5 * dot(n, up), 0.0, 1.0);
   vec3 ambient = mix(vec3(0.34, 0.27, 0.22), vec3(0.55, 0.66, 0.86), sky) * 0.7;
+  // A white coat takes soft, cool-neutral light, so it stays clean and leaves
+  // room for its sheen.
+  ambient = mix(ambient, vec3(0.548, 0.56, 0.59) + 0.09 * sky, uEdge);
   vec3 halfway = normalize(light + v);
   float facing = clamp(dot(n, v), 0.0, 1.0);
   float rim = pow(1.0 - facing, 2.4);
@@ -555,8 +578,25 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float pixel, bool edge, out int surface, out
     metal += vec3(1.0, 0.95, 0.88) * pow(max(dot(n, halfway), 0.0), 60.0) * 1.3 * shadow;
     return develop(metal);
   }
-  vec3 color = albedo * (sun * diffuse * mix(0.35, 1.0, shadow) + ambient * ao);
-  color += albedo * vec3(1.0, 0.95, 0.88) * rim * rimK * ao;
+  // A white coat's cast shade stays soft, so it never looks dirty.
+  vec3 color = albedo * (sun * diffuse * mix(0.35 + 0.25 * uEdge, 1.0, shadow) + ambient * ao);
+  color += albedo * vec3(1.0, 0.95, 0.88) * rim * rimK * ao * (1.0 - uEdge);
+  float outline = uEdge * smoothstep(0.6 + 0.3 * uShade, 0.05, facing);
+  color *= mix(vec3(1.0), vec3(0.73, 0.745, 0.78) - 0.26 * uShade, outline);
+  // Small, a white coat shades more underneath, so its shape reads.
+  color *= 1.0 - uEdge * uShade * (0.08 + 0.3 * smoothstep(0.45, -0.6, dot(n, up)));
+  if (surface == FUR && uEdge > 0.0) {
+    // A white coat shows its hair as fine grain along the way it lies, and a
+    // silky band where it faces the light, both quieter on short hair.
+    float longHair = smoothstep(0.35, 0.7, furOf(best));
+    vec3 q = p - flow * dot(p, flow) * 0.75;
+    color *= 1.0 + uEdge * (noise(q * 7.0) - 0.5) * (0.06 + 0.1 * longHair);
+    vec3 across = n - flow * dot(n, flow);
+    vec3 toward = halfway - flow * dot(halfway, flow);
+    float band = pow(max(0.0, dot(normalize(across + 1e-4), normalize(toward + 1e-4))), 24.0);
+    float streak = mix(1.0, 0.4 + 1.2 * noise(combed(p, n) * 5.0), longHair);
+    color += vec3(0.31, 0.315, 0.33) * uEdge * band * streak * mix(0.4, 1.0, longHair) * clamp(dot(n, light) * 1.4, 0.0, 1.0);
+  }
   if (surface == FUR || surface == FEATHER) {
     // A soft sheen along the strands.
     float th = dot(flow, halfway);
@@ -599,11 +639,13 @@ vec4 look(vec3 ro, vec3 rd, float pixel, float t0, float end, out int surface) {
   surface = FUR;
   float opacity;
   if (march(ro, rd, pixel, t0, end, t, closest, closestT)) {
+    depthT = t;
     vec3 q = ro + rd * t;
     vec3 color = shade(q, normalAt(q, max(0.03, pixel * 0.6)), rd, pixel, false, surface, opacity);
     return vec4(color * opacity, opacity);
   }
   if (closest > fuzz) return vec4(0.0);
+  depthT = closestT;
   // Hair tips and antialiasing around the outline: strands stand off the skin,
   // so their noise is stretched along the surface normal.
   vec3 p = ro + rd * closestT;
@@ -632,6 +674,8 @@ void main() {
   vec3 ro = uInverse * (vec3(view, 40.0) - uPivot) + uPivot;
   vec3 rd = uInverse * vec3(0.0, 0.0, -1.0);
   float pixel = 1.0 / (uScale * uFit);
+  depthT = 80.0;
+  gl_FragDepth = 1.0;
 
   vec3 oc = ro - uBound.xyz;
   float b = dot(oc, rd);
@@ -646,6 +690,8 @@ void main() {
   if (nearCount == 0) { outColor = vec4(0.0); return; }
   int surface;
   vec4 color = look(ro, rd, pixel, t0, end, surface);
+  // The ray starts 40 units out, facing the viewer.
+  gl_FragDepth = clamp(depthT / 80.0, 0.0, 1.0);
   if (surface == GEL && color.a < 0.99) {
     // Look through the gel at anything solid behind it.
     gather(ro, rd, margin, true);
@@ -663,7 +709,7 @@ type Uniform = WebGLUniformLocation | null;
 const UNIFORMS = [
   "uPrims", "uCount", "uInverse", "uPivot", "uOrigin", "uScale", "uHeight",
   "uFit", "uBound", "uHeadO", "uHeadF", "uHeadU", "uHip", "uTailBase",
-  "uEyeC", "uEyeF", "uEyeU", "uColors", "uFuzz", "uGel",
+  "uEyeC", "uEyeF", "uEyeU", "uColors", "uFuzz", "uGel", "uEdge", "uShade",
 ] as const;
 
 // View space back to model space: undo the camera tip, then the turn.
@@ -717,7 +763,7 @@ function boundOf(prim: PhotoPrimitive): [number, number, number, number] {
   return [centre[0], centre[1], centre[2], radius];
 }
 
-// Five texels per primitive, and a sphere around the whole model.
+// Six texels per primitive, and a sphere around the whole model.
 export function primitiveData(prims: readonly PhotoPrimitive[]): {
   data: Float32Array;
   bound: [number, number, number, number];
@@ -725,13 +771,16 @@ export function primitiveData(prims: readonly PhotoPrimitive[]): {
   const data = new Float32Array(prims.length * TEXELS * 4);
   const bounds = prims.map(boundOf);
   prims.forEach((prim, i) => {
+    // Hair flows from the nose (2), one way (1) or along its own shape (0).
+    const flow = prim.flow === "nose" ? [0, 0, 0, 2] : prim.flow !== undefined ? [...prim.flow, 1] : [0, 0, 0, 0];
     data.set(
       [
         ...prim.a, prim.ra,
         ...prim.b, prim.rb,
         prim.surface * 16 + prim.slot, prim.blend, prim.shape * 10 + prim.flat, prim.marks,
         ...bounds[i]!,
-        ...(prim.c ?? [0, 0, 0]), 0,
+        ...(prim.c ?? prim.sway ?? [0, 0, 0]), prim.fur ?? 0,
+        ...flow,
       ],
       i * TEXELS * 4,
     );
@@ -754,6 +803,7 @@ export class PhotoRenderer {
   private texture: WebGLTexture | null = null;
   private uniforms = new Map<string, Uniform>();
   private failed = false;
+  private hair: StrandPass | null = null;
 
   constructor(document: Document) {
     this.canvas = document.createElement("canvas");
@@ -761,6 +811,7 @@ export class PhotoRenderer {
       event.preventDefault();
       this.gl = null;
       this.program = null;
+      this.hair = null;
     });
   }
 
@@ -792,9 +843,11 @@ export class PhotoRenderer {
       gl.uniform3f(at(name), v[0], v[1], v[2]);
     gl.uniform1i(at("uPrims"), 0);
     gl.uniform1i(at("uCount"), prims.length);
-    gl.uniformMatrix3fv(at("uInverse"), false, inverseRotation(scene.yaw));
+    const inverse = inverseRotation(scene.yaw);
+    const origin = [(width - 30 * scale) / 2, (height - 28 * scale) / 2] as const;
+    gl.uniformMatrix3fv(at("uInverse"), false, inverse);
     vec("uPivot", PHOTO_PIVOT);
-    gl.uniform2f(at("uOrigin"), (width - 30 * scale) / 2, (height - 28 * scale) / 2);
+    gl.uniform2f(at("uOrigin"), ...origin);
     gl.uniform1f(at("uScale"), scale);
     gl.uniform1f(at("uHeight"), height);
     gl.uniform1f(at("uFit"), FIT);
@@ -821,7 +874,29 @@ export class PhotoRenderer {
     gl.uniform3fv(at("uColors"), scene.colors.flatMap(rgb));
     gl.uniform1f(at("uFuzz"), scene.fuzz);
     gl.uniform1f(at("uGel"), scene.gel);
+    gl.uniform1f(at("uEdge"), scene.edge ?? 0);
+    gl.uniform1f(at("uShade"), scene.shade ?? 0);
+    const hairy = prims.some(furred);
+    if (hairy) {
+      this.hair ??= new StrandPass(gl);
+      this.hair.target(width, height);
+    }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (hairy) {
+      this.hair!.draw(prims, this.texture!, {
+        inverse,
+        pivot: PHOTO_PIVOT,
+        origin,
+        scale,
+        fit: FIT,
+        head: scene.head,
+        muzzle: scene.muzzle ?? [0, -100, 0],
+        eyes: eyes.flatMap((eye) => [...eye.centre, eye.radius]),
+        coat: rgb(scene.colors[0]),
+        lift: scene.edge ? 0.8 - 0.2 * (scene.shade ?? 0) : 0,
+        shade: scene.shade ?? 0,
+      });
+    }
     return this.canvas;
   }
 
@@ -832,7 +907,8 @@ export class PhotoRenderer {
     const gl = this.canvas.getContext("webgl2", {
       alpha: true,
       premultipliedAlpha: true,
-      antialias: false,
+      // Smooths the strands drawn over the marched body.
+      antialias: true,
       powerPreference: "low-power",
     });
     if (gl === null) {

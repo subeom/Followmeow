@@ -25,6 +25,10 @@ export type ModelMesh = Readonly<{
   // Sitting-pose correction in bind space, and how much of it is paw-licking.
   morph: Int16Array;
   lick: Uint8Array;
+  // Per vertex, over furMax: how long its fur is, or how far a loose tip bends.
+  fur: Uint8Array;
+  // Per vertex: which way the hair lies.
+  flow: Int8Array;
   indices: Uint16Array;
 }>;
 
@@ -36,8 +40,8 @@ export type ModelCatAsset = Readonly<{
   sit: Pose;
   lick: Pose;
   raisedSide: "L" | "R";
-  shellStep: number;
-  shells: readonly Readonly<{ texture: string; alpha: number }>[];
+  // The longest fur, in model units.
+  furMax: number;
   meshes: readonly ModelMesh[];
   textures: Readonly<Record<string, Uint8Array>>;
 }>;
@@ -45,7 +49,7 @@ export type ModelCatAsset = Readonly<{
 type Chunk = Readonly<{ offset: number; length: number }>;
 
 type PackedMesh = Readonly<
-  Record<"position" | "normal" | "uv" | "joints" | "weights" | "morph" | "lick" | "indices", Chunk>
+  Record<"position" | "normal" | "uv" | "joints" | "weights" | "morph" | "lick" | "fur" | "flow" | "indices", Chunk>
 >;
 
 export function parseModelCat(bytes: Uint8Array): ModelCatAsset {
@@ -73,8 +77,7 @@ export function parseModelCat(bytes: Uint8Array): ModelCatAsset {
     sit: f32(header.sit),
     lick: f32(header.lick),
     raisedSide: header.raisedSide,
-    shellStep: header.shellStep,
-    shells: header.shells,
+    furMax: header.furMax,
     meshes: header.meshes.map((mesh: PackedMesh) => ({
       ...mesh,
       position: i16(mesh.position),
@@ -84,6 +87,8 @@ export function parseModelCat(bytes: Uint8Array): ModelCatAsset {
       weights: u8(mesh.weights),
       morph: i16(mesh.morph),
       lick: u8(mesh.lick),
+      fur: u8(mesh.fur),
+      flow: i8(mesh.flow),
       indices: u16(mesh.indices),
     })),
     textures: Object.fromEntries(

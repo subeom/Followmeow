@@ -5,6 +5,7 @@ import {
   CAT_BODY_COLORS,
   type CatPathCommand,
 } from "../domain/cat-artwork";
+import { catGaitTail, type CatTailPose } from "../domain/cat-gait";
 import type {
   CatIdleLookBackFrame,
   CatIdleTailFrame,
@@ -19,9 +20,10 @@ import {
 } from "../domain/cat-props";
 import type { ClipboardComedyFrame } from "../domain/clipboard-comedy";
 import { buildCopilotGeometryFrame } from "../domain/copilot-motion";
-import type {
-  ArtStyle,
-  RigSpecies,
+import {
+  catStyleCoat,
+  type ArtStyle,
+  type RigSpecies,
 } from "../domain/companion-art";
 import {
   catBodyPoint,
@@ -212,7 +214,8 @@ const REST_LOOK_BACK: CatIdleLookBackFrame = Object.freeze({
   tailActive: false,
 });
 
-export function toViewModel(frame: RenderFrame): RenderViewModel {
+// tail: the live lag and sway of the classic Cat's tail, when it is animated.
+export function toViewModel(frame: RenderFrame, tail?: CatTailPose): RenderViewModel {
   if (frame.kind === "hide") {
     return HIDDEN_MODEL;
   }
@@ -227,7 +230,7 @@ export function toViewModel(frame: RenderFrame): RenderViewModel {
   }
 
   const edgeColor = catEdgeColorForBody(frame.cat.bodyColor);
-  const geometry = renderCatGeometry(frame);
+  const geometry = renderCatGeometry(frame, tail);
   const props = buildClipboardPropsModel(
     frame.cat.clipboard,
     geometry.propAnchors,
@@ -294,7 +297,9 @@ function toRiggedViewModel(
       coat:
         !isCat && (frame.catColor === undefined || frame.catColor === "auto")
           ? null
-          : frame.cat.bodyColor,
+          : isCat
+            ? catStyleCoat(frame.artStyle ?? "anime", frame.catColor, frame.cat.bodyColor)
+            : frame.cat.bodyColor,
       clipboard: isCat ? frame.cat.clipboard : null,
       startled: frame.cat.startle.active,
       reducedMotion: frame.cat.reducedMotion,
@@ -496,6 +501,7 @@ export function catCoverPath(frame: Extract<RenderFrame, { kind: "show" }>): str
 // rear idle art. A slight narrowing around the handover reads as a turn.
 function renderCatGeometry(
   frame: Extract<RenderFrame, { kind: "show" }>,
+  tail?: CatTailPose,
 ): CatGeometry {
   const { transition, clipboard } = frame.cat;
   const idleWeight = transition.active
@@ -575,7 +581,15 @@ function renderCatGeometry(
     );
 
   const farPath = pathFor(pose.artwork.far, { ...options, part: "far" });
-  const nearPath = pathFor(pose.artwork.near, near);
+  const drawn = pose.artwork.drawn;
+  const nearCommands =
+    tail !== undefined && drawn !== undefined && (movingMotion === "walk" || movingMotion === "run")
+      ? [
+          ...catGaitTail(movingMotion, transition.movingPhase, smoothstep(idleWeight / SEATED_SWAP), tail),
+          ...drawn.bodyNear,
+        ]
+      : pose.artwork.near;
+  const nearPath = pathFor(nearCommands, near);
   const detailPath =
     pose.artwork.drawn === undefined
       ? ""

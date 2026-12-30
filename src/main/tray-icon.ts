@@ -13,6 +13,7 @@ import {
   type ClipboardWeightTier,
 } from "../domain/clipboard-comedy";
 import {
+  catStyleCoat,
   isAlternateCompanion,
   rigArtStyle,
   type ArtStyle,
@@ -20,6 +21,7 @@ import {
   type RigSpecies,
 } from "../domain/companion-art";
 import { stillRig } from "../domain/companion-motion";
+import { CURLED_TAIL } from "../domain/tail-motion";
 import { paintCompanion } from "../domain/companion-paint";
 import { blockShape, fillCells, fitLabel, type LabelRegion } from "../domain/label-fit";
 import {
@@ -1827,9 +1829,10 @@ function rasterizeRiggedTrayRgba(
     rig: {
       ...stillRig(species, motion, phaseMs),
       facing: state.facesRight ? 1 : -1,
+      tail: CURLED_TAIL,
     },
     coat: isCat
-      ? catCoatHex(glyph, state.catColor ?? "auto")
+      ? catStyleCoat(state.artStyle ?? "anime", state.catColor, catCoatHex(glyph, state.catColor ?? "auto"))
       : state.catColor === undefined || state.catColor === "auto"
         ? null
         : catCoatHex(glyph, state.catColor),
@@ -1892,6 +1895,9 @@ function rasterizeRiggedTrayRgba(
     const fit = fitLabel(painting.labelRegion, painting.label, { halfW: 3.5, halfH: 3.3, dx: 0, dy: 0 });
     const allowed = new Uint8Array(subW * subH);
     paintUnionPolygonsOr(allowed, subW, subH, sub, mapPolys(flattenPath(fit.clip)));
+    // Icon pixels are large: beside a parcel, one only partly on the body
+    // would read as off it.
+    if (isCat && state.clipboardProp !== undefined) clearThinPixels(allowed, subW, sub);
     const patch: Poly = Array.from({ length: 25 }, (_unused, i) => {
       const angle = (i / 24) * Math.PI * 2;
       return [

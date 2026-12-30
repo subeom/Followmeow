@@ -7,6 +7,8 @@
 // fidgets and reactions. Units are view-box units.
 
 import type { RigSpecies } from "./companion-art";
+import { FurMotion, STILL_FUR, type FurSway } from "./fur-motion";
+import { STILL_TAIL, TailMotion, type TailSway } from "./tail-motion";
 import type { MotionState } from "./types";
 
 export const GROUND_Y = 26;
@@ -141,6 +143,10 @@ export type Rig = Readonly<{
   sit: number;
   // In the gait profile's order; kept live even when the pose is held.
   feet: readonly FootPose[];
+  // How the Cat's tail lags and swings behind the carriage.
+  tail: TailSway;
+  // How the long-haired Cats' coat lags behind the body.
+  fur: FurSway;
 }>;
 
 export type MotionInput = Readonly<{
@@ -153,6 +159,9 @@ export type MotionInput = Readonly<{
   startled: boolean;
   // The window teleported, so anchored feet must be re-planted.
   jumped?: boolean;
+  // Window velocity in view-box units per second, y down, and the tilt.
+  velocity?: Readonly<{ x: number; y: number }>;
+  pitch?: number;
 }>;
 
 export type MotionFeel = "clay" | "anime" | "scifi" | "watercolor" | "oil" | "photo" | "model";
@@ -185,6 +194,8 @@ export const REST_RIG: Rig = Object.freeze({
   facing: 1,
   sit: 0,
   feet: [],
+  tail: STILL_TAIL,
+  fur: STILL_FUR,
 });
 
 // Spring stiffness/damping and acting amplitude are what make the three styles
@@ -304,6 +315,8 @@ export class CompanionAnimator {
   private target = 1;
   private wasStartled = false;
   private feet: FootState[] = [];
+  private readonly tailMotion = new TailMotion();
+  private readonly furMotion = new FurMotion();
 
   constructor(
     private readonly species: RigSpecies,
@@ -345,6 +358,8 @@ export class CompanionAnimator {
       return;
     }
     this.target = direction;
+    // The same desktop velocity, seen from the other side.
+    this.tailMotion.turn();
     // Drawn styles skip the side pose; a 3D body turns through every angle.
     if (this.feel !== "photo" && this.feel !== "model" && Math.abs(this.facing) > TURN_START) {
       this.facing = Math.sign(this.facing) * TURN_START;
@@ -449,6 +464,23 @@ export class CompanionAnimator {
     );
 
     const timeSec = previous.timeSec + seconds;
+    let tail = STILL_TAIL;
+    let fur = STILL_FUR;
+    if (this.species === "cat") {
+      const body = {
+        forward: (input.velocity?.x ?? 0) * this.target,
+        rise: -(input.velocity?.y ?? 0),
+        pitch: input.pitch ?? 0,
+        facing: this.facing,
+        phase,
+        moveWeight,
+        runWeight,
+        timeSec,
+        sit,
+      };
+      tail = this.tailMotion.step(body, seconds);
+      fur = this.furMotion.step({ ...body, velocity: input.velocity?.x ?? 0, tail }, seconds);
+    }
     this.rig = {
       timeSec,
       phase,
@@ -470,6 +502,8 @@ export class CompanionAnimator {
       facing: this.facing,
       sit,
       feet,
+      tail,
+      fur,
     };
   }
 

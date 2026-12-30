@@ -41,6 +41,8 @@ export type CatArtwork = Readonly<{
   // Drawn poses also carry their muscle lines and where their parts are.
   drawn?: Readonly<{
     detail: readonly CatPathCommand[];
+    // `near` without its tail, for drawing a live one.
+    bodyNear: readonly CatPathCommand[];
     headBounds: CatRect;
     torsoBounds: CatRect;
     frontPawBounds: CatRect;

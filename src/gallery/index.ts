@@ -6,7 +6,7 @@
 // none of them under Reduce motion.
 
 import { catCoatHex } from "../domain/cat-render";
-import { ART_STYLE_LABELS, type ArtStyle, type RigSpecies } from "../domain/companion-art";
+import { ART_STYLE_LABELS, catStyleCoat, type ArtStyle, type RigSpecies } from "../domain/companion-art";
 import {
   CLASSIC_CHOICE,
   COPILOT_CHOICE,
@@ -62,9 +62,11 @@ function rigTile(
   let last: number | null = null;
   const draw = (settings: AppSettings, ms: number, walking: boolean): void => {
     const coat =
-      species !== "cat" && settings.catColor === "auto"
-        ? null
-        : catCoatHex("한", settings.catColor);
+      species !== "cat"
+        ? settings.catColor === "auto"
+          ? null
+          : catCoatHex("한", settings.catColor)
+        : catStyleCoat(artStyle, settings.catColor, catCoatHex("한", settings.catColor));
     x += walking && last !== null ? ((ms - last) / 1000) * PREVIEW_SPEED : 0;
     last = walking ? ms : null;
     stage.update(

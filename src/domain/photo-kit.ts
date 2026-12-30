@@ -92,6 +92,12 @@ export type PhotoPrimitive = Readonly<{
   flat: number;
   // The third corner of a sheet.
   c?: Vec3;
+  // Length of long hair growing on the surface, drawn as strands.
+  fur?: number;
+  // Which way that hair lies (from the nose on the head), else along a to b.
+  flow?: Vec3 | "nose";
+  // How far the hair's tips lag, in hair lengths.
+  sway?: Vec3;
   // Body and leg marks for fitting the 한/A label; the ray marcher ignores them.
   // Joined parts (upper legs, folded wings, necks) run into the trunk.
   core?: boolean;
@@ -127,6 +133,8 @@ export type PhotoModel = Readonly<{
   prims: readonly PhotoPrimitive[];
   eyes: readonly PhotoEye[];
   whiskers: readonly (readonly Vec3[])[];
+  // Lines of the mouth, each a start, control point and end.
+  mouth?: readonly (readonly Vec3[])[];
   head: Readonly<{ origin: Vec3; forward: Vec3; up: Vec3 }>;
   hip: Vec3;
   tailBase: Vec3;
@@ -138,6 +146,12 @@ export type PhotoModel = Readonly<{
   under: string;
   // Opacity of translucent gel surfaces.
   gel: number;
+  // A white coat shades its outline softly, so it reads on light backgrounds.
+  edge?: number;
+  // How much more it is shaded when drawn small.
+  shade?: number;
+  // The nose, where the hair of the head grows away from.
+  muzzle?: Vec3;
   anchors?: Readonly<{ mouth: Vec3; face: Vec3; saddle: Vec3 }>;
   shadow: Shadow;
   // Motion-blurred parts, such as beating wings, painted flat and translucent.
@@ -233,6 +247,8 @@ type Look = Readonly<{
   core?: boolean;
   leg?: boolean;
   joined?: boolean;
+  fur?: number;
+  flow?: Vec3 | "nose";
 }>;
 
 export function cone(
@@ -256,6 +272,8 @@ export function cone(
     ...(look.core === true ? { core: true } : {}),
     ...(look.leg === true ? { leg: true } : {}),
     ...(look.joined === true ? { joined: true } : {}),
+    ...(look.fur !== undefined && look.fur > 0 ? { fur: look.fur } : {}),
+    ...(look.flow !== undefined ? { flow: look.flow } : {}),
   };
 }
 

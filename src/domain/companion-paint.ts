@@ -4,7 +4,7 @@
 // Turns one rigged scene into draw operations for an art style. Styles differ
 // in outline geometry, shading, eyes, effects and pose timing, not only colour.
 
-import type { ArtStyle, RigSpecies } from "./companion-art";
+import { LONG_WHITE, type ArtStyle, type RigSpecies } from "./companion-art";
 import {
   buildClipboardPropsModel,
   type CatPropsRenderModel,
@@ -106,6 +106,8 @@ export type Painting = Readonly<{
   labelFootprint: Footprint;
   // The glow of the hologram's chest display behind the label.
   labelPanel?: string;
+  // Below this shrink the label is left out rather than drawn as a speck.
+  labelMinScale?: number;
   // Set by placeLabel: the shrink, the clip and the chest display.
   labelScale?: number;
   labelClip?: string;
@@ -931,8 +933,8 @@ function warpScene(scene: Scene, warp: (point: Vertex) => Vertex): Scene {
   };
 }
 
-// The 3D model cat's ginger coat, for its stand-in while loading and in icons.
-export const MODEL_CAT_STAND_IN = "#b96a33";
+// The 3D model cat's white coat, for its stand-in while loading and in icons.
+export const MODEL_CAT_STAND_IN = LONG_WHITE;
 
 export function paintCompanion(options: PaintOptions): Painting {
   const { species, artStyle, clipboard } = options;
@@ -950,7 +952,7 @@ export function paintCompanion(options: PaintOptions): Painting {
   const bold = flat ? 1 : boldness(options.pixelsPerUnit ?? 3);
   if (artStyle === "model") {
     // The model cat loads on demand and needs WebGL; icons, and the moment
-    // before it is ready, use the Realistic cat in its ginger colour.
+    // before it is ready, use the Realistic cat in its white coat.
     const asset = modelCatAsset();
     return asset === null || flat
       ? paintPhoto(species, rig, MODEL_CAT_STAND_IN, clipboard, bold, flat)
@@ -1115,10 +1117,11 @@ export function placeLabel(painting: Painting, stabilizer?: LabelStabilizer, rig
     stabilizer === undefined || rig === undefined
       ? fitLabel(region, anchor, footprint)
       : stabilizer.place(region, anchor, footprint, rig.timeSec, Math.abs(rig.facing) < 0.99);
+  const speck = at.scale < (painting.labelMinScale ?? 0);
   return {
     ...painting,
     label: { x: at.x, y: at.y },
-    labelScale: at.scale,
+    labelScale: speck ? 0 : at.scale,
     labelClip: at.clip,
     ...(painting.labelPanel === undefined
       ? {}

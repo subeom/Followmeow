@@ -51,6 +51,22 @@ function contactShadow(scene: PhotoScene): DrawOp[] {
   }));
 }
 
+// The mouth, fading out as the head turns side on.
+function mouth(scene: PhotoScene): DrawOp[] {
+  const head = toScreen(scene.head.origin, scene.yaw);
+  const ahead = toScreen(
+    [0, 1, 2].map((k) => scene.head.origin[k]! + scene.head.forward[k]!) as unknown as Vec3,
+    scene.yaw,
+  );
+  const alpha = Math.min(1, Math.max(0, (ahead.depth - head.depth - 0.15) / 0.45));
+  if (alpha === 0) return [];
+  return (scene.mouth ?? []).map((line) => {
+    const [a, b, c] = line.map((p) => toScreen(p, scene.yaw));
+    const path = `M ${n(a!.x)} ${n(a!.y)} Q ${n(b!.x)} ${n(b!.y)} ${n(c!.x)} ${n(c!.y)}`;
+    return { kind: "stroke" as const, path, color: "#7a5250", width: 0.16, alpha: 0.85 * alpha };
+  });
+}
+
 // Fine hairs over the muzzle; ones on the far side only show past the face.
 function whiskers(scene: PhotoScene): DrawOp[] {
   const head = toScreen(scene.head.origin, scene.yaw);
@@ -178,24 +194,34 @@ function farToNear(scene: PhotoScene): PhotoPrimitive[] {
   return [...scene.prims].sort((p, q) => depth(p) - depth(q));
 }
 
+// A white coat's icon has an ink rim so it shows on a light menu bar.
+const ICON_RIM = "#6f6a72";
+
 // Flat colour for icons, without the ray marcher: the same 3D shapes drawn far
 // to near.
 function flatPhoto(scene: PhotoScene): DrawOp[] {
-  return farToNear(scene).flatMap((prim): DrawOp[] => {
-    const path = polygon(outlinePoints(prim, scene.yaw));
-    const slot =
-      prim.surface === SURFACE.eye || prim.surface === SURFACE.glow ? SLOT.iris : prim.slot;
-    const color = scene.colors[slot]!;
-    const fill: DrawOp = {
-      kind: "fill",
-      path,
-      color,
-      ...(prim.surface === SURFACE.gel ? { alpha: Math.min(1, scene.gel + 0.2) } : {}),
-    };
-    return prim.blend > 0 && prim.slot === SLOT.coat
-      ? [{ kind: "stroke", path, color: scene.colors[SLOT.stripe], width: 0.5 }, fill]
-      : [fill];
-  });
+  const parts = farToNear(scene).map((prim) => ({ prim, path: polygon(outlinePoints(prim, scene.yaw)) }));
+  // Drawn under every fill, so only the silhouette's edge shows.
+  const rim: DrawOp[] = scene.edge
+    ? parts.map(({ path }) => ({ kind: "stroke", path, color: ICON_RIM, width: 1.5 }))
+    : [];
+  return rim.concat(
+    parts.flatMap(({ prim, path }): DrawOp[] => {
+      const slot =
+        prim.surface === SURFACE.eye || prim.surface === SURFACE.glow ? SLOT.iris : prim.slot;
+      const color = scene.colors[slot]!;
+      const fill: DrawOp = {
+        kind: "fill",
+        path,
+        color,
+        ...(prim.surface === SURFACE.gel ? { alpha: Math.min(1, scene.gel + 0.2) } : {}),
+      };
+      // The joining stroke would paint over the rim.
+      return prim.blend > 0 && prim.slot === SLOT.coat && !scene.edge
+        ? [{ kind: "stroke", path, color: scene.colors[SLOT.stripe], width: 0.5 }, fill]
+        : [fill];
+    }),
+  );
 }
 
 // Visits the cells a primitive covers with the depth of its surface there. A
@@ -274,8 +300,8 @@ function photoRegion(scene: PhotoScene, over: readonly DrawOp[]): LabelRegion {
     };
     for (const prim of scene.prims) {
       if (prim.joined === true) continue;
-      // Smooth joins and soft edges swell a cover a little past its outline.
-      const grow = prim.core === true ? 0 : 0.3 + 0.075 * Math.min(1, prim.blend);
+      // Smooth joins, soft edges and long fur swell a cover past its outline.
+      const grow = prim.core === true ? 0 : 0.3 + 0.075 * Math.min(1, prim.blend) + 0.2 * (prim.fur ?? 0);
       eachCell(cells, prim, scene.yaw, grow, show(prim.core === true ? 1 : 0));
     }
     for (const eye of scene.eyes) {
@@ -326,7 +352,8 @@ export function paintPhoto(
   bold: number,
   flat: boolean,
 ): Painting {
-  const scene = buildPhoto(species, rig, tint);
+  const built = buildPhoto(species, rig, tint);
+  const scene = built.edge ? { ...built, shade: 0.35 + 0.65 * bold } : built;
   const label = toScreen(scene.label, scene.yaw);
   const glyphScale = 1 + 0.18 * bold;
   const painting = {
@@ -350,7 +377,7 @@ export function paintPhoto(
       ops: [...blurred(scene, false), ...flatPhoto(scene), ...front],
     };
   }
-  const overlay = [...blurred(scene, true), ...whiskers(scene), ...carried];
+  const overlay = [...blurred(scene, true), ...mouth(scene), ...whiskers(scene), ...carried];
   const shadow = contactShadow(scene);
   return {
     ...painting,

@@ -80,10 +80,28 @@ export function groundSpeed(
     // The body tips toward its travel, so climbing strides like walking.
     distance += Math.hypot(to.x - from.x, to.y - from.y);
   }
-  // While frames keep arriving, measure between them; once they stop, the
-  // elapsed time grows and the speed decays.
+  return distance / recentSeconds(first, last, nowMs);
+}
+
+// The net velocity over the recent samples, for what trails behind the body.
+export function groundVelocity(
+  samples: readonly WindowSample[],
+  nowMs: number,
+): Readonly<{ x: number; y: number }> {
+  const first = samples[0];
+  const last = samples.at(-1);
+  if (first === undefined || last === undefined) {
+    return { x: 0, y: 0 };
+  }
+  const seconds = recentSeconds(first, last, nowMs);
+  return { x: (last.x - first.x) / seconds, y: (last.y - first.y) / seconds };
+}
+
+// While frames keep arriving, measure between them; once they stop, the
+// elapsed time grows and the speed decays.
+function recentSeconds(first: WindowSample, last: WindowSample, nowMs: number): number {
   const end = nowMs - last.at < 40 ? last.at : nowMs;
-  return distance / Math.max(0.016, (end - first.at) / 1000);
+  return Math.max(0.016, (end - first.at) / 1000);
 }
 
 // One WebGL context per page and renderer, shared by every stage (browsers cap
@@ -118,6 +136,9 @@ export class CompanionStage {
   private samples: WindowSample[] = [];
   private lastTickMs: number | null = null;
   private lastDrawKey = "";
+  // The coat's lag and the time when last drawn.
+  private drawnFur: readonly number[] = [];
+  private drawnAt = 0;
   private jumped = false;
   // Distance walked along the body, in rig units, for the planted feet.
   private travel = 0;
@@ -225,14 +246,20 @@ export class CompanionStage {
         facing: input.facesRight ? 1 : -1,
       };
     } else {
+      // Also trims the samples to the recent ones the velocity uses.
+      const speed = this.speed(input, nowMs);
+      const units = viewScale(input.width, input.height) * FIT;
+      const velocity = groundVelocity(this.samples, nowMs);
       this.lastRig = this.animator.step(
         {
           motion: input.motion,
-          speed: this.speed(input, nowMs),
+          speed,
           travel: this.travel,
           facesRight: input.facesRight,
           startled: input.startled,
           jumped: this.jumped,
+          velocity: { x: velocity.x / units, y: velocity.y / units },
+          pitch: input.pitch ?? 0,
         },
         elapsed,
       );
@@ -289,14 +316,23 @@ export class CompanionStage {
       ],
       layer === undefined
         ? undefined
-        : (_key, value: unknown) =>
-            typeof value === "number" && Math.abs(value) < 1e4
-              ? Math.round(value * 25) / 25
-              : value,
+        : (name, value: unknown) =>
+            // The coat's lag is weighed separately below.
+            name === "sway"
+              ? undefined
+              : typeof value === "number" && Math.abs(value) < 1e4
+                ? Math.round(value * 25) / 25
+                : value,
     );
-    if (key === this.lastDrawKey) {
+    // The coat alone redraws when its tips move much, else at most ten times a
+    // second, so the idle breeze stays cheap.
+    const fur = [...rig.fur.trail.flat(), ...rig.fur.tail];
+    const moved = fur.reduce((most, bend, i) => Math.max(most, Math.abs(bend - (this.drawnFur[i] ?? 0))), 0);
+    if (key === this.lastDrawKey && (moved < 0.05 || (moved < 0.1 && rig.timeSec - this.drawnAt < 0.099))) {
       return;
     }
+    this.drawnFur = fur;
+    this.drawnAt = rig.timeSec;
     this.lastDrawKey = key;
     let raster: HTMLCanvasElement | null = null;
     // Small renders are supersampled for clean edges, large ones are not.
@@ -436,6 +472,9 @@ export function drawGlyphs(
 ): void {
   // The label, its outline and its glow all shrink with the fit.
   const fit = painting.labelScale ?? 1;
+  if (fit <= 0) {
+    return;
+  }
   for (const { text, opacity } of input.glyphs) {
     if (text === "" || opacity <= 0) {
       continue;

@@ -8,7 +8,8 @@ The classic Cat is the default; its seated idle art is synchronized from
 Deskflow v2.0.32 and its walk and gallop are Followmeow's own drawing. The Cat
 and ten original companions can also be drawn by a local procedural rig in
 anime/manga, claymation, sci-fi hologram, watercolor, oil painting or
-realistic 3D styles, and the Cat as a textured 3D model; Copilot has its own
+realistic 3D styles, and the Cat as a textured 3D model; in the Realistic and
+3D Cat styles it is a long-haired Maine Coon. Copilot has its own
 art. No Deskflow native runtime is loaded, and the only third-party artwork is
 the 3D Cat's CC BY 4.0 model. The Release app icon uses an original 1024 x 1024
 metaphysical cat/orbit composition; source and license provenance are preserved
@@ -63,14 +64,16 @@ torso, off the head, paws, tail, clipboard props and background
 (`src/domain/label-fit.ts`). Upper legs, necks and folded wings count as torso.
 The letter keeps its usual size where there is room and shrinks where there is
 not: small Realistic animals and the 3D Cat get small letters, and a turn seen
-head-on can hide it for an instant.
+head-on can hide it for an instant. Long hair is not torso: the letter keeps to
+the body beneath it.
 
 ## Controls
 
 The menu bar / system tray icon renders the selected companion at `@1x` and
 `@2x` DPI. The classic Cat retains its unified ground-anchored frame and
 lookback/turn/pose transitions; rigged companions reuse their overlay rig and
-animation style, drawn flat at icon size. Use the tray icon to:
+animation style, drawn flat at icon size, and a white Realistic or 3D Cat gets a
+thin grey rim so it shows on a light menu bar. Use the tray icon to:
 
 - enable or disable the cat;
 - open `Gallery…` to see every look as a thumbnail and click one to apply it: the classic Cat (default, first), Copilot, and every companion in every animation style. The current look is marked; hovered, focused and current tiles walk (still under Reduce motion); arrow keys move between tiles;
@@ -80,7 +83,7 @@ animation style, drawn flat at icon size. Use the tray icon to:
 - choose automatic or manual torso labeling;
 - choose follow speed;
 - choose Cat size (50%, 75%, 100%, 125%, or 150%; default 50%);
-- choose Cat color (Auto 한/A, Snow White, Cheese Ginger, Russian Blue, Cream Latte, Sakura Peach, Lavender Mist, Sage Mint, or Midnight Black);
+- choose Cat color (Auto 한/A, Snow White, Cheese Ginger, Russian Blue, Cream Latte, Sakura Peach, Lavender Mist, Sage Mint, or Midnight Black); on Auto the long-haired Realistic and 3D Cats are white, and the 3D Cat stays white with any choice;
 - choose opacity (50%, 75%, 90%, or 100%);
 - choose cursor distance (Close, Normal, or Far);
 - choose cursor position (Auto trail or one of four corners);
@@ -136,11 +139,16 @@ It turns round (280 ms) only for sideways movement that lasts. Cursor distance
 uses Close 4 DIP, Normal 7 DIP, and Far 10 DIP. When a fast reversal grazes that
 gap, a visible companion steps up to 10 DIP aside instead of hiding.
 
+Every Cat carries its tail low behind with a curled tip, curving aside head-on;
+it trails when the Cat speeds up, swings on past when it stops, lags through
+turns and tipping, sways at rest and wraps round when sat
+(`src/domain/tail-motion.ts`).
+
 The classic Cat keeps Deskflow's rear-facing seated idle artwork, its
 6.2-second lookback/tail cycle, reversible 320 ms pose transition, and 300 ms
 source-change startle. Its walk and gallop are drawn from a jointed skeleton
 (`src/domain/cat-gait.ts`): a lateral-sequence walk with curled paws, rolling
-shoulders and hips and a swaying tail at up to 2.4 cycles per second, and a
+shoulders and hips at up to 2.4 cycles per second, and a
 gallop with stretched and gathered suspension at up to 3.2, both slowing with
 the Cat. Stopping sits the drawn Cat down before it turns away into the rear
 view. The pursuit speed outruns what these short legs can cover, so planted
@@ -148,8 +156,8 @@ paws still glide a little. Latin and Korean body colors remain distinct. `A` and
 `한` are SVG text fitted and clipped to the Cat's trunk, at most 8 x 7 units;
 the glyph stays upright while the body mirrors and tips. At 50% the complete
 overlay is 33 x 31 DIP with Deskflow's 1.1 source scale. The rigged Cat keeps
-the 한/A coat colour, the startle and the clipboard props, and sits down when it
-rests.
+the 한/A coat colour (the long-haired Realistic and 3D Cats are white instead),
+the startle and the clipboard props, and sits down when it rests.
 
 Reduced Motion selects exact endpoints and disables lookback, tail, transition
 micro motion, startle, and halo. Rigged companions also settle into a fixed
@@ -187,16 +195,27 @@ canvas in the overlay, with no sprite sheets, images or third-party artwork
   `photo-kit.ts`) posed by the same rig, so feet stay planted and turns are
   real 3D turns. `src/renderer/photo-renderer.ts` ray marches the model in
   WebGL2 with fur, feathers, scales, brushed metal or translucent gel, glassy
-  eyes, soft shadows and fuzzy outlines. No textures or external assets; where
-  WebGL2 is unavailable the anime rig is drawn instead. It is a real-time
-  rendering, not a photograph.
+  eyes, soft shadows and fuzzy outlines. The Cat is a long-haired Maine Coon:
+  groomed strands rooted on its shapes (`photo-strands.ts`,
+  `src/renderer/photo-strand-pass.ts`) take the coat's colour and markings, so
+  it stays white, with a silky sheen, on Auto and follows a chosen coat colour.
+  No textures or external assets; where WebGL2 is unavailable the anime rig is
+  drawn instead. It is a real-time rendering, not a photograph.
 - The 3D Cat style (Cat only) draws a rigged, textured model:
   "Cat named Maggie" by ChamberSu1996 (CC BY 4.0, see
   `artwork/source/maggie-cat/`). `src/domain/model-cat-pose.ts` poses its
   skeleton from the same rig (the artist's walk, a procedural gallop, sit and
-  paw-washing) and `src/renderer/model-cat-renderer.ts` draws it with fur
-  layers in WebGL2. The ~2 MB asset is loaded only when the style is used; its
-  coat does not follow the coat colour setting.
+  paw-washing) and `src/renderer/model-cat-renderer.ts` draws it as a long-haired
+  white Maine Coon in WebGL2: 20,000 strands rooted on the skin
+  (`model-cat-strands.ts`) lie flat the way the hair grows, in long groomed
+  locks with a silky sheen and short on the face and legs, with drawn eyes and
+  nose. The ~0.9 MB asset is loaded only when the style is used; its coat stays
+  white whatever the coat colour setting.
+
+In both long-haired styles the hair tips trail when the Cat speeds off, swing
+past and settle when it brakes, follow turns, tilts and the tail, and stir
+gently at rest (`src/domain/fur-motion.ts`). The strands are grown from a fixed
+seed when the style first draws.
 
 The renderer runs its own animation loop only while one of these companions is
 visible; idle redraws are limited to about 25 per second.

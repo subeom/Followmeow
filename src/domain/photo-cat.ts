@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 //
-// The realistic Cat: a British Shorthair tabby with digitigrade legs, shoulder
-// and hip weight shifts, a sit, a gallop, a startled arch and a bushy tail.
+// The realistic Cat: a long-haired tabby Maine Coon with lynx-tipped ears, a
+// ruff, shaggy britches and a plume tail, on digitigrade legs, with shoulder
+// and hip weight shifts, a sit, a gallop and a startled arch.
 
 import { GROUND_Y, type Rig } from "./companion-motion";
 import { footOf, gaitBob, legLoad, walkWeight } from "./companion-species";
+import { sampleFur } from "./fur-motion";
 import { mix } from "./paint-common";
+import { resamplePath, tailAngle, tailPointsInside } from "./tail-motion";
 import {
   add,
   ball,
@@ -38,13 +41,25 @@ const COS_BASE_YAW = Math.cos(0.26);
 // far, hind near, front near. Offsets only, so planted paws never slide.
 const PAW_OFFSET = [0.6, 0.6, -0.4, -0.4] as const;
 
-// A coat tint as a believable tabby: white cats get a silver saddle, pastels
-// are muted and dark coats keep their markings subtle.
+// The Maine Coon's plume: segment lengths and the radii of its core.
+const TAIL_LENGTHS = [1.6, 1.65, 1.7, 1.7, 1.65, 1.6, 1.5];
+const TAIL_RADII = [1.1, 1.4, 1.65, 1.8, 1.8, 1.65, 1.4, 1.05];
+
+export function isWhiteCoat(tint: string): boolean {
+  return [1, 3, 5].every((i) => Number.parseInt(tint.slice(i, i + 2), 16) >= 235);
+}
+
+// A coat tint as a believable tabby: a white coat shows only faint markings,
+// pale cats get a silver saddle, pastels are muted and dark coats keep their
+// markings subtle.
 export function photoCoat(tint: string): Readonly<{
   coat: string;
   pale: string;
   stripe: string;
 }> {
+  if (isWhiteCoat(tint)) {
+    return { coat: "#f3f3f4", pale: "#f9f9f9", stripe: "#e9e9ec" };
+  }
   const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(tint.slice(i, i + 2), 16));
   const light = (0.2126 * r! + 0.7152 * g! + 0.0722 * b!) / 255;
   if (light > 0.85) {
@@ -67,6 +82,18 @@ export function photoCoat(tint: string): Readonly<{
     pale: mix(tint, "#cfc8c0", 0.55),
     stripe: mix(tint, "#08060a", 0.55),
   };
+}
+
+// The coat's tips lagging behind the body, in hair lengths: later the further
+// back from the head, and the plume also trails its own swinging.
+function swayed(prims: PhotoPrimitive[], rig: Rig, headX: number): PhotoPrimitive[] {
+  return prims.map((prim) => {
+    if ((prim.fur ?? 0) === 0) return prim;
+    const back = (headX - (prim.a[0] + prim.b[0]) / 2) / 16;
+    const [x, y, z] = sampleFur(rig.fur, back);
+    const plume = prim.marks === MARKS.tabbyTail ? 1 : 0;
+    return { ...prim, sway: [x, -(y + plume * rig.fur.tail[1]), z + plume * rig.fur.tail[2]] };
+  });
 }
 
 export function buildCat(rig: Rig, tint: string | null): PhotoModel {
@@ -134,69 +161,71 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
     0.08 - rig.look * 0.12 + Math.sin(rig.phase * Math.PI * 4 - 1) * 0.04 * move + run * 0.1,
   );
 
-  const torso = { marks: MARKS.tabbyTorso };
-  const skull = { marks: MARKS.tabbyHead };
+  const coatTint = tint ?? "#f7f5f2";
+  const whiteCoat = isWhiteCoat(coatTint);
+  // Hair lies back along the trunk, down the ruff and out from the nose.
+  const back: Vec3 = [-1, 0.45, 0];
+  const down: Vec3 = [-0.3, 1, 0];
+  const torso = { marks: MARKS.tabbyTorso, fur: 0.68, flow: back };
+  const skull = { marks: MARKS.tabbyHead, fur: 0.38, flow: "nose" as const };
   const pale = { slot: SLOT.pale };
   const prims: PhotoPrimitive[] = [
     cone(hip, middle, mixNumber(3.2, 3.5, sit) + breath, 3.3 + breath, { ...torso, blend: 1.2, core: true }),
     cone(middle, chest, 3.3 + breath, 3.45 + breath, { ...torso, blend: 1.2, core: true }),
     ball(add(hip, [-0.6, -0.1, 0]), mixNumber(2.95, 3.6, sit), { ...torso, blend: 1.4, core: true }),
-    ball(add(chest, [0.9, 0.85, 0]), 2.85, { ...pale, blend: 1.5, core: true }),
-    cone(add(chest, [0.8, -1.3, 0]), inFrame(head, -1.1, -1.4, 0), 2.85, 2.55, { ...torso, blend: 1.3, joined: true }),
+    ball(add(chest, [0.9, 0.85, 0]), 2.85, { ...pale, blend: 1.5, core: true, fur: 0.7, flow: down }),
+    cone(add(chest, [0.8, -1.3, 0]), inFrame(head, -1.1, -1.4, 0), 2.85, 2.55, { ...torso, blend: 1.3, joined: true, fur: 0.8, flow: down }),
+    // The ruff: a long pale bib down the chest and chops under the cheeks.
+    cone(add(chest, [1.55, 0.5, 0]), inFrame(head, -0.05, -2.55, 0), 2.5, 2.05, { ...pale, blend: 1.5, joined: true, fur: 1.1, flow: down }),
+    ...([-1, 1] as const).map((side) =>
+      ball(inFrame(head, -0.15, -1.75, side * 2.7), 1.6, { ...skull, blend: 1.1, fur: 0.85 }),
+    ),
     // Head: skull, cheeks, muzzle, bridge, nose and mouth.
     ball(head.origin, 3.85, { ...skull, blend: 0.9 }),
-    ball(inFrame(head, 0.9, -1.25, 1.95), 1.95, { ...skull, blend: 0.9 }),
-    ball(inFrame(head, 0.9, -1.25, -1.95), 1.95, { ...skull, blend: 0.9 }),
+    ball(inFrame(head, 0.9, -1.25, 1.95), 1.95, { ...skull, blend: 0.9, fur: 0.45 }),
+    ball(inFrame(head, 0.9, -1.25, -1.95), 1.95, { ...skull, blend: 0.9, fur: 0.45 }),
     ball(inFrame(head, 2.95, -1.25, 0.6), 1.08, { ...pale, blend: 0.55 }),
     ball(inFrame(head, 2.95, -1.25, -0.6), 1.08, { ...pale, blend: 0.55 }),
     ball(inFrame(head, 2.55, -2.25, 0), 0.78, { ...pale, blend: 0.6 }),
     cone(inFrame(head, 2.45, 0.45, 0), inFrame(head, 3.55, -0.35, 0), 1.0, 0.6, { ...skull, blend: 0.8 }),
-    cone(inFrame(head, 3.93, -0.5, -0.32), inFrame(head, 3.93, -0.5, 0.32), 0.22, 0.22, {
+    cone(inFrame(head, 3.93, -0.52, -0.27), inFrame(head, 3.93, -0.52, 0.27), 0.19, 0.19, {
       surface: SURFACE.keratin, slot: SLOT.pink, blend: 0.1,
     }),
-    cone(inFrame(head, 3.99, -0.5, 0), inFrame(head, 4.05, -0.82, 0), 0.24, 0.14, {
+    cone(inFrame(head, 3.99, -0.52, 0), inFrame(head, 4.05, -0.8, 0), 0.2, 0.12, {
       surface: SURFACE.keratin, slot: SLOT.pink, blend: 0.12,
     }),
-    ...[
-      [[4.03, -0.92, 0], [4.0, -1.38, 0]],
-      [[4.0, -1.38, 0], [3.72, -1.62, 0.5]],
-      [[4.0, -1.38, 0], [3.72, -1.62, -0.5]],
-    ].map(([from, to]) =>
-      cone(
-        inFrame(head, from![0]!, from![1]!, from![2]!),
-        inFrame(head, to![0]!, to![1]!, to![2]!),
-        0.035,
-        0.03,
-        { surface: SURFACE.matte, slot: SLOT.dark },
-      ),
-    ),
   ];
 
   // Ears flatten back when startled or running; the near one flicks.
   for (const side of [-1, 1] as const) {
     const back = startle * 1.3 + run * 0.6 + (side > 0 ? rig.twitch * 0.45 : 0) - rig.dragX * 0.08;
     const drop = back * 0.55;
+    const point = inFrame(head, -0.55 - back, 4.85 - drop, side * 2.8);
     prims.push(
       flattened(
-        cone(inFrame(head, -0.5, 2.5, side * 2.15), inFrame(head, -0.55 - back, 5.0 - drop, side * 2.8), 1.55, 0.25, {
+        cone(inFrame(head, -0.5, 2.5, side * 2.15), point, 1.6, 0.3, {
           ...skull, blend: 0.5,
         }),
         SHAPE.flatHead,
         0.55,
       ),
       flattened(
-        cone(inFrame(head, 0.15, 2.85, side * 2.2), inFrame(head, 0.02 - back, 4.45 - drop, side * 2.65), 0.95, 0.1, {
+        cone(inFrame(head, 0.15, 2.85, side * 2.2), inFrame(head, 0.02 - back, 4.3 - drop, side * 2.62), 0.9, 0.1, {
           surface: SURFACE.skin, slot: SLOT.pink,
         }),
         SHAPE.flatHead,
         0.35,
       ),
+      // The lynx tuft standing off the tip.
+      cone(point, inFrame(head, -0.8 - back * 1.1, 5.7 - drop * 1.1, side * 3.0), 0.3, 0.05, {
+        slot: whiteCoat ? SLOT.stripe : SLOT.dark, blend: 0.2, fur: 0.25,
+      }),
     );
   }
 
   const wide = rig.startledAgo < 0.6;
-  const eyes = pair(head, 2.68, 0.3, 1.55, {
-    radius: 1.25,
+  const eyes = pair(head, 2.85, 0.3, 1.5, {
+    radius: 0.9,
     open: eyeOpen(
       rig.blink,
       rig.stoppedAgo < 0.9 && rig.moveWeight < 0.5,
@@ -216,7 +245,8 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
   );
 
   // Legs: digitigrade, with elbows bending back and knees forward.
-  const limb = { marks: MARKS.tabbyLimb };
+  const limb = { marks: MARKS.tabbyLimb, fur: 0.55 };
+  const paws = { ...pale, fur: 0.3 };
   let pawSum = 0;
   for (let i = 0; i < 4; i += 1) {
     const foot = footOf("cat", rig, i);
@@ -228,52 +258,76 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
     const paw: Vec3 = [pawX, foot.y - 0.82, side * (front ? 1.75 : 2)];
     if (front) {
       const shoulder = add(chest, [0.45, mixNumber(0.95, 1.7, sit), side * 2]);
-      prims.push(...foreLeg(shoulder, paw, lifted, 1, [3.15, 3], limb, pale));
+      prims.push(...foreLeg(shoulder, paw, lifted, 1, [3.15, 3], limb, paws));
     } else {
       const root = add(hip, [-0.2, 0.1, side * 2]);
       const standHock = add(paw, [-1.35 - 0.45 * lifted, -2.05 + 0.4 * lifted, 0]);
       const hock = lerp(standHock, add(paw, [-2.6, -0.25, 0]), sit);
       const knee = lerp(joint(root, hock, 3.45, 3.25, 1), add(paw, [1.5, -2.85, 0]), sit);
       prims.push(
-        ...hindLeg(root, paw, knee, hock, lifted, 1, mixNumber(2.35, 2.75, sit), limb, pale),
+        ...hindLeg(root, paw, knee, hock, lifted, 1, mixNumber(2.35, 2.75, sit), limb, paws),
       );
     }
   }
+  // Shaggy britches behind the thighs.
+  for (const side of [-1, 1] as const) {
+    prims.push(
+      ball(add(hip, [-1.7, mixNumber(1.5, 1.2, sit), side * 1.6]), 1.7, {
+        marks: MARKS.tabbyLimb, blend: 1.2, joined: true, fur: 1.05, flow: down,
+      }),
+    );
+  }
 
-  // Tail: an upright curve walking, streaming at a run, wrapped round when
-  // sitting, bolt upright and bushy when startled.
+  // The plume tail, carried low and curled, lagging and swaying behind, bowed
+  // to one side so head-on it never stands as a rod. Sitting, it wraps round;
+  // startled, it arches and puffs out.
   const tailBase = add(hip, [mixNumber(-2.4, -1.6, sit), mixNumber(-1.3, 1.8, sit), 0]);
   const sway = Math.sin(time * 1.7) * (1 - move * 0.5);
-  const swing = Math.sin(rig.phase * Math.PI * 2 - 1.2) * move;
-  const standing: Vec3[] = [[0, 0, 0], [-2.3, -1.1, 0], [-3.55, -3.7, 0], [-3.3, -6.5, 0], [-1.9, -7.9, 0]];
-  const running: Vec3[] = [[0, 0, 0], [-2.3, -0.7, 0], [-4.5, -1.3, 0], [-6.4, -2.4, 0], [-7.3, -3.9, 0]];
-  const upright: Vec3[] = [[0, 0, 0], [-1.1, -2.6, 0], [-1.4, -5.2, 0], [-1.1, -7.7, 0], [-0.4, -9.6, 0]];
   const flick = rig.twitch * 1.3;
-  const seated: Vec3[] = [
-    [tailBase[0], tailBase[1], 0.3 * nearSide],
-    [7.2, 25, 1.4 * nearSide],
-    [9.6, 25.3, 3.2 * nearSide],
-    [13.6, 25.3, 3.9 * nearSide],
-    [17 + sway * 0.3, 24.8 - flick - Math.max(0, sway) * 0.4, 3.5 * nearSide],
-  ];
-  const tail = standing.map((offset, i) => {
-    const t = i / 4;
-    const moving = lerp(offset, running[i]!, run);
-    const posed = add(tailBase, lerp(moving, upright[i]!, startle));
-    const loose: Vec3 = [
-      posed[0] + rig.dragX * 0.4 * t + sway * 0.35 * t,
-      posed[1] + swing * 0.5 * t - rig.dragY * 0.35 * t - (i === 4 ? flick * 0.6 : 0),
-      posed[2] + (sway * 0.9 + swing * 0.5) * t,
-    ];
-    return lerp(loose, seated[i]!, sit);
+  const carried = tailAngle(rig);
+  // Head-on, the tip curls over and down, so it never reads as a straight blade.
+  const hook = 1.2 * (1 - Math.abs(nearSide));
+  const standing = tailPointsInside(
+    [tailBase[0], tailBase[1], tailBase[2]],
+    TAIL_LENGTHS,
+    (s) => {
+      const angle = carried(s);
+      return { lift: angle.lift + 0.45 * flick * s * s + hook * s * s * s, swing: angle.swing };
+    },
+    3.6,
+  );
+  const seated = resamplePath(
+    [
+      [tailBase[0], tailBase[1], 0.3 * nearSide],
+      [7.2, 24.1, 1.6 * nearSide],
+      [9.6, 24.4, 3.4 * nearSide],
+      [13.6, 24.4, 4.1 * nearSide],
+      [17 + sway * 0.3, 23.9 - flick - Math.max(0, sway) * 0.4, 3.7 * nearSide],
+    ],
+    TAIL_LENGTHS.length,
+  ).map(([x, y, z]): Vec3 => [x!, y!, z!]);
+  const wrapped = sit * (1 - startle);
+  // Head-on it curves further aside, to show beside the head.
+  const bow = 3 + 4 * (1 - Math.abs(nearSide));
+  // Sitting down it drops behind first, then wraps forward, clear of the body.
+  const drop = Math.sqrt(wrapped);
+  const curl = wrapped * wrapped;
+  const tail = standing.map(([x, y, z], i) => {
+    const t = i / TAIL_LENGTHS.length;
+    const [sx, sy, sz] = seated[i]!;
+    return [
+      mixNumber(x, sx, curl),
+      mixNumber(y, sy, drop),
+      mixNumber(z + bow * t * t, sz, curl),
+    ] as Vec3;
   });
-  const bush = 1 + startle * 0.8;
-  const radii = [1.2, 1.18, 1.12, 1.02, 0.82];
-  for (let i = 0; i < 4; i += 1) {
+  const puff = (1 + startle * 0.45) * (1 - 0.25 * wrapped);
+  for (let i = 0; i < TAIL_LENGTHS.length; i += 1) {
     prims.push(
-      cone(tail[i]!, tail[i + 1]!, radii[i]! * bush, radii[i + 1]! * bush, {
+      cone(tail[i]!, tail[i + 1]!, TAIL_RADII[i]! * puff, TAIL_RADII[i + 1]! * puff, {
         marks: MARKS.tabbyTail,
-        blend: i === 0 ? 0.9 : 0.35,
+        blend: i === 0 ? 0.9 : 0.5,
+        fur: 1.15,
       }),
     );
   }
@@ -285,19 +339,28 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
     mixNumber(0.7, 1.3, sit) + headOn * 3,
     3.2 * nearSide,
   ]);
-  const { coat, pale: white, stripe } = photoCoat(tint ?? "#f2f3f5");
+  const { coat, pale: white, stripe } = photoCoat(coatTint);
   return {
-    prims,
+    prims: swayed(prims, rig, headAt[0]),
     eyes,
     whiskers,
+    // The philtrum and the two curves of the mouth, drawn on the muzzle.
+    mouth: ([
+      [[4.1, -0.88, 0], [4.12, -1.02, 0], [4.12, -1.18, 0]],
+      [[4.12, -1.18, 0], [4.1, -1.38, 0.26], [3.92, -1.3, 0.55]],
+      [[4.12, -1.18, 0], [4.1, -1.38, -0.26], [3.92, -1.3, -0.55]],
+    ] as const).map((line) => line.map(([f, u, s]) => inFrame(head, f, u, s))),
     head: { origin: head.origin, forward: head.forward, up: head.up },
     hip,
     tailBase,
-    colors: [coat, white, stripe, "#6b5a4e", "#2a1c18", "#b8676c", "#e3a526"],
-    fuzz: 0.3,
+    colors: [coat, white, stripe, "#6b5a4e", "#2a1c18", whiteCoat ? "#d2898f" : "#b8676c", "#e3a526"],
+    // The long hair drawn over the body makes its own fringe.
+    fuzz: 0.08,
     label,
     under: coat,
     gel: 1,
+    edge: whiteCoat ? 1 : 0,
+    muzzle: inFrame(head, 4.0, -0.75, 0),
     anchors: {
       mouth: inFrame(head, 4.3, -1.4, 0),
       face: inFrame(head, 3.8, 0.5, 0),

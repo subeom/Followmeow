@@ -25,6 +25,7 @@ import {
   type Vertex,
 } from "./companion-parts";
 import { footOf } from "./companion-species";
+import { tailAngle, tailPointsInside } from "./tail-motion";
 
 type Point3 = readonly [x: number, y: number, z: number];
 type Joint3 = readonly [x: number, y: number, z: number, r: number];
@@ -291,12 +292,23 @@ const cat: Model = (table, rig) => {
   const feet = [0, 1, 2, 3].map((i) => footOf("cat", rig, i));
   const head: Point3 = [20.4, 11.8, 0];
   const [hx, hy] = head;
-  table.tube("main", [
-    [8, 18.4, -1, 1.4],
-    [5.4, 15.6, -3, 1.3],
-    [4.6, 11.6, -4.4, 1.2],
-    [6.2, 8.4, -5, 0.9],
-  ]);
+  // Behind the far hip, curving out to the far side so head-on it shows beside
+  // the body instead of standing up behind it.
+  const carried = tailAngle(rig);
+  const chain = tailPointsInside(
+    [8, 18.4, -1],
+    [1.8, 1.8, 1.8, 1.8, 1.8, 1.8],
+    (s) => {
+      const angle = carried(s);
+      return { lift: angle.lift, swing: -angle.swing };
+    },
+    2.4,
+  );
+  const radii = [1.4, 1.35, 1.28, 1.2, 1.1, 1, 0.9];
+  table.tube(
+    "main",
+    chain.map(([x, y, z], i) => [x, y, z - 4.4 * (i / 6) ** 2, radii[i]!]),
+  );
   const hind = table.hindZ(2.4);
   table.leg(table.sideRole(-1), [10, 20, -hind], feet[0]!, -hind, 1.05, 0.7);
   table.leg(table.sideRole(-1), [17, 20, -2.6], feet[1]!, -2.6, 1, 0.7);
@@ -342,7 +354,7 @@ const cat: Model = (table, rig) => {
   return {
     label: table.at([17, 19.9, 0]),
     crown: table.at([hx, hy - 7, 0]),
-    tail: table.at([6, 9, -5]),
+    tail: table.at([chain.at(-1)![0], chain.at(-1)![1], chain.at(-1)![2] - 4.4]),
     anchors: {
       mouth: table.at([hx + 6, hy + 3, 0]),
       face: table.at([hx + 4, hy - 0.6, 0]),

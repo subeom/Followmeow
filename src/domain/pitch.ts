@@ -98,10 +98,10 @@ export type PitchFit = Readonly<{ shrink: number; x: number; y: number }>;
 export const PITCH_FITS: Readonly<
   Record<PitchLook, Readonly<{ up: PitchFit; down: PitchFit }>>
 > = {
-  classic: { up: fit(0.09, 0.7, 0.5), down: fit(0.03, -1.9, -1.7) },
+  classic: { up: fit(0.12, 1.1, 0), down: fit(0.12, -0.4, -0.6) },
   // Copilot keeps its squares in view itself.
   copilot: { up: fit(0, 0, 0), down: fit(0, 0, 0) },
-  cat: { up: fit(0.11, 0, -1.9), down: fit(0.08, 0, -1.3) },
+  cat: { up: fit(0.11, 0, -1.9), down: fit(0.07, -0.1, -2.6) },
   fox: { up: fit(0.1, 0, -1.8), down: fit(0.05, 0.6, -1.4) },
   bunny: { up: fit(0.11, 0, -2), down: fit(0.02, 1.2, -0.7) },
   penguin: { up: fit(0, 0, -1), down: fit(0, 0, -0.2) },

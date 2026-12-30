@@ -7,6 +7,14 @@
 // the same way, so stroking first and filling on top leaves one clean outline.
 
 import type { CatArtwork, CatPathCommand, CatRect } from "./cat-artwork";
+import {
+  keepTailInside,
+  resamplePath,
+  STILL_TAIL,
+  tailAngle,
+  tailPoints,
+  type TailSway,
+} from "./tail-motion";
 
 type Vec = readonly [x: number, y: number];
 type Corner = readonly [x: number, y: number, sharp?: 1];
@@ -28,9 +36,26 @@ export type CatSkeleton = Readonly<{
   withers: number;
   head: Vec;
   earsBack: number;
-  tail: readonly [Vec, Vec, Vec, Vec];
+  // Base to tip.
+  tail: readonly Vec[];
   feet: readonly [CatFoot, CatFoot, CatFoot, CatFoot];
 }>;
+
+// Segment lengths of the tail, base to tip.
+const TAIL = [1.75, 1.75, 1.75, 1.75, 1.75, 1.75];
+
+// How the live tail is carried: running or walking, with its lag and sway.
+export type CatTailPose = Readonly<{ runWeight: number; tail: TailSway }>;
+
+// The shared carriage from a base on the rump, in the art's y-up coordinates.
+// The classic window is snug, so its tail's lag stays gentle.
+const CLASSIC_LAG = 0.35;
+
+function carriedTail(base: Vec, pose: CatTailPose): Vec[] {
+  const lift = pose.tail.lift.map((v) => CLASSIC_LAG * Math.tanh(v / CLASSIC_LAG));
+  const angle = tailAngle({ moveWeight: 1, startledAgo: 99, ...pose, tail: { ...pose.tail, lift } });
+  return tailPoints([base[0], -base[1], 0], TAIL, angle).map(([x, y]) => [keepTailInside(x, 3.2), -y]);
+}
 
 const GROUND = 4.3;
 const TAU = Math.PI * 2;
@@ -130,7 +155,6 @@ function walkSkeleton(phase: number): CatSkeleton {
   const hip: Vec = [10.4, 12.4 + hipBob];
   const shoulder: Vec = [19.2, 12 + shoulderBob];
   const sway = Math.sin(TAU * phase);
-  const lag = Math.sin(TAU * phase - 0.9);
   const base: Vec = [hip[0] - 2.1, hip[1] + 3];
   return {
     hip,
@@ -139,12 +163,7 @@ function walkSkeleton(phase: number): CatSkeleton {
     withers: 0.65 * blade,
     head: [23 + 0.2 * Math.sin(2 * TAU * phase), 18.8 - 0.28 * Math.cos(2 * TAU * (phase - 0.2))],
     earsBack: 0,
-    tail: [
-      base,
-      [base[0] - 3.1, base[1] + 0.1 + 0.3 * sway],
-      [base[0] - 4.4 + 0.5 * sway, base[1] + 3.3],
-      [base[0] - 3.3 + 1.3 * lag, base[1] + 6.4 + 0.45 * Math.sin(2 * TAU * phase)],
-    ],
+    tail: carriedTail([base[0], base[1] + 0.2 * sway], { runWeight: 0, tail: STILL_TAIL }),
     feet: [0, 1, 2, 3].map((i) => footAt(gait, i, phase)) as unknown as CatSkeleton["feet"],
   };
 }
@@ -167,12 +186,7 @@ function runSkeleton(phase: number): CatSkeleton {
     withers: 0.3,
     head: [23.3 + 0.5 * stretch, 17.4 + lift * 0.6],
     earsBack: 1,
-    tail: [
-      base,
-      [base[0] - 2.4, base[1] + 0.7],
-      [base[0] - 4.4, base[1] + 1 + 0.9 * whip],
-      [base[0] - 5.9, base[1] + 2.2 + 1.5 * whip],
-    ],
+    tail: carriedTail([base[0], base[1] + 0.3 * whip], { runWeight: 1, tail: STILL_TAIL }),
     feet: [0, 1, 2, 3].map((i) => footAt(gait, i, phase)) as unknown as CatSkeleton["feet"],
   };
 }
@@ -196,12 +210,17 @@ export function seatedCatSkeleton(): CatSkeleton {
     withers: 0.2,
     head: [21, 17.6],
     earsBack: 0,
-    tail: [
-      base,
-      [base[0] - 2.4, GROUND + 0.8],
-      [base[0] - 5, GROUND + 1.3],
-      [base[0] - 5.4, GROUND + 4],
-    ],
+    // Along the floor and curled up at the tip.
+    tail: resamplePath(
+      bezier(
+        base,
+        [base[0] - 2.4, GROUND + 0.8],
+        [base[0] - 5, GROUND + 1.3],
+        [base[0] - 5.4, GROUND + 4],
+        12,
+      ),
+      TAIL.length,
+    ).map(([x, y]): Vec => [x!, y!]),
     feet: [hind(13), front(18.4), hind(14), front(19.4)],
   };
 }
@@ -370,18 +389,36 @@ function hindLeg(hip: Vec, foot: CatFoot): CatPathCommand[] {
   ];
 }
 
-function tailOutline(tail: CatSkeleton["tail"]): CatPathCommand[] {
-  const [a, b, c, d] = tail;
-  const point = (t: number): Vec => {
+function bezier(a: Vec, b: Vec, c: Vec, d: Vec, pieces: number): Vec[] {
+  return Array.from({ length: pieces + 1 }, (_unused, i) => {
+    const t = i / pieces;
     const s = 1 - t;
     return [
       s * s * s * a[0] + 3 * s * s * t * b[0] + 3 * s * t * t * c[0] + t * t * t * d[0],
       s * s * s * a[1] + 3 * s * s * t * b[1] + 3 * s * t * t * c[1] + t * t * t * d[1],
     ];
+  });
+}
+
+// A smooth (Catmull-Rom) curve through the joints, tapering to the tip.
+function tailOutline(tail: CatSkeleton["tail"]): CatPathCommand[] {
+  const last = tail.length - 1;
+  const at = (i: number): Vec => tail[Math.min(last, Math.max(0, i))]!;
+  const point = (t: number): Vec => {
+    const i = Math.min(last - 1, Math.floor(t * last));
+    const u = t * last - i;
+    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    const k = [
+      -u * u * u + 2 * u * u - u,
+      3 * u * u * u - 5 * u * u + 2,
+      -3 * u * u * u + 4 * u * u + u,
+      u * u * u - u * u,
+    ];
+    return [0, 1].map((c) => (k[0]! * p0[c]! + k[1]! * p1[c]! + k[2]! * p2[c]! + k[3]! * p3[c]!) / 2) as unknown as Vec;
   };
   const radius = (t: number): number => 1.22 - 0.34 * t;
   const commands: CatPathCommand[] = [];
-  const pieces = 9;
+  const pieces = 12;
   for (let i = 0; i < pieces; i += 1) {
     const from = i / pieces;
     const to = (i + 1) / pieces;
@@ -497,8 +534,8 @@ export function drawCatSkeleton(skeleton: CatSkeleton): CatArtwork {
   ]);
   const farHip: Vec = [hx + 0.9, hy + 0.1];
   const farShoulder: Vec = [sx + 0.9, sy + 0.2];
-  const near = [
-    ...tailOutline(skeleton.tail),
+  // Everything near but the tail, so a live tail can be drawn instead.
+  const bodyNear = [
     ...hindLeg(hip, nearHind),
     ...torso,
     ...neck,
@@ -506,6 +543,7 @@ export function drawCatSkeleton(skeleton: CatSkeleton): CatArtwork {
     ...nearEar,
     ...frontLeg(shoulder, nearFront),
   ];
+  const near = [...tailOutline(skeleton.tail), ...bodyNear];
   const far = [
     ...farEar,
     ...hindLeg(farHip, farHind),
@@ -553,6 +591,7 @@ export function drawCatSkeleton(skeleton: CatSkeleton): CatArtwork {
     languageBounds: Object.freeze({ x: labelX - 4.5, y: labelY - 4, width: 9, height: 8 }),
     drawn: Object.freeze({
       detail,
+      bodyNear,
       headBounds: Object.freeze({ x: head[0] - 3.4, y: head[1] - 3.4, width: 7.8, height: 6.8 }),
       torsoBounds: Object.freeze({ x: hx - 2.5, y: 9.4, width: sx + 2.9 - (hx - 2.5), height: sy + 5.25 - 9.4 }),
       frontPawBounds: Object.freeze({ x: nearFront.paw[0] - 1.5, y: nearFront.paw[1] - 0.8, width: 3, height: 2 }),
@@ -571,9 +610,7 @@ export function catGaitArtwork(
   phase: number,
   sit = 0,
 ): CatArtwork {
-  const finite = Number.isFinite(phase) ? phase : 0;
-  const frame = Math.round(frac(finite) * PHASE_STEPS) % PHASE_STEPS;
-  const settle = Math.round(Math.min(1, Math.max(0, sit || 0)) * SIT_STEPS);
+  const { frame, settle } = poseSteps(phase, sit);
   const key = `${gait}:${frame}:${settle}`;
   const cached = cache.get(key);
   if (cached !== undefined) {
@@ -586,4 +623,29 @@ export function catGaitArtwork(
   const artwork = drawCatSkeleton(skeleton);
   cache.set(key, artwork);
   return artwork;
+}
+
+// The tail of the same pose, carried with its live lag and sway.
+export function catGaitTail(
+  gait: CatGait,
+  phase: number,
+  sit: number,
+  pose: CatTailPose,
+): CatPathCommand[] {
+  const { frame, settle } = poseSteps(phase, sit);
+  const skeleton = catGaitSkeleton(gait, frame / PHASE_STEPS);
+  let tail = carriedTail(skeleton.tail[0]!, pose);
+  if (settle > 0) {
+    const seated = seatedCatSkeleton().tail;
+    tail = tail.map((point, i) => mixVec(point, seated[i]!, ease(settle / SIT_STEPS)));
+  }
+  return tailOutline(tail);
+}
+
+function poseSteps(phase: number, sit: number): { frame: number; settle: number } {
+  const finite = Number.isFinite(phase) ? phase : 0;
+  return {
+    frame: Math.round(frac(finite) * PHASE_STEPS) % PHASE_STEPS,
+    settle: Math.round(Math.min(1, Math.max(0, sit || 0)) * SIT_STEPS),
+  };
 }

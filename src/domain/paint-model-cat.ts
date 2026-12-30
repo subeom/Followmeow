@@ -27,6 +27,10 @@ export type ModelCatJob = Readonly<{
   lick: number;
   // Row-major model-to-view rotation.
   view: readonly number[];
+  // The coat's lag trail (8 x 3) and the plume's own trailing (3).
+  fur: Float32Array;
+  // How strongly the white coat is shaded; more when drawn small.
+  shade: number;
   // Changes when the picture would.
   key: number;
 }>;
@@ -68,8 +72,8 @@ function hash(values: Float32Array, extra: readonly number[]): number {
 // lower legs and tail hang from others.
 const TRUNK_JOINTS = /^(spine(\.00[123])?|belly\.C|Breast\.C|pelvis\.|shoulder\.)/;
 const JOINED_JOINTS = /^((thigh|upper_arm)\.|spine\.00[45]$)/;
-// The meshes that can cover the trunk; the fur shells hug the skin.
-const COVERING = ["body", "ears", "whiskers", "tongue"];
+// The meshes that can cover the trunk; the fur around them is not solid.
+const COVERING = ["body", "ears", "whiskers", "tongue", "lynx"];
 
 // What a vertex belongs to.
 const OTHER = 0;
@@ -253,12 +257,15 @@ export function paintModelCat(
           },
           bold,
         );
+  const fur = Float32Array.from([...rig.fur.trail.flat(), ...rig.fur.tail]);
   const raster: ModelCatJob = {
     model: "cat",
     bones,
     sit,
     lick,
     view,
+    fur,
+    shade: 0.35 + 0.65 * bold,
     key: hash(bones, [sit, lick, ...view]),
   };
   const glyphScale = 0.82 + 0.3 * bold;
@@ -269,6 +276,8 @@ export function paintModelCat(
     labelHaloWidth: HALO_WIDTH,
     // The body is slim: a smaller label at large sizes, readable when small.
     glyphScale,
+    // Head-on there is no room below the head; better none than a speck above.
+    labelMinScale: 0.34,
     labelRegion: modelCatRegion(asset, raster, props),
     labelFootprint: labelFootprint(glyphScale, HALO_WIDTH / 2),
     ops: shadow,

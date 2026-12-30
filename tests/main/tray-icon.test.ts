@@ -1031,6 +1031,37 @@ describe("live tray cat icon", () => {
     expect(classifyTrayTransition(states[0]!, states[1]!)).toBe("fade");
   });
 
+  it("rims the white long-haired Cats so they show on a light menu bar", () => {
+    // Share of the silhouette's edge pixels that stand out from a #ececec bar.
+    const darkEdgeShare = (rgba: Buffer, width: number, height: number): number => {
+      const alpha = (x: number, y: number): number =>
+        x < 0 || y < 0 || x >= width || y >= height ? 0 : rgba[(y * width + x) * 4 + 3]!;
+      let edge = 0;
+      let dark = 0;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const cover = alpha(x, y) / 255;
+          const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+          if (cover < 0.5 || beside.every(([dx, dy]) => alpha(x + dx!, y + dy!) >= 32)) {
+            continue;
+          }
+          const i = (y * width + x) * 4;
+          const tone = 0.299 * rgba[i]! + 0.587 * rgba[i + 1]! + 0.114 * rgba[i + 2]!;
+          edge += 1;
+          if (236 - (tone * cover + 236 * (1 - cover)) > 40) dark += 1;
+        }
+      }
+      return dark / edge;
+    };
+
+    for (const artStyle of ["photo", "model"] as const) {
+      const state = trayIconStateFromSettings({ ...defaultSettings("darwin"), artStyle });
+      const pair = renderTrayCatRgbaPair("darwin", state);
+      expect(darkEdgeShare(pair.rgba1x, pair.width1x, pair.height1x)).toBeGreaterThan(0.7);
+      expect(darkEdgeShare(pair.rgba2x, pair.width2x, pair.height2x)).toBeGreaterThan(0.7);
+    }
+  });
+
   it("draws the Cat with the rig unless the classic art is chosen", () => {
     const [styled, classic] = (["anime", "classic"] as const).map((artStyle) =>
       trayIconStateFromSettings({

@@ -6,6 +6,7 @@
 
 import type { RigSpecies } from "./companion-art";
 import { GAITS, type FootPose, type Rig } from "./companion-motion";
+import { resamplePath, tailAngle, tailPointsInside } from "./tail-motion";
 import {
   asLeg,
   blob,
@@ -125,6 +126,9 @@ function startleArch(rig: Rig): number {
     : 0;
 }
 
+// Segment lengths of the Cat's tail, base to tip.
+const CAT_TAIL = [1.8, 1.8, 1.8, 1.8, 1.8, 1.8];
+
 // Sitting is the Cat's resting pose; every point eases between the two layouts.
 function cat(rig: Rig): Scene {
   const run = rig.runWeight;
@@ -157,50 +161,48 @@ function cat(rig: Rig): Scene {
   );
   const paws = [0, 1, 2, 3].map((i) => footOf("cat", rig, i));
   const sway = Math.sin(rig.timeSec * 1.7) * (1 - move * 0.5);
-  const swing = Math.sin(rig.phase * TAU - 1.2) * move;
-  const dx = rig.dragX * 0.35;
-  const flow = run * 3.6;
   const flick = rig.twitch * 0.9;
-  // Upright question-mark when walking, streaming when running, curled when sat,
-  // bolt upright and bushy when startled.
-  const standingTail: [number, number, number][] = [
-    [7.6, 18.4, 1.35],
-    [4.6 + dx * 0.3, 16.6 + flow * 0.2, 1.3],
-    [3.6 + dx + sway * 0.4, 12.6 + flow + swing * 0.6 - rig.dragY * 0.5, 1.2],
-    [5.4 + dx * 1.2 + sway, 8.8 + flow * 1.5 + swing - rig.dragY * 0.8, 0.9],
-  ];
-  const seatedTail: [number, number, number][] = [
-    [8, 23.2, 1.5],
-    [5.4, 25, 1.4],
-    [11, 25.4, 1.2],
-    [15.6, 25 - flick * 1.4 - Math.max(0, sway) * 0.6, 0.9],
-  ];
-  const upright: [number, number, number][] = [
-    [7.6, 18.4, 2],
-    [6.4, 14.6, 2.3],
-    [6, 10.4, 2.3],
-    [6.6, 6.8, 1.3],
-  ];
-  const tail = standingTail.map(([x, y, r], i) => {
+  // Carried out behind with a curled tip, streaming at a run, wrapped round
+  // the paws when sat, arched and bushy when startled.
+  const carried = tailAngle(rig);
+  const standingTail = tailPointsInside(
+    [7.6, 18.4, 0],
+    CAT_TAIL,
+    (s) => {
+      const angle = carried(s);
+      return { lift: angle.lift + flick * 0.6 * s * s, swing: angle.swing };
+    },
+    2.4,
+    (x, y) => t(x, y).x,
+  );
+  const seatedTail = resamplePath(
+    [
+      [8, 23.2, 1.5],
+      [5.4, 25, 1.4],
+      [11, 25.4, 1.2],
+      [15.6, 25 - flick * 1.4 - Math.max(0, sway) * 0.6, 0.9],
+    ],
+    CAT_TAIL.length,
+  );
+  const wrapped = sit * (1 - arch);
+  const radii = [1.35, 1.3, 1.24, 1.17, 1.09, 1, 0.88];
+  const tail = standingTail.map(([x, y], i) => {
     const [sx, sy, sr] = seatedTail[i]!;
-    const [ux, uy, ur] = upright[i]!;
     return [
-      mixNumber(at(x, sx), ux, arch),
-      mixNumber(at(y, sy), uy, arch),
-      mixNumber(at(r, sr), ur, arch),
+      mixNumber(x, sx!, wrapped),
+      mixNumber(y, sy!, wrapped),
+      mixNumber(radii[i]!, sr!, wrapped) * (1 + 0.7 * arch),
     ] as [number, number, number];
   });
-  const tip = tail[3]!;
+  const tip = tail.at(-1)!;
   const ear = rig.twitch * 0.8 + rig.dragX * 0.35;
   const flatten = arch * 2.2 + run * 1.4;
   const tailPart = limb(t, "main", tail);
   // A grey tip keeps the tail readable when it curls round the paws.
+  const tipFrom = tail[4]!.map((c, k) => mixNumber(c, tail[5]![k]!, 0.3));
   const tailTip = limb(t, "far", [
-    [
-      mixNumber(tail[2]![0], tip[0], 0.45),
-      mixNumber(tail[2]![1], tip[1], 0.45),
-      mixNumber(tail[2]![2], tip[2], 0.45) * 0.92,
-    ],
+    [tipFrom[0]!, tipFrom[1]!, tipFrom[2]! * 0.92],
+    [tail[5]![0], tail[5]![1], tail[5]![2] * 0.92],
     [tip[0], tip[1], tip[2] * 0.92],
   ]);
   const parts: Part[] = [
