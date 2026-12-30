@@ -9,7 +9,7 @@ describe("repository baseline", () => {
       devDependencies: Record<string, string>;
     };
 
-    expect(manifest.version).toBe("0.8.1");
+    expect(manifest.version).toBe("0.8.2");
     expect(manifest.dependencies).toBeUndefined();
     expect(Object.keys(manifest.devDependencies).sort()).toEqual(
       expect.arrayContaining(["electron", "electron-builder", "typescript", "vitest"]),
