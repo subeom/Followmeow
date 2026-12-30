@@ -5,7 +5,7 @@ import { EYE_SHAPE, eyeFrames, opening } from "../../src/domain/cat-eyes";
 import { stillRig, type Rig } from "../../src/domain/companion-motion";
 import { paintCompanion } from "../../src/domain/companion-paint";
 import { parseModelCat, useModelCatAsset } from "../../src/domain/model-cat-asset";
-import { growStrands, STRAND_FLOATS } from "../../src/domain/model-cat-strands";
+import { growFaceStrands, growStrands, onFeature, STRAND_FLOATS } from "../../src/domain/model-cat-strands";
 import type { ModelCatJob } from "../../src/domain/paint-model-cat";
 
 const asset = parseModelCat(new Uint8Array(readFileSync("artwork/model-cat/maggie-cat.bin")));
@@ -73,6 +73,34 @@ describe("the 3D cat's long coat", () => {
     expect(length.chest).toBeGreaterThan(3 * length.face!);
     expect(length.belly).toBeGreaterThan(0.05);
     expect(length.tail).toBeGreaterThan(0.07);
+  });
+
+  it("covers the face in short hair that lengthens from the muzzle outward, with hair on the ears", () => {
+    const hairs = growFaceStrands(body, asset.joints, face);
+    const roots: { p: number[]; flow: number[]; length: number }[] = [];
+    for (let s = 0; s < hairs.count; s += 1) {
+      const d = hairs.data.subarray(s * STRAND_FLOATS, (s + 1) * STRAND_FLOATS);
+      roots.push({ p: [d[0]!, d[1]!, d[2]!], flow: [d[17]!, d[18]!, d[19]!], length: d[23]! });
+    }
+    const mean = (pick: (x: number, y: number, z: number) => boolean) => {
+      const found = roots.filter(({ p }) => pick(p[0]!, p[1]!, p[2]!));
+      expect(found.length).toBeGreaterThan(100);
+      return found.reduce((sum, r) => sum + r.length, 0) / found.length;
+    };
+    const muzzle = mean((x, y) => x > 0.325 && y < 0.252);
+    const forehead = mean((x, y) => x > 0.28 && y > 0.285 && y < 0.3);
+    const cheek = mean((x, y, z) => x > 0.25 && y < 0.262 && Math.abs(z) > 0.035);
+    expect(muzzle).toBeGreaterThan(0.002);
+    expect(forehead).toBeGreaterThan(1.3 * muzzle);
+    expect(cheek).toBeGreaterThan(forehead);
+    // Hair in and around both ears.
+    expect(roots.filter(({ p, length }) => p[1]! > 0.305 && length > 0).length).toBeGreaterThan(600);
+    for (const { p, flow, length } of roots) {
+      if (length === 0) continue;
+      for (const t of [0, 0.5, 1]) {
+        expect(onFeature(p.map((v, k) => v + flow[k]! * length * t), face)).toBe(false);
+      }
+    }
   });
 
   it("leaves the eyes, nose and mouth clear", () => {

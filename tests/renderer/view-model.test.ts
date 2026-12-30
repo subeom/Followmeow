@@ -4,10 +4,36 @@ import type { RenderFrame } from "../../src/domain/types";
 import { REST_CAT_FRAME } from "../helpers/cat-frame";
 import { catPose, catRenderPoint, catBodyPoint } from "../../src/domain/cat-render";
 import { catPointToSvg } from "../../src/renderer/view-model";
-import { ALTERNATE_COMPANIONS } from "../../src/domain/companion-art";
+import { ALTERNATE_COMPANIONS, LONG_WHITE } from "../../src/domain/companion-art";
+import { CAT_BODY_COLORS } from "../../src/domain/cat-artwork";
+import type { CatColorPreset } from "../../src/domain/types";
 import { headingPitch, pitchTransform } from "../../src/domain/pitch";
 
 describe("renderer view model", () => {
+  it.each(["photo", "model"] as const)("shows the input language on the %s Cat's auto coat", (artStyle) => {
+    const coat = (bodyColor: string, catColor: CatColorPreset = "auto") =>
+      toViewModel({
+        kind: "show",
+        sequence: 1,
+        observedAtMs: 1,
+        bounds: { x: 0, y: 0, width: 66, height: 62 },
+        catSizePercent: 100,
+        opacityPercent: 100,
+        motion: "walk",
+        facesRight: true,
+        glyph: "A",
+        phaseMs: 0,
+        artStyle,
+        catColor,
+        cat: { ...REST_CAT_FRAME, bodyColor },
+      }).alternate;
+    expect(coat(CAT_BODY_COLORS.korean)).toMatchObject({ coat: LONG_WHITE, solidCoat: true });
+    expect(coat(CAT_BODY_COLORS.latin)).toMatchObject({ coat: CAT_BODY_COLORS.latin, solidCoat: true });
+    // Halfway through a switch the coat is halfway too.
+    expect(coat("#CDD7DE").coat).toBe("#D0D8DD");
+    expect(coat("#F6C177", "ginger")).toMatchObject({ coat: "#F6C177", solidCoat: false });
+  });
+
   it.each(["idle", "walk", "run"] as const)(
     "maps %s to inline Cat SVG paths",
     (motion) => {
@@ -101,6 +127,7 @@ describe("renderer view model", () => {
         motion: "idle",
         facesRight: true,
         coat: null,
+        solidCoat: false,
         clipboard: null,
         startled: false,
         reducedMotion: false,

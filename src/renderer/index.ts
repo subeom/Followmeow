@@ -321,6 +321,7 @@ function direct(frame: RenderFrame, model: RenderViewModel): void {
       width: model.width,
       height: model.height,
       coat: model.alternate.coat,
+      solidCoat: model.alternate.solidCoat,
       ...(model.alternate.clipboard === null
         ? {}
         : { clipboard: model.alternate.clipboard }),

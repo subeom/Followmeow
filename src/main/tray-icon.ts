@@ -15,6 +15,7 @@ import {
 import {
   catStyleCoat,
   isAlternateCompanion,
+  isLanguageCoat,
   rigArtStyle,
   type ArtStyle,
   type ArtStyleChoice,
@@ -1836,6 +1837,7 @@ function rasterizeRiggedTrayRgba(
       : state.catColor === undefined || state.catColor === "auto"
         ? null
         : catCoatHex(glyph, state.catColor),
+    solidCoat: isCat && isLanguageCoat(state.artStyle ?? "anime", state.catColor),
     ...(isCat ? { clipboard: clipboardFrameForState(state) } : {}),
     flat: true,
   });

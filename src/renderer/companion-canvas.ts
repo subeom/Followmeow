@@ -48,6 +48,8 @@ export type StageInput = Readonly<{
   width: number;
   height: number;
   coat: string | null;
+  // The long-haired Cat's auto coat: a solid natural colour (see PaintOptions).
+  solidCoat?: boolean;
   // Clipboard comedy props, for the Cat.
   clipboard?: ClipboardComedyFrame;
   startled: boolean;
@@ -295,6 +297,7 @@ export class CompanionStage {
       artStyle: input.artStyle,
       rig,
       coat: input.coat,
+      solidCoat: input.solidCoat === true,
       pixelsPerUnit: viewScale(input.width, input.height),
       ...(input.clipboard === undefined ? {} : { clipboard: input.clipboard }),
     };
@@ -347,7 +350,8 @@ export class CompanionStage {
               this.redraw(),
             );
       if (raster === null) {
-        painting = paintCompanion({ ...options, artStyle: "photo", coat: MODEL_CAT_STAND_IN });
+        const coat = options.solidCoat ? input.coat : MODEL_CAT_STAND_IN;
+        painting = paintCompanion({ ...options, artStyle: "photo", coat });
       }
     }
     if (painting.raster !== undefined && !("model" in painting.raster)) {

@@ -19,7 +19,7 @@ export type PhotoScene = PhotoModel &
     yaw: number;
   }>;
 
-type Builder = (rig: Rig, tint: string | null) => PhotoModel;
+type Builder = (rig: Rig, tint: string | null, solid?: boolean) => PhotoModel;
 
 const BUILDERS: Readonly<Record<RigSpecies, Builder>> = {
   cat: buildCat,
@@ -59,11 +59,13 @@ export function projectPhoto(point: Vec3, yaw: number): Vec3 {
   return [x, py + dy * cp + z * sp, z * cp - dy * sp];
 }
 
-// tint: a chosen coat colour, or null for the animal's natural one.
+// tint: a chosen coat colour, or null for the animal's natural one; solid: the
+// Cat's language coat, that colour without markings.
 export function buildPhoto(
   species: RigSpecies,
   rig: Rig,
   tint: string | null,
+  solid = false,
 ): PhotoScene {
-  return { ...BUILDERS[species](rig, tint), yaw: photoYaw(rig.facing) };
+  return { ...BUILDERS[species](rig, tint, solid), yaw: photoYaw(rig.facing) };
 }

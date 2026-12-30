@@ -891,6 +891,9 @@ export type PaintOptions = Readonly<{
   artStyle: ArtStyle;
   rig: Rig;
   coat?: string | null;
+  // The long-haired Cat's auto coat: that colour as a solid natural coat, with
+  // blue eyes and no markings, so it shows the language.
+  solidCoat?: boolean;
   // CSS pixels per view-box unit; small renders are drawn bolder.
   pixelsPerUnit?: number;
   // Clipboard comedy props, carried by the Cat.
@@ -952,14 +955,16 @@ export function paintCompanion(options: PaintOptions): Painting {
   const bold = flat ? 1 : boldness(options.pixelsPerUnit ?? 3);
   if (artStyle === "model") {
     // The model cat loads on demand and needs WebGL; icons, and the moment
-    // before it is ready, use the Realistic cat in its white coat.
+    // before it is ready, use the Realistic cat. It is white unless its coat
+    // shows the language.
     const asset = modelCatAsset();
+    const dye = options.solidCoat === true ? (options.coat ?? null) : null;
     return asset === null || flat
-      ? paintPhoto(species, rig, MODEL_CAT_STAND_IN, clipboard, bold, flat)
-      : paintModelCat(asset, rig, clipboard, bold);
+      ? paintPhoto(species, rig, dye ?? MODEL_CAT_STAND_IN, clipboard, bold, flat, dye !== null)
+      : paintModelCat(asset, rig, clipboard, bold, dye);
   }
   if (artStyle === "photo") {
-    return paintPhoto(species, rig, options.coat ?? null, clipboard, bold, flat);
+    return paintPhoto(species, rig, options.coat ?? null, clipboard, bold, flat, options.solidCoat === true);
   }
   const palette = companionPalette(species, options.coat ?? null, artStyle);
   const yaw = turnYaw(rig.facing, artStyle);

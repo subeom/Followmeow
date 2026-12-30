@@ -47,10 +47,11 @@ licensed under Creative Commons Attribution 4.0 International
 meshes only, resized textures recoloured to a white coat, the eyes closed into
 smooth sockets with the app's own painted eyes, a reshaped face with a painted
 nose and mouth, a fuller body, larger head, a shorter
-and thicker tail, a long coat of strands rooted on the skin with pale ear tips,
-a finer tail rig, a steadier walk and a sitting pose fitted from the author's
-static sitting model. Source, checksum and the full list of changes are under
-`artwork/source/maggie-cat/`. The author does not endorse Followmeow.
+and thicker tail, a long coat of strands rooted on the skin with short fur over
+the face and hair on the ears, a finer tail rig, a steadier walk and a sitting
+pose fitted from the author's static sitting model. Source, checksum and the
+full list of changes are under `artwork/source/maggie-cat/`. The author does not
+endorse Followmeow.
 
 ## Original Followmeow artwork
 

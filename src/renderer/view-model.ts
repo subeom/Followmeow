@@ -22,6 +22,7 @@ import type { ClipboardComedyFrame } from "../domain/clipboard-comedy";
 import { buildCopilotGeometryFrame } from "../domain/copilot-motion";
 import {
   catStyleCoat,
+  isLanguageCoat,
   type ArtStyle,
   type RigSpecies,
 } from "../domain/companion-art";
@@ -82,6 +83,8 @@ export type AlternateCompanionRenderModel = Readonly<{
   facesRight: boolean;
   // A chosen coat colour; null keeps the species' own colours.
   coat: string | null;
+  // The long-haired Cat's coat shows the language as a solid natural colour.
+  solidCoat: boolean;
   // Clipboard comedy props, for the Cat.
   clipboard: ClipboardComedyFrame | null;
   startled: boolean;
@@ -106,6 +109,7 @@ const EMPTY_ALTERNATE_COMPANION: AlternateCompanionRenderModel =
     motion: "idle",
     facesRight: true,
     coat: null,
+    solidCoat: false,
     clipboard: null,
     startled: false,
     reducedMotion: false,
@@ -300,6 +304,7 @@ function toRiggedViewModel(
           : isCat
             ? catStyleCoat(frame.artStyle ?? "anime", frame.catColor, frame.cat.bodyColor)
             : frame.cat.bodyColor,
+      solidCoat: isCat && isLanguageCoat(frame.artStyle ?? "anime", frame.catColor),
       clipboard: isCat ? frame.cat.clipboard : null,
       startled: frame.cat.startle.active,
       reducedMotion: frame.cat.reducedMotion,

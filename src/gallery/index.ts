@@ -6,7 +6,7 @@
 // none of them under Reduce motion.
 
 import { catCoatHex } from "../domain/cat-render";
-import { ART_STYLE_LABELS, catStyleCoat, type ArtStyle, type RigSpecies } from "../domain/companion-art";
+import { ART_STYLE_LABELS, catStyleCoat, isLanguageCoat, type ArtStyle, type RigSpecies } from "../domain/companion-art";
 import {
   CLASSIC_CHOICE,
   COPILOT_CHOICE,
@@ -80,6 +80,7 @@ function rigTile(
         width,
         height,
         coat,
+        solidCoat: species === "cat" && isLanguageCoat(artStyle, settings.catColor),
         startled: false,
         reducedMotion: !walking,
         glyphs: [{ text: "한", opacity: 1 }],

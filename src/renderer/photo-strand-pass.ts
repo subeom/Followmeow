@@ -44,8 +44,12 @@ uniform float uFit;
 uniform vec2 uSize;
 uniform vec3 uHeadF;
 uniform vec3 uHeadU;
+uniform vec3 uHeadO;
 uniform vec3 uMuzzle;
 uniform vec4 uEyeC[2];
+uniform vec4 uEyeF[2];
+uniform vec4 uEyeU[2];
+uniform vec2 uEyeShape; // the painted eyes' half width and corner-line slant
 uniform vec3 uCoat;
 uniform float uLift; // a white coat's strands never shade below this much of it
 uniform float uGlow; // how much a white coat's tips catch the light
@@ -80,6 +84,33 @@ void hide() {
   vAlong = 0.0;
 }
 
+float toSegment(vec2 p, vec2 a, vec2 b) {
+  vec2 ab = b - a;
+  return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
+}
+
+// Over an eye and its rim, the nose leather or the mouth's lines.
+bool onFeature(vec3 p) {
+  for (int e = 0; e < 2; e++) {
+    if (uEyeC[e].w <= 0.0) continue;
+    vec3 f = uEyeF[e].xyz;
+    vec3 up = uEyeU[e].xyz;
+    vec3 right = normalize(cross(up, f)) * (e == 0 ? -1.0 : 1.0);
+    vec3 d = p - uEyeC[e].xyz;
+    if (dot(d, f) < -1.2) continue;
+    vec2 flatAt = vec2(dot(d, right), dot(d, up));
+    vec2 slant = vec2(cos(uEyeShape.y), sin(uEyeShape.y));
+    vec2 at = vec2(dot(flatAt, slant), flatAt.y * slant.x - flatAt.x * slant.y);
+    if (length(at / (uEyeShape.x * vec2(1.14, 0.88))) < 1.0) return true;
+  }
+  vec3 h = p - uHeadO;
+  if (dot(h, uHeadF) < 3.0) return false;
+  vec2 m = vec2(abs(dot(h, cross(uHeadU, uHeadF))), dot(h, uHeadU));
+  if (length((m - vec2(0.0, -0.6)) / vec2(0.4, 0.3)) < 1.0) return true;
+  return min(min(toSegment(m, vec2(0.0, -0.82), vec2(0.0, -1.18)), toSegment(m, vec2(0.0, -1.18), vec2(0.26, -1.38))),
+             toSegment(m, vec2(0.26, -1.38), vec2(0.55, -1.3))) < 0.15;
+}
+
 void main() {
   int i = int(aRoot.x + 0.5);
   vec4 a = texelFetch(uPrims, ivec2(0, i), 0);
@@ -98,6 +129,9 @@ void main() {
   }
   vec3 e2 = cross(axis, e1);
   vec3 radial = cos(aRoot.w) * e1 + sin(aRoot.w) * e2;
+  // The ears' inner hairs carry their length, negated; they grow from the front.
+  bool furnish = aLook.y < 0.0;
+  if (furnish && dot(radial, uHeadF) < 0.0) radial -= 2.0 * dot(radial, uHeadF) * uHeadF;
   float t = aRoot.z;
   vec3 n;
   vec3 p;
@@ -119,11 +153,9 @@ void main() {
     p -= thin * dot(p - 0.5 * (a.xyz + b.xyz), thin) * (1.0 - squash);
     n = normalize(n + thin * dot(n, thin) * (1.0 / squash - 1.0));
   }
-  // None over the eyes or the nose.
-  for (int k = 0; k < 2; k++) {
-    if (uEyeC[k].w > 0.0 && distance(p, uEyeC[k].xyz) < uEyeC[k].w * 1.5) { hide(); return; }
-  }
-  if (distance(p, uMuzzle) < 1.3) { hide(); return; }
+  // None over the eyes, the nose or the mouth.
+  bool face = distance(p, uHeadO) < 6.0;
+  if (face && onFeature(p)) { hide(); return; }
   vec3 comb = flow.w < 0.5 ? axis : flow.w < 1.5 ? normalize(flow.xyz) : normalize(p - uMuzzle);
   comb -= n * dot(comb, n);
   comb /= max(length(comb), 1e-4);
@@ -141,14 +173,34 @@ void main() {
   // The lag slides along the coat rather than lifting tips off it.
   vec3 swing = fur.xyz - n * max(0.0, dot(fur.xyz, n)) * 0.85;
   swing /= max(1.0, length(swing) / (marks == 3 ? 0.8 : 0.55));
-  float lift = mix(0.15, marks == 3 ? 0.55 : 0.42, shaggy) * (1.0 - 0.5 * u);
-  vec3 direction = normalize(n * lift + comb + (lean * (marks == 3 ? 0.5 : 1.0) + swing + droop) * u);
+  float lift0 = mix(0.15, marks == 3 ? 0.55 : 0.42, shaggy);
+  vec3 bend = lean * (marks == 3 ? 0.5 : 1.0) + swing + droop;
+  vec3 direction = normalize(n * lift0 * (1.0 - 0.5 * u) + comb + bend * u);
+  vec3 toTip = normalize(n * lift0 * 0.5 + comb + bend);
   float reach = (mix(1.6, 1.7, shaggy) + 1.2 * fringe) * aLook.y * (marks == 3 ? 0.72 : 0.9);
   // Toward the plume's end the side hair shortens, and a soft cap rounds it off.
   if (marks == 3 && aRoot.y < 0.5) reach *= 1.0 - 0.25 * smoothstep(0.3, 1.0, t) * step(distance(b.xyz, uTailTip), 0.01);
   if (marks == 3 && aRoot.y > 1.5) {
     direction = normalize(axis + n * 0.75 + swing * u);
+    toTip = normalize(axis + n * 0.75 + swing);
     reach *= 0.9;
+  }
+  // Short round the muzzle, lengthening over the face into the ruff.
+  float len = fur.w * reach * mix(0.3, 1.0, smoothstep(1.0, 4.6, distance(p, uMuzzle)));
+  if (furnish) {
+    direction = normalize(axis + n * 0.45 + lean * 0.8 + swing * u);
+    toTip = normalize(axis + n * 0.45 + lean * 0.8 + swing);
+    len = -aLook.y;
+  }
+  // Shorter where it would lie across an eye, the nose or the mouth.
+  if (face) {
+    bool clear = false;
+    for (int k = 0; k < 5; k++) {
+      clear = !onFeature(p + toTip * len) && !onFeature(p + toTip * (0.5 * len));
+      if (clear) break;
+      len *= 0.6;
+    }
+    if (!clear) { hide(); return; }
   }
   // Blending the shapes raises the drawn surface above some of them: move the
   // root along the view ray onto what was drawn, so it grows from the skin.
@@ -164,15 +216,22 @@ void main() {
       snapped = true;
     }
   }
-  vec3 view = root + (toView(p + direction) - toView(p)) * (u * fur.w * reach);
+  vec3 view = root + (toView(p + direction) - toView(p)) * (u * len);
   vec2 ahead = (toView(p + direction) - toView(p)).xy;
   vec2 across = vec2(-ahead.y, ahead.x) / max(length(ahead), 1e-4);
   float side = gl_VertexID == 4 ? 0.0 : float(gl_VertexID & 1) * 2.0 - 1.0;
-  view.xy += across * side * uWidth * (1.0 - 0.65 * u * u);
+  // Short hair, on the face and in the ears, is finer.
+  float fine = furnish ? 0.5 : mix(0.7, 1.0, smoothstep(0.3, 0.9, len));
+  view.xy += across * side * uWidth * fine * (1.0 - 0.65 * u * u);
   vec2 px = toPixel(view);
   vec2 extent = uSize / uScale;
   px = (extent - inside(extent - inside(px / uScale))) * uScale;
   gl_Position = vec4(px.x / uSize.x * 2.0 - 1.0, 1.0 - px.y / uSize.y * 2.0, (40.0 - view.z) / 40.0 - 1.0, 1.0);
+  vAlong = u;
+  if (furnish) {
+    vColor = min(mix(uCoat, vec3(1.0, 0.95, 0.95), 0.3) * (0.84 + 0.2 * aLook.x) * (0.9 + 0.12 * u), vec3(1.0));
+    return;
+  }
   // The coat's colour at the root, or just inside it, or the plain coat. A
   // white coat takes it from a little inside, so hair at the outline does not
   // pick up its shaded rim.
@@ -188,9 +247,9 @@ void main() {
   float unit = uScale * uFit;
   vec3 plain = uLift > 0.0 ? uCoat * vec3(0.93, 0.932, 0.94) : uCoat;
   for (int k = 0; k < 2; k++) {
-    if (uEyeC[k].w > 0.0 && distance(sampled, toPixel(toView(uEyeC[k].xyz))) < uEyeC[k].w * unit * 1.5) base = plain;
+    if (uEyeC[k].w > 0.0 && distance(sampled, toPixel(toView(uEyeC[k].xyz))) < uEyeC[k].w * unit * 1.1) base = uCoat;
   }
-  if (distance(sampled, toPixel(toView(uMuzzle))) < 1.2 * unit) base = plain;
+  if (distance(sampled, toPixel(toView(uMuzzle))) < 0.55 * unit) base = plain;
   base = max(base, uCoat * uLift);
   // A white coat's tips catch the light.
   if (uLift > 0.0) base = mix(base, uCoat * 0.97, uGlow * u);
@@ -199,6 +258,8 @@ void main() {
   float k = clamp(fur.w * 1.1, 0.55, 1.0);
   float longHair = smoothstep(0.35, 0.7, fur.w);
   vec3 color = base * mix(1.0, mix(0.92, 1.08, u), longHair) * (1.0 + (aLook.x - 0.52) * (0.08 + 0.18 * longHair) * k);
+  // The face's short hair shades along its length, so its direction shows.
+  if (marks == 4) color *= mix(mix(0.82, 1.05, u) * (1.0 + (aLook.x - 0.52) * 0.22), 1.0, longHair);
   // Only a faint, broad sheen, shifted lock by lock, on the long hair.
   vec3 N = transpose(uInverse) * n;
   vec3 T = normalize(transpose(uInverse) * direction + N * (aLook.x - 0.62) * 0.9);
@@ -231,10 +292,14 @@ export type StrandView = Readonly<{
   origin: readonly [number, number];
   scale: number;
   fit: number;
-  head: Readonly<{ forward: Vec3; up: Vec3 }>;
+  head: Readonly<{ origin: Vec3; forward: Vec3; up: Vec3 }>;
   muzzle: Vec3;
-  // Centre and radius of each eye.
+  // Centre and radius of each eye; forward and openness; up and pupil.
   eyes: readonly number[];
+  eyeFronts: readonly number[];
+  eyeUps: readonly number[];
+  // The painted eyes' half width and corner-line slant.
+  eyeShape: readonly [number, number];
   coat: readonly [number, number, number];
   lift: number;
   // How much more it is shaded when small.
@@ -320,8 +385,12 @@ export class StrandPass {
     gl.uniform2f(at("uSize"), width, height);
     gl.uniform3f(at("uHeadF"), ...view.head.forward);
     gl.uniform3f(at("uHeadU"), ...view.head.up);
+    gl.uniform3f(at("uHeadO"), ...view.head.origin);
     gl.uniform3f(at("uMuzzle"), ...view.muzzle);
     gl.uniform4fv(at("uEyeC[0]"), [...view.eyes]);
+    gl.uniform4fv(at("uEyeF[0]"), [...view.eyeFronts]);
+    gl.uniform4fv(at("uEyeU[0]"), [...view.eyeUps]);
+    gl.uniform2f(at("uEyeShape"), ...view.eyeShape);
     gl.uniform3f(at("uCoat"), ...view.coat);
     gl.uniform1f(at("uLift"), view.lift);
     // Less when drawn small, so the outline still reads.

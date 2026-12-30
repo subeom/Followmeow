@@ -292,7 +292,7 @@ vec3 paint(int i, vec3 p, vec3 n, vec3 up, vec3 v, float freq, out vec3 flow) {
   } else if (marks == 4 && slot == 0) {
     float crown = smoothstep(1.1, 2.0, hu) * smoothstep(0.45, 0.95, sin(hr * 4.1 + warp * 1.5 - hu * 0.4));
     float cheek = smoothstep(2.0, 2.7, hr) * smoothstep(0.6, 0.95, sin(hu * 3.9 + hf * 1.1 + warp)) * smoothstep(1.0, 0.2, hu);
-    color = mix(color, uColors[2], clamp(max(crown * 0.8, cheek * 0.75), 0.0, 1.0));
+    color = mix(color, uColors[2], clamp(max(crown * 0.8, cheek * 0.75), 0.0, 1.0) * (1.0 - uEdge));
     float muzzle = smoothstep(-0.2, -1.1, hu) * smoothstep(1.2, 2.3, hf);
     float mask = smoothstep(-0.4, -1.3, hu + hr * 0.4) * smoothstep(0.4, 1.6, hf);
     color = mix(color, uColors[1], clamp(muzzle + mask, 0.0, 1.0));
@@ -720,7 +720,9 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float pixel, bool edge, out int surface, out
     // a faint, broad sheen where it faces the light.
     float longHair = smoothstep(0.35, 0.7, furOf(best));
     vec3 q = p - flow * dot(p, flow) * 0.75;
-    color *= 1.0 + uEdge * (noise(q * 7.0) - 0.5) * (0.06 + 0.1 * longHair);
+    // The head's grain stays fine; its short strands show the hair there.
+    float calm = int(material(best).w + 0.5) == 4 ? 0.4 : 1.0;
+    color *= 1.0 + uEdge * (noise(q * 7.0) - 0.5) * (0.06 + 0.1 * longHair) * calm;
     vec3 across = n - flow * dot(n, flow);
     vec3 toward = halfway - flow * dot(halfway, flow);
     float band = pow(max(0.0, dot(normalize(across + 1e-4), normalize(toward + 1e-4))), 8.0);
@@ -1040,6 +1042,9 @@ export class PhotoRenderer {
         head: scene.head,
         muzzle: scene.muzzle ?? [0, -100, 0],
         eyes: eyes.flatMap((eye) => [...eye.centre, eye.radius]),
+        eyeFronts: eyes.flatMap((eye) => [...eye.forward, eye.open]),
+        eyeUps: eyes.flatMap((eye) => [...eye.up, eye.pupil]),
+        eyeShape: [SOFT_EYES[0], SOFT_EYES[3]],
         coat: rgb(scene.colors[0]),
         lift: scene.edge ? 0.8 - 0.2 * (scene.shade ?? 0) : 0,
         shade: scene.shade ?? 0,

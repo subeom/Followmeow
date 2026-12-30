@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 subeomlee
 // SPDX-License-Identifier: GPL-2.0-only
 
+import { CAT_BODY_COLORS } from "./cat-artwork";
+import { catBodyColorBlend } from "./cat-render";
 import type { CatColorPreset } from "./types";
 
 export const ALTERNATE_COMPANIONS = [
@@ -51,16 +53,34 @@ export const ART_STYLES = ["anime", "clay", "scifi", "watercolor", "oil", "photo
 
 export type ArtStyle = (typeof ART_STYLES)[number];
 
-// The long-haired Cat looks are warm white unless a colour is chosen.
+// The long-haired Cat looks are warm white; in auto colour they show the
+// language instead, 한 white and A the classic Cat's blue-grey, as solid coats.
 export const LONG_WHITE = "#F7F5F2";
+
+export function isLanguageCoat(artStyle: ArtStyle, preset: CatColorPreset | undefined): boolean {
+  return (artStyle === "photo" || artStyle === "model") && (preset === undefined || preset === "auto");
+}
 
 export function catStyleCoat(
   artStyle: ArtStyle,
   preset: CatColorPreset | undefined,
   coat: string,
 ): string {
-  const longHaired = artStyle === "photo" || artStyle === "model";
-  return longHaired && (preset === undefined || preset === "auto") ? LONG_WHITE : coat;
+  if (!isLanguageCoat(artStyle, preset)) {
+    return coat;
+  }
+  // The coat is the 한/A body colour, blended during a switch; the long coats
+  // take the same share of their own blue-grey.
+  return catBodyColorBlend(LONG_WHITE, CAT_BODY_COLORS.latin, latinShare(coat));
+}
+
+// How far from the 한 body colour toward the A body colour a colour is.
+function latinShare(coat: string): number {
+  const rgb = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  const [from, to, at] = [CAT_BODY_COLORS.korean, CAT_BODY_COLORS.latin, coat].map(rgb);
+  const span = to!.map((v, k) => v - from![k]!);
+  const along = at!.reduce((sum, v, k) => sum + (v - from![k]!) * span[k]!, 0);
+  return along / span.reduce((sum, v) => sum + v * v, 0);
 }
 
 // The 3D cat model is offered for the Cat only.

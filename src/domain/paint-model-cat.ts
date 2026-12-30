@@ -5,6 +5,7 @@
 // 2D around it (contact shadow, clipboard props and the label spot).
 
 import type { ClipboardComedyFrame } from "./clipboard-comedy";
+import { LONG_WHITE } from "./companion-art";
 import type { DrawOp, Painting } from "./companion-paint";
 import { GROUND_Y, type Rig } from "./companion-motion";
 import { blockOps, labelFootprint, type LabelCells, type LabelRegion } from "./label-fit";
@@ -33,6 +34,8 @@ export type ModelCatJob = Readonly<{
   shade: number;
   // How open the eyes are: 1 relaxed, 0 closed, over 1 wide.
   eyes: number;
+  // The coat's colour over white, channel by channel; 1 keeps it white.
+  dye: readonly [number, number, number];
   // Changes when the picture would.
   key: number;
 }>;
@@ -75,7 +78,7 @@ function hash(values: Float32Array, extra: readonly number[]): number {
 const TRUNK_JOINTS = /^(spine(\.00[123])?|belly\.C|Breast\.C|pelvis\.|shoulder\.)/;
 const JOINED_JOINTS = /^((thigh|upper_arm)\.|spine\.00[45]$)/;
 // The meshes that can cover the trunk; the fur around them is not solid.
-const COVERING = ["body", "ears", "whiskers", "tongue", "lynx"];
+const COVERING = ["body", "ears", "whiskers", "tongue"];
 
 // What a vertex belongs to.
 const OTHER = 0;
@@ -215,6 +218,7 @@ export function paintModelCat(
   rig: Rig,
   clipboard: ClipboardComedyFrame | undefined,
   bold: number,
+  coat: string | null = null,
 ): Painting {
   const { pose, sit, lick } = poseModelCat(asset, rig);
   const bones = boneMatrices(asset, pose);
@@ -261,6 +265,9 @@ export function paintModelCat(
         );
   const fur = Float32Array.from([...rig.fur.trail.flat(), ...rig.fur.tail]);
   const eyes = eyesOpen(rig);
+  const dye = [1, 3, 5].map((i) =>
+    coat === null ? 1 : Number.parseInt(coat.slice(i, i + 2), 16) / Number.parseInt(LONG_WHITE.slice(i, i + 2), 16),
+  ) as [number, number, number];
   const raster: ModelCatJob = {
     model: "cat",
     bones,
@@ -270,7 +277,8 @@ export function paintModelCat(
     fur,
     shade: 0.35 + 0.65 * bold,
     eyes,
-    key: hash(bones, [sit, lick, eyes, ...view]),
+    dye,
+    key: hash(bones, [sit, lick, eyes, ...view, ...dye]),
   };
   const glyphScale = 0.82 + 0.3 * bold;
   return {

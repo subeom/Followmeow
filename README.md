@@ -72,8 +72,8 @@ the body beneath it.
 The menu bar / system tray icon renders the selected companion at `@1x` and
 `@2x` DPI. The classic Cat retains its unified ground-anchored frame and
 lookback/turn/pose transitions; rigged companions reuse their overlay rig and
-animation style, drawn flat at icon size, and a white Realistic or 3D Cat gets a
-thin grey rim so it shows on a light menu bar. Use the tray icon to:
+animation style, drawn flat at icon size, and a long-haired Realistic or 3D Cat
+gets a thin grey rim so it shows on a light menu bar. Use the tray icon to:
 
 - enable or disable the cat;
 - open `Gallery…` to see every look as a thumbnail and click one to apply it: the classic Cat (default, first), Copilot, and every companion in every animation style. The current look is marked; hovered, focused and current tiles walk (still under Reduce motion); arrow keys move between tiles;
@@ -83,7 +83,7 @@ thin grey rim so it shows on a light menu bar. Use the tray icon to:
 - choose automatic or manual torso labeling;
 - choose follow speed;
 - choose Cat size (50%, 75%, 100%, 125%, or 150%; default 50%);
-- choose Cat color (Auto 한/A, Snow White, Cheese Ginger, Russian Blue, Cream Latte, Sakura Peach, Lavender Mist, Sage Mint, or Midnight Black); on Auto the long-haired Realistic and 3D Cats are white, and the 3D Cat stays white with any choice;
+- choose Cat color (Auto 한/A, Snow White, Cheese Ginger, Russian Blue, Cream Latte, Sakura Peach, Lavender Mist, Sage Mint, or Midnight Black). On Auto the long-haired Realistic and 3D Cats are white for 한 and blue-grey for A, fading between them; their eyes stay blue. With a chosen colour the Realistic Cat takes it and the 3D Cat stays white;
 - choose opacity (50%, 75%, 90%, or 100%);
 - choose cursor distance (Close, Normal, or Far);
 - choose cursor position (Auto trail or one of four corners);
@@ -156,8 +156,9 @@ paws still glide a little. Latin and Korean body colors remain distinct. `A` and
 `한` are SVG text fitted and clipped to the Cat's trunk, at most 8 x 7 units;
 the glyph stays upright while the body mirrors and tips. At 50% the complete
 overlay is 33 x 31 DIP with Deskflow's 1.1 source scale. The rigged Cat keeps
-the 한/A coat colour (the long-haired Realistic and 3D Cats are white instead),
-the startle and the clipboard props, and sits down when it rests.
+the 한/A coat colour (the long-haired Realistic and 3D Cats show it as a solid
+white or blue-grey coat), the startle and the clipboard props, and sits down when
+it rests.
 
 Reduced Motion selects exact endpoints and disables lookback, tail, transition
 micro motion, startle, and halo. Rigged companions also settle into a fixed
@@ -197,8 +198,9 @@ canvas in the overlay, with no sprite sheets, images or third-party artwork
   WebGL2 with fur, feathers, scales, brushed metal or translucent gel, glassy
   eyes, soft shadows and fuzzy outlines. The Cat is a long-haired Maine Coon
   with blue eyes set into its face: a brushed-out coat of strands rooted on its
-  shapes (`photo-strands.ts`, `src/renderer/photo-strand-pass.ts`) takes the
-  coat's colour and markings, so it stays white on Auto and follows a chosen
+  shapes (`photo-strands.ts`, `src/renderer/photo-strand-pass.ts`), short over
+  the muzzle and face and soft inside the ears, takes the coat's colour and
+  markings, so on Auto it shows the language and otherwise follows the chosen
   coat colour. No textures or external assets; where WebGL2 is unavailable the
   anime rig is drawn instead. It is a real-time rendering, not a photograph.
 - The 3D Cat style (Cat only) draws a rigged, textured model:
@@ -206,20 +208,21 @@ canvas in the overlay, with no sprite sheets, images or third-party artwork
   `artwork/source/maggie-cat/`). `src/domain/model-cat-pose.ts` poses its
   skeleton from the same rig (the artist's walk, a procedural gallop, sit and
   paw-washing) and `src/renderer/model-cat-renderer.ts` draws it as a long-haired
-  white Maine Coon in WebGL2: 20,000 strands rooted on the skin
+  Maine Coon in WebGL2: 20,000 strands rooted on the skin
   (`model-cat-strands.ts`), brushed out into airy locks that are longest on the
-  ruff, belly, britches and plume and short on the face, with soft tips. Its
-  face has a brow, nose bridge, whisker pads and chin, and almond blue eyes in
-  smooth sockets, proportioned like a white long-haired cat's, whose lids
-  blink, squint and close (`cat-eyes.ts`); the nose and mouth are painted on
-  the muzzle. Sitting, it wraps its plume round to the front paws. The ~1 MB
-  asset is loaded only when the style is used; its coat stays white whatever the
-  coat colour setting.
+  ruff, belly, britches and plume, with soft tips, and about 10,000 short ones
+  over the face, growing from the muzzle outward, with soft hair in and on the
+  ears. Its face has a brow, nose bridge, whisker pads and chin, and almond blue
+  eyes in smooth sockets, proportioned like a white long-haired cat's, whose
+  lids blink, squint and close (`cat-eyes.ts`); the nose and mouth are painted
+  on the muzzle. Sitting, it wraps its plume round to the front paws. The ~1 MB
+  asset is loaded only when the style is used; on Auto its coat is white for 한
+  and blue-grey for A, and it stays white with a chosen colour.
 
 In both long-haired styles the hair tips trail when the Cat speeds off, swing
 past and settle when it brakes, follow turns, tilts and the tail, and stir
-gently at rest (`src/domain/fur-motion.ts`). The strands are grown from a fixed
-seed when the style first draws.
+gently at rest (`src/domain/fur-motion.ts`). The strands are grown from fixed
+seeds when the style first draws.
 
 The renderer runs its own animation loop only while one of these companions is
 visible; idle redraws are limited to about 25 per second.

@@ -354,8 +354,9 @@ export function paintPhoto(
   clipboard: ClipboardComedyFrame | undefined,
   bold: number,
   flat: boolean,
+  solid = false,
 ): Painting {
-  const built = buildPhoto(species, rig, tint);
+  const built = buildPhoto(species, rig, tint, solid);
   const scene = built.edge ? { ...built, shade: 0.35 + 0.65 * bold } : built;
   const label = toScreen(scene.label, scene.yaw);
   const glyphScale = 1 + 0.18 * bold;

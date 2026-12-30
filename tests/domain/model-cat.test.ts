@@ -3,8 +3,9 @@
 
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
+import { CAT_BODY_COLORS } from "../../src/domain/cat-artwork";
 import { EYE_SHAPE, lids } from "../../src/domain/cat-eyes";
-import { rigArtStyle } from "../../src/domain/companion-art";
+import { LONG_WHITE, rigArtStyle } from "../../src/domain/companion-art";
 import { stillRig, type Rig } from "../../src/domain/companion-motion";
 import { paintCompanion } from "../../src/domain/companion-paint";
 import { parseModelCat, useModelCatAsset } from "../../src/domain/model-cat-asset";
@@ -56,6 +57,21 @@ describe("3D model cat", () => {
       }
       expect(Math.min(...tail.map((point) => point[1]))).toBeGreaterThan(0);
     }
+  });
+
+  it("tints its coat with the language colour, keeping white for 한", () => {
+    useModelCatAsset(asset);
+    const job = (coat: string, solidCoat = true) =>
+      paintCompanion({ species: "cat", artStyle: "model", rig: stillRig("cat", "idle", 0), coat, solidCoat })
+        .raster as ModelCatJob;
+    expect(job(LONG_WHITE).dye).toEqual([1, 1, 1]);
+    const latin = job(CAT_BODY_COLORS.latin);
+    expect(latin.dye[0]).toBeLessThan(latin.dye[2]);
+    expect(latin.dye[2]).toBeLessThan(0.9);
+    // A colour change redraws.
+    expect(latin.key).not.toBe(job(LONG_WHITE).key);
+    // An explicit coat colour leaves the 3D Cat white, as before.
+    expect(job("#F6C177", false).dye).toEqual([1, 1, 1]);
   });
 
   it("is a cat-only choice that stands in with the Realistic cat until loaded", () => {

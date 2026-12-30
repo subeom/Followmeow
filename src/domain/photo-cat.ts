@@ -85,6 +85,16 @@ export function photoCoat(tint: string): Readonly<{
   };
 }
 
+// The language coat in A: a solid natural blue-grey, paler on the chest, belly,
+// muzzle and paws, a touch deeper along the back.
+function solidCoat(tint: string): Readonly<{
+  coat: string;
+  pale: string;
+  stripe: string;
+}> {
+  return { coat: tint, pale: mix(tint, "#ffffff", 0.28), stripe: mix(tint, "#3b4350", 0.1) };
+}
+
 // A soft, solid undercoat under the longest hair, so the outline reads plush
 // rather than spiky: most in the plume, easing off toward its tip, and some
 // under the trunk and ruff. A startled coat is puffed up already.
@@ -115,7 +125,7 @@ function swayed(prims: PhotoPrimitive[], rig: Rig, headX: number): PhotoPrimitiv
   });
 }
 
-export function buildCat(rig: Rig, tint: string | null): PhotoModel {
+export function buildCat(rig: Rig, tint: string | null, solid = false): PhotoModel {
   const move = rig.moveWeight;
   const run = rig.runWeight * move;
   const startle =
@@ -182,6 +192,8 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
 
   const coatTint = tint ?? "#f7f5f2";
   const whiteCoat = isWhiteCoat(coatTint);
+  // The white coat and the language coat are groomed, solid long hair.
+  const groomed = whiteCoat || solid;
   // Hair lies back along the trunk, down the ruff and out from the nose.
   const back: Vec3 = [-1, 0.45, 0];
   const down: Vec3 = [-0.3, 1, 0];
@@ -197,15 +209,15 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
     // The ruff: a long pale bib down the chest and chops under the cheeks.
     cone(add(chest, [1.55, 0.5, 0]), inFrame(head, -0.05, -2.55, 0), 2.5, 2.05, { ...pale, blend: 1.5, joined: true, fur: 1.4, flow: down }),
     ...([-1, 1] as const).map((side) =>
-      ball(inFrame(head, -0.15, -1.75, side * 2.7), 1.6, { ...skull, blend: 1.1, fur: 0.95 }),
+      ball(inFrame(head, -0.15, -1.75, side * 2.7), 1.6, { ...skull, blend: 1.1, fur: 0.7 }),
     ),
     // Head: skull, cheeks, muzzle, bridge, nose and mouth.
     ball(head.origin, 3.85, { ...skull, blend: 0.9 }),
     ball(inFrame(head, 0.9, -1.25, 1.95), 1.95, { ...skull, blend: 0.9, fur: 0.55 }),
     ball(inFrame(head, 0.9, -1.25, -1.95), 1.95, { ...skull, blend: 0.9, fur: 0.55 }),
-    ball(inFrame(head, 2.95, -1.25, 0.6), 1.08, { ...pale, blend: 0.55 }),
-    ball(inFrame(head, 2.95, -1.25, -0.6), 1.08, { ...pale, blend: 0.55 }),
-    ball(inFrame(head, 2.55, -2.25, 0), 0.78, { ...pale, blend: 0.6 }),
+    ball(inFrame(head, 2.95, -1.25, 0.6), 1.08, { ...skull, ...pale, blend: 0.55, fur: 0.3 }),
+    ball(inFrame(head, 2.95, -1.25, -0.6), 1.08, { ...skull, ...pale, blend: 0.55, fur: 0.3 }),
+    ball(inFrame(head, 2.55, -2.25, 0), 0.78, { ...skull, ...pale, blend: 0.6, fur: 0.3 }),
     // A brow ridge over each eye, as the eyes sit under one.
     ...([-1, 1] as const).map((side) =>
       ball(inFrame(head, 2.45, 1.85, side * 1.4), 0.62, { ...skull, blend: 1.1, fur: 0.3 }),
@@ -245,7 +257,7 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
       }),
       // The lynx tuft standing off the tip.
       cone(point, inFrame(head, -0.8 - back * 1.1, 5.55 - drop * 1.1, side * 2.98), 0.26, 0.05, {
-        slot: whiteCoat ? SLOT.stripe : SLOT.dark, blend: 0.2, fur: 0.35,
+        slot: groomed ? SLOT.stripe : SLOT.dark, blend: 0.2, fur: 0.35,
       }),
     );
   }
@@ -372,7 +384,7 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
     mixNumber(0.7, 1.3, sit) + headOn * 3,
     3.2 * nearSide,
   ]);
-  const { coat, pale: white, stripe } = photoCoat(coatTint);
+  const { coat, pale: white, stripe } = solid && !whiteCoat ? solidCoat(coatTint) : photoCoat(coatTint);
   return {
     prims: swayed(fluffed(prims, startle), rig, headAt[0]),
     eyes,
@@ -386,14 +398,14 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
     head: { origin: head.origin, forward: head.forward, up: head.up },
     hip,
     tailBase,
-    colors: [coat, white, stripe, "#6b5a4e", "#2a1c18", whiteCoat ? "#d2898f" : "#b8676c", whiteCoat ? "#3f95dd" : "#e3a526"],
+    colors: [coat, white, stripe, "#6b5a4e", "#2a1c18", groomed ? "#d2898f" : "#b8676c", groomed ? "#3f95dd" : "#e3a526"],
     // The long hair drawn over the body makes its own fringe.
     fuzz: 0.08,
     softEyes: true,
     label,
     under: coat,
     gel: 1,
-    edge: whiteCoat ? 1 : 0,
+    edge: groomed ? 1 : 0,
     muzzle: inFrame(head, 4.0, -0.75, 0),
     anchors: {
       mouth: inFrame(head, 4.3, -1.4, 0),

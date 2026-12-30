@@ -7,10 +7,15 @@
 // around it), so it moves with it; the seed is fixed, so the coat is always the
 // same.
 
-import { MARKS, SHAPE, type PhotoPrimitive } from "./photo-kit";
+import { MARKS, SHAPE, SLOT, SURFACE, type PhotoPrimitive } from "./photo-kit";
 import { seeded, shuffleRecords } from "./strands";
 
-export const PHOTO_STRAND_COUNT = 24000;
+export const PHOTO_STRAND_COUNT = 30000;
+// The head's shapes, combed out from the nose, grow their short hair denser.
+const HEAD_DENSITY = 3;
+// Hairs inside each ear, rooted on its pink skin; their records carry their
+// length, negated, in the reach.
+const EAR_HAIRS = 150;
 // Per strand: shape index, side (0) or end cap (1, 2), along, around, lean
 // toward its lock (along, across, across), shade and reach.
 export const PHOTO_STRAND_FLOATS = 9;
@@ -29,7 +34,7 @@ type Spot = readonly [region: number, along: number, around: number];
 
 // How many strands a render of this many pixels needs.
 export function photoStrandsFor(pixels: number): number {
-  return Math.min(PHOTO_STRAND_COUNT, Math.max(9000, Math.round(pixels * 0.45)));
+  return Math.min(PHOTO_STRAND_COUNT, Math.max(10500, Math.round(pixels * 0.52)));
 }
 
 // Which way the hair on a shape lies, in its own axes (along, across, across),
@@ -61,7 +66,8 @@ export function growPhotoStrands(prims: readonly PhotoPrimitive[], count = PHOTO
       inner && tail(prims[index + 1]) ? 0 : 2 * Math.PI * prim.rb * prim.rb,
     ];
     const total = areas[0]! + areas[1]! + areas[2]!;
-    return { prim, index, length, areas, total, weight: furred(prim) ? total * (0.35 + Math.min(1, prim.fur!)) : 0 };
+    const dense = prim.flow === "nose" ? HEAD_DENSITY : 1;
+    return { prim, index, length, areas, total, weight: furred(prim) ? total * (0.35 + Math.min(1, prim.fur!)) * dense : 0 };
   });
   const whole = shapes.reduce((sum, shape) => sum + shape.weight, 0);
   const data: number[] = [];
@@ -120,6 +126,14 @@ export function growPhotoStrands(prims: readonly PhotoPrimitive[], count = PHOTO
       );
     }
   }
+  // Soft hairs from the lower half of each ear's pink, up and out.
+  prims.forEach((prim, index) => {
+    if (prim.surface !== SURFACE.skin || prim.slot !== SLOT.pink) return;
+    for (let s = 0; s < EAR_HAIRS; s += 1) {
+      const lean = [(random() - 0.5) * 0.7, (random() - 0.5) * 0.9, (random() - 0.5) * 0.9];
+      data.push(index, 0, random() ** 1.6 * 0.7, random() * 2 * Math.PI, ...lean, 0.6 + 0.4 * random(), -(0.25 + 0.6 * random() ** 1.5));
+    }
+  });
   // Shuffled, so a smaller render can draw just the first strands evenly.
   const shuffled = new Float32Array(data);
   shuffleRecords(random, shuffled.length / PHOTO_STRAND_FLOATS, [[shuffled, PHOTO_STRAND_FLOATS]]);

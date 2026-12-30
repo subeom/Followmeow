@@ -32,8 +32,9 @@ Changes made by the scripts in `artwork/model-cat/tools/`:
   with a thicker core, carried low and curled;
 - the coat is changed to a long-haired (Maine Coon) one: a hair length and
   direction per vertex for the ruff, chest, belly, britches, legs and plume
-  tail, drawn as brushed-out strands rooted on the skin with a soft tuft inside
-  each ear, and small pale lynx tips added to the ears;
+  tail, drawn as brushed-out strands rooted on the skin, with short hair over
+  the face and soft hair and small tip tufts on the ears; on Auto colour the app
+  tints the coat blue-grey while the input language is Latin;
 - the walk clip is resampled and each paw's stance retargeted to a steady speed;
 - the sitting and paw-licking poses are fitted from the author's static sitting
   copy, and the calm sit mirrors one front leg.

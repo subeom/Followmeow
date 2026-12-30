@@ -876,51 +876,6 @@ function hairFlow(v) {
   body.flow = smooth(body.vertices.map(hairFlow), 4).map(unit);
 }
 
-// The lynx tips: three tapered strands standing off each ear, bending at the
-// tip with the coat.
-function lynx() {
-  const body = meshes.find((m) => m.name === "body");
-  const mesh = { name: "lynx", color: [0.9, 0.89, 0.9], vertices: [], indices: [], morph: [], lick: [], fur: [] };
-  for (const side of ["L", "R"]) {
-    const ear = names.map((name) => new RegExp(`^ear\\.${side}(\\.|$)`).test(name));
-    let tip = 0;
-    let best = -Infinity;
-    body.vertices.forEach((v, i) => {
-      if (weightOf(v, (j) => ear[j]) > 0.5 && v.p[1] > best) [tip, best] = [i, v.p[1]];
-    });
-    const top = body.vertices[tip];
-    const out = Math.sign(top.p[2]);
-    const up = unit(top.p.map((c, k) => c - heads[names.indexOf(`ear.${side}`)][k]));
-    for (const [lean, length] of [[[0, 0, 0], 0.028], [[0.3, 0, 0.14], 0.019], [[-0.34, 0, 0.18], 0.02]]) {
-      const dir = unit(up.map((c, k) => c + lean[k] * (k === 2 ? out : 1)));
-      const across = unit([dir[1], -dir[0], 0]);
-      const around = unit([
-        dir[1] * across[2] - dir[2] * across[1],
-        dir[2] * across[0] - dir[0] * across[2],
-        dir[0] * across[1] - dir[1] * across[0],
-      ]);
-      const base = top.p.map((c, k) => c - up[k] * 0.008);
-      const start = mesh.vertices.length;
-      const push = (p, n, bend) => {
-        mesh.vertices.push({ p, n, uv: [0, 0], joints: top.joints });
-        mesh.morph.push(body.morph[tip]);
-        mesh.lick.push(body.lick[tip]);
-        mesh.fur.push(bend);
-      };
-      const sides = 5;
-      for (let i = 0; i < sides; i += 1) {
-        const angle = (i / sides) * 2 * Math.PI;
-        const radial = across.map((c, k) => c * Math.cos(angle) + around[k] * Math.sin(angle));
-        push(base.map((c, k) => c + radial[k] * 0.0055), radial, 0);
-      }
-      push(base.map((c, k) => c + dir[k] * length), dir, length);
-      for (let i = 0; i < sides; i += 1) mesh.indices.push(start + i, start + ((i + 1) % sides), start + sides);
-    }
-  }
-  return mesh;
-}
-meshes.push(lynx());
-
 // Where the renderer puts the face: the nose tip, and the artist's eyeball
 // spheres. The renderer paints the eyes on the closed sockets, so the artist's
 // eye meshes only measure them and are not packed.

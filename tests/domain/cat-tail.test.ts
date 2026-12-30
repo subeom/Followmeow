@@ -1,11 +1,13 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { EYE_SHAPE, eyeFrames } from "../../src/domain/cat-eyes";
 import { stillRig, type Rig } from "../../src/domain/companion-motion";
 import { buildScene } from "../../src/domain/companion-species";
 import { buildTurnScene } from "../../src/domain/companion-turn";
 import { parseModelCat, useModelCatAsset } from "../../src/domain/model-cat-asset";
 import { poseModelCat, position, skeletonOf, TAIL } from "../../src/domain/model-cat-pose";
+import { growFaceStrands, STRAND_FLOATS } from "../../src/domain/model-cat-strands";
 import { buildCat } from "../../src/domain/photo-cat";
 import { projectPhoto, photoYaw } from "../../src/domain/photo-scene";
 import { STILL_TAIL, TAIL_NODES } from "../../src/domain/tail-motion";
@@ -95,6 +97,23 @@ describe("cat tails", () => {
     expect(tail).toBeGreaterThan(0.03);
     expect(face).toBeLessThan(0.01);
     expect(paws).toBeLessThan(0.01);
-    expect(asset.meshes.find((mesh) => mesh.name === "lynx")!.vertexCount).toBeGreaterThan(0);
+    // Tufts standing off the 3D cat's ear tips.
+    const ears = asset.joints.map((name) => /^ear\./.test(name));
+    let top = 0;
+    for (let i = 0; i < body.vertexCount; i += 1) {
+      const y = (body.position[i * 3 + 1]! * body.positionScale) / 32767;
+      if (ears[body.joints[i * 4]!]) top = Math.max(top, y);
+    }
+    const hairs = growFaceStrands(body, asset.joints, {
+      nose: asset.nose,
+      eyes: eyeFrames(asset.eyes, EYE_SHAPE),
+      shape: EYE_SHAPE,
+    });
+    let highest = 0;
+    for (let s = 0; s < hairs.count; s += 1) {
+      const d = hairs.data.subarray(s * STRAND_FLOATS, (s + 1) * STRAND_FLOATS);
+      highest = Math.max(highest, d[1]! + d[18]! * d[23]!);
+    }
+    expect(highest).toBeGreaterThan(top + 0.005);
   });
 });
