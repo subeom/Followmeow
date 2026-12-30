@@ -51,6 +51,7 @@ uniform float uLift; // a white coat's strands never shade below this much of it
 uniform float uWidth; // half a strand's width, in view units
 uniform vec3 uTailTip; // the end of the plume
 out vec3 vColor;
+out float vAlong; // 0 at a strand's root, 1 at its tip
 
 vec3 toView(vec3 p) {
   return transpose(uInverse) * (p - uPivot) + uPivot;
@@ -75,6 +76,7 @@ vec2 inside(vec2 v) {
 void hide() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   vColor = vec3(0.0);
+  vAlong = 0.0;
 }
 
 void main() {
@@ -125,27 +127,27 @@ void main() {
   comb -= n * dot(comb, n);
   comb /= max(length(comb), 1e-4);
   vec3 lean = aLean.x * axis + aLean.y * e1 + aLean.z * e2;
-  // Rooted on the skin, lying close along its flow and leaning gently into its
-  // lock; long hair falls, most underneath, and the outer part lags.
+  // Brushed out: rooted on the skin, standing off it and sweeping along the
+  // flow toward its lock; long hair falls, most underneath, and the outer part
+  // lags.
   float u = float(min(gl_VertexID, 4) / 2) * 0.5;
   int marks = int(m.w + 0.5);
   float shaggy = smoothstep(0.35, 0.95, fur.w);
   float under = smoothstep(-0.2, 0.7, n.y);
   // Long locks hang under the chest and belly; legs keep a little feathering.
   float fringe = under * smoothstep(0.3, 0.55, fur.w) * (marks == 2 && fur.w < 0.9 ? 0.25 : marks == 3 ? 0.3 : 1.0);
-  vec3 droop = vec3(0.0, (0.15 + 0.55 * under) * shaggy * (marks == 3 ? 0.3 : 1.0) + 0.8 * fringe, 0.0);
+  vec3 droop = vec3(0.0, (0.1 + 0.45 * under) * shaggy * (marks == 3 ? 0.3 : 1.0) + 0.65 * fringe, 0.0);
   // The lag slides along the coat rather than lifting tips off it.
   vec3 swing = fur.xyz - n * max(0.0, dot(fur.xyz, n)) * 0.85;
   swing /= max(1.0, length(swing) / (marks == 3 ? 0.8 : 0.55));
-  // The tip bends back toward the skin, so long hair follows curved shapes
-  // instead of bristling off them.
-  vec3 direction = normalize(n * (0.2 - 0.2 * u * (marks == 3 ? 1.0 : 1.0 - under)) + comb + (lean * (marks == 3 ? 0.5 : 1.0) + swing + droop) * u);
-  float reach = (mix(1.6, 1.7, shaggy) + 1.3 * fringe) * aLook.y;
-  // Toward the plume's end the side hair shortens, and a short cap rounds it off.
-  if (marks == 3 && aRoot.y < 0.5) reach *= 1.0 - 0.25 * smoothstep(0.4, 1.0, t) * step(distance(b.xyz, uTailTip), 0.01);
+  float lift = mix(0.15, marks == 3 ? 0.7 : 0.48, shaggy) * (1.0 - 0.5 * u);
+  vec3 direction = normalize(n * lift + comb + (lean * (marks == 3 ? 0.5 : 1.0) + swing + droop) * u);
+  float reach = (mix(1.6, 1.7, shaggy) + 1.2 * fringe) * aLook.y;
+  // Toward the plume's end the side hair shortens, and a soft cap rounds it off.
+  if (marks == 3 && aRoot.y < 0.5) reach *= 1.0 - 0.25 * smoothstep(0.3, 1.0, t) * step(distance(b.xyz, uTailTip), 0.01);
   if (marks == 3 && aRoot.y > 1.5) {
-    direction = normalize(axis + n * 0.2 + swing * u);
-    reach *= 0.55;
+    direction = normalize(axis + n * 0.75 + swing * u);
+    reach *= 0.75;
   }
   // Blending the shapes raises the drawn surface above some of them: move the
   // root along the view ray onto what was drawn, so it grows from the skin.
@@ -187,14 +189,14 @@ void main() {
   }
   if (distance(sampled, toPixel(toView(uMuzzle))) < 1.2 * unit) base = plain;
   base = max(base, uCoat * uLift);
-  // Deeper at the root, lighter toward the tip, each long lock a touch its own.
+  // Deeper at the root, lighter toward the tip; locks and the grooves between
+  // them keep their own tone.
   float k = clamp(fur.w * 1.1, 0.55, 1.0);
   float longHair = smoothstep(0.35, 0.7, fur.w);
-  vec3 color = base * mix(mix(1.0, 0.91, k), mix(1.0, 1.04, k), u) * (1.0 + (aLook.x - 0.5) * (0.05 + 0.11 * longHair) * k);
-  // Silky highlight bands along the hair where it faces the light, broken into
-  // fine streaks.
+  vec3 color = base * mix(1.0, mix(0.92, 1.08, u), longHair) * (1.0 + (aLook.x - 0.52) * (0.08 + 0.18 * longHair) * k);
+  // Only a faint, broad sheen, shifted lock by lock, on the long hair.
   vec3 N = transpose(uInverse) * n;
-  vec3 T = normalize(transpose(uInverse) * direction);
+  vec3 T = normalize(transpose(uInverse) * direction + N * (aLook.x - 0.62) * 0.9);
   vec3 L = normalize(vec3(-0.5, -0.72, 0.5));
   vec3 lag = transpose(uInverse) * fur.xyz;
   vec3 H = normalize(L + vec3(lag.xy * 0.6, 1.0));
@@ -202,20 +204,20 @@ void main() {
   lie /= max(length(lie), 1e-4);
   vec3 toward = H - T * dot(H, T);
   toward /= max(length(toward), 1e-4);
-  float facing = max(0.0, dot(lie, toward));
-  float second = max(0.0, dot(lie, normalize(toward + vec3(0.0, 1.1, 0.0))));
-  float shine = (0.2 * pow(facing, 24.0) + 0.06 * pow(second, 16.0)) * (0.65 + 0.7 * fract(aLook.x * 13.7));
-  // Short hair shines through the coat below; loose dashes would look messy.
-  shine *= mix(0.08, 1.0, longHair) * clamp((dot(N, L) * 0.5 + 0.5) * 1.6 - 0.3, 0.0, 1.0);
+  float shine = 0.05 * pow(max(0.0, dot(lie, toward)), 8.0) * longHair * clamp((dot(N, L) * 0.5 + 0.5) * 1.6 - 0.3, 0.0, 1.0);
   vColor = min(color + mix(base, vec3(1.0), 0.6) * shine, vec3(1.0));
+  vAlong = u;
 }`;
 
 const STRAND_FRAGMENT = `#version 300 es
 precision highp float;
 in vec3 vColor;
+in float vAlong;
+uniform float uSoft; // 1 drawing the strands' fading outer halves
 out vec4 outColor;
 void main() {
-  outColor = vec4(vColor, 1.0);
+  float alpha = uSoft > 0.5 ? 1.0 - 0.85 * smoothstep(0.5, 1.0, vAlong) : 1.0;
+  outColor = vec4(vColor * alpha, alpha);
 }`;
 
 export type StrandView = Readonly<{
@@ -322,7 +324,17 @@ export class StrandPass {
     // A couple of pixels wide at the root, wider when small to stay solid.
     gl.uniform1f(at("uWidth"), (0.9 + 0.35 * view.shade) / (view.scale * view.fit));
     gl.bindVertexArray(grown.array);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 5, Math.min(grown.count, photoStrandsFor(width * height)));
+    const hairs = Math.min(grown.count, photoStrandsFor(width * height));
+    // The root halves opaque, then the outer halves fading out softly over them.
+    gl.uniform1f(at("uSoft"), 0);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, hairs);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.uniform1f(at("uSoft"), 1);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 2, 3, hairs);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
   }

@@ -47,7 +47,7 @@ function pose(job: ModelCatJob, p: number[], joints: ArrayLike<number>, weights:
 describe("the 3D cat's long coat", () => {
   afterEach(() => useModelCatAsset(null));
 
-  it("grows over the whole body, short on the face and long on the ruff and plume", () => {
+  it("grows over the whole body, short on the face and long on the ruff, belly and plume", () => {
     const regions: Record<string, (x: number, y: number) => boolean> = {
       back: (x, y) => x > -0.2 && x < 0.15 && y > 0.25,
       belly: (x, y) => x > -0.1 && x < 0.1 && y > 0.1 && y < 0.17,
@@ -62,14 +62,15 @@ describe("the 3D cat's long coat", () => {
       const found: number[] = [];
       for (let s = 0; s < strands.count; s += 1) {
         const d = strand(s);
-        if (inside(d[0]!, d[1]!)) found.push(d[16]! * asset.furMax * d[23]!);
+        if (inside(d[0]!, d[1]!)) found.push(d[23]!);
       }
       expect(found.length, name).toBeGreaterThan(50);
       length[name] = found.reduce((sum, v) => sum + v, 0) / found.length;
     }
     expect(length.face).toBeLessThan(0.012);
-    expect(length.chest).toBeGreaterThan(2 * length.face!);
-    expect(length.tail).toBeGreaterThan(0.04);
+    expect(length.chest).toBeGreaterThan(3 * length.face!);
+    expect(length.belly).toBeGreaterThan(0.05);
+    expect(length.tail).toBeGreaterThan(0.07);
   });
 
   it("keeps every root on the skin as the joints move", () => {

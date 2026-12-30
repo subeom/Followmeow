@@ -240,13 +240,11 @@ export function gallopPose(asset: ModelCatAsset, phase: number): Pose {
 // sitting and laid out as a chain from its base.
 export const TAIL = Array.from({ length: 9 }, (_unused, i) => `tail.00${i + 1}`);
 
-// Sitting, it wraps round the near side and forward to the paws, on the floor,
-// the tip turned up.
-const WRAPPED_HEADING = [1.3, 0.75, 0.35, 0.1, 0, 0, -0.05, -0.15, -0.3];
-const WRAPPED_ELEVATION = [-0.25, -0.18, -0.08, 0, 0, 0, 0.05, 0.15, 0.3];
-// Swinging round, the tail arcs up; level, its plume would point straight at
-// the viewer and read as a ball.
-const WRAP_ARC = 1.8;
+// Sitting, it settles along the floor behind the rump, leaning a little toward
+// the viewer, and curls its tip up. No part turns near head-on to the viewer, so
+// it never bunches.
+const WRAPPED_HEADING = [3.14, 3.08, 3, 2.9, 2.78, 2.64, 2.48, 2.34, 2.2];
+const WRAPPED_ELEVATION = [-0.36, -0.26, -0.1, 0.06, 0.3, 0.65, 1.1, 1.6, 2.1];
 
 export type TailSegment = Readonly<{ heading: number; elevation: number }>;
 
@@ -264,8 +262,8 @@ export function tailShape(rig: Rig, sit: number): TailSegment[] {
     // Pi is straight back; a swing turns it toward the viewer.
     let heading = Math.PI - carried.swing - 1.5 * headOn * s;
     const flick = i >= 6 ? 0.35 * Math.max(0, Math.sin(rig.timeSec * 1.7)) ** 4 : 0;
-    heading += (WRAPPED_HEADING[i]! + flick - heading) * w;
-    elevation += (WRAPPED_ELEVATION[i]! - elevation) * w + WRAP_ARC * Math.sin(Math.PI * w) * (0.4 + 0.6 * s);
+    heading += (WRAPPED_HEADING[i]! - 0.9 * headOn * s + flick - heading) * w;
+    elevation += (WRAPPED_ELEVATION[i]! - elevation) * w;
     return { heading, elevation };
   });
 }

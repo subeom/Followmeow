@@ -148,6 +148,8 @@ export type PhotoModel = Readonly<{
   gel: number;
   // A white coat shades its outline softly, so it reads on light backgrounds.
   edge?: number;
+  // The long-haired Cat's eyes: blue, soft-lidded, with a rounded pupil.
+  softEyes?: boolean;
   // How much more it is shaded when drawn small.
   shade?: number;
   // The nose, where the hair of the head grows away from.

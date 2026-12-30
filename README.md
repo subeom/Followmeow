@@ -195,22 +195,23 @@ canvas in the overlay, with no sprite sheets, images or third-party artwork
   `photo-kit.ts`) posed by the same rig, so feet stay planted and turns are
   real 3D turns. `src/renderer/photo-renderer.ts` ray marches the model in
   WebGL2 with fur, feathers, scales, brushed metal or translucent gel, glassy
-  eyes, soft shadows and fuzzy outlines. The Cat is a long-haired Maine Coon:
-  groomed strands rooted on its shapes (`photo-strands.ts`,
-  `src/renderer/photo-strand-pass.ts`) take the coat's colour and markings, so
-  it stays white, with a silky sheen, on Auto and follows a chosen coat colour.
-  No textures or external assets; where WebGL2 is unavailable the anime rig is
-  drawn instead. It is a real-time rendering, not a photograph.
+  eyes, soft shadows and fuzzy outlines. The Cat is a long-haired Maine Coon
+  with blue eyes set into its face: a brushed-out coat of strands rooted on its
+  shapes (`photo-strands.ts`, `src/renderer/photo-strand-pass.ts`) takes the
+  coat's colour and markings, so it stays white on Auto and follows a chosen
+  coat colour. No textures or external assets; where WebGL2 is unavailable the
+  anime rig is drawn instead. It is a real-time rendering, not a photograph.
 - The 3D Cat style (Cat only) draws a rigged, textured model:
   "Cat named Maggie" by ChamberSu1996 (CC BY 4.0, see
   `artwork/source/maggie-cat/`). `src/domain/model-cat-pose.ts` poses its
   skeleton from the same rig (the artist's walk, a procedural gallop, sit and
   paw-washing) and `src/renderer/model-cat-renderer.ts` draws it as a long-haired
   white Maine Coon in WebGL2: 20,000 strands rooted on the skin
-  (`model-cat-strands.ts`) lie flat the way the hair grows, in long groomed
-  locks with a silky sheen and short on the face and legs, with drawn eyes and
-  nose. The ~0.9 MB asset is loaded only when the style is used; its coat stays
-  white whatever the coat colour setting.
+  (`model-cat-strands.ts`), brushed out into airy locks that are longest on the
+  ruff, belly, britches and plume and short on the face, with soft tips, drawn
+  blue eyes that blink, half close and widen, and a small nose and mouth. The
+  ~0.9 MB asset is loaded only when the style is used; its coat stays white
+  whatever the coat colour setting.
 
 In both long-haired styles the hair tips trail when the Cat speeds off, swing
 past and settle when it brakes, follow turns, tilts and the tail, and stir

@@ -14,7 +14,11 @@ export const PHOTO_STRAND_COUNT = 24000;
 // Per strand: shape index, side (0) or end cap (1, 2), along, around, lean
 // toward its lock (along, across, across), shade and reach.
 export const PHOTO_STRAND_FLOATS = 9;
-const STRANDS_PER_LOCK = 16;
+const STRANDS_PER_LOCK = 90;
+// Locks run this many times longer along the hair than across it.
+const LOCK_STRETCH = 2.4;
+// Half a lock's width, in view units.
+const LOCK_HALF = 0.55;
 
 // Shapes that grow hair: round, with a fur length.
 export function furred(prim: PhotoPrimitive): boolean {
@@ -26,6 +30,21 @@ type Spot = readonly [region: number, along: number, around: number];
 // How many strands a render of this many pixels needs.
 export function photoStrandsFor(pixels: number): number {
   return Math.min(PHOTO_STRAND_COUNT, Math.max(9000, Math.round(pixels * 0.45)));
+}
+
+// Which way the hair on a shape lies, in its own axes (along, across, across),
+// as the renderer combs it; near enough for grouping locks.
+function combOf(prim: PhotoPrimitive): number[] {
+  if (prim.flow === undefined) return [1, 0, 0];
+  if (prim.flow === "nose") return [-1, 0, 0];
+  const flow = prim.flow;
+  const d = [prim.b[0] - prim.a[0], prim.b[1] - prim.a[1], prim.b[2] - prim.a[2]];
+  const span = Math.hypot(...d);
+  const axis = span > 1e-3 ? d.map((v) => v / span) : [1, 0, 0];
+  const up = Math.abs(axis[2]!) < 0.9 ? [0, 0, 1] : [0, 1, 0];
+  const e1 = unit(cross(up, axis));
+  const e2 = cross(axis, e1);
+  return unit([axis, e1, e2].map((e) => dot(flow, e)));
 }
 
 export function growPhotoStrands(prims: readonly PhotoPrimitive[], count = PHOTO_STRAND_COUNT): Float32Array {
@@ -65,26 +84,39 @@ export function growPhotoStrands(prims: readonly PhotoPrimitive[], count = PHOTO
     };
     const locks = Array.from({ length: Math.max(1, Math.round(share / STRANDS_PER_LOCK)) }, () => ({
       p: local(spot()),
-      shade: random(),
+      tone: random(),
+      length: 0.9 + 0.2 * random(),
     }));
+    const comb = combOf(prim);
+    const long = smooth(0.35, 0.8, prim.fur!);
     for (let s = 0; s < share; s += 1) {
       const root = spot();
       const p = local(root);
+      const normal = unit([0, Math.cos(root[2]), Math.sin(root[2])]);
       let lock = locks[0]!;
       let best = Infinity;
       for (const candidate of locks) {
-        const d = Math.hypot(candidate.p[0]! - p[0]!, candidate.p[1]! - p[1]!, candidate.p[2]! - p[2]!);
-        if (d < best) [lock, best] = [candidate, d];
+        const d = [candidate.p[0]! - p[0]!, candidate.p[1]! - p[1]!, candidate.p[2]! - p[2]!];
+        const along = dot(d, comb);
+        const square = dot(d, d) - along * along + (along / LOCK_STRETCH) ** 2;
+        if (square < best) [lock, best] = [candidate, square];
       }
+      // Toward the lock's middle, across the hair and along the skin.
+      let across = [lock.p[0]! - p[0]!, lock.p[1]! - p[1]!, lock.p[2]! - p[2]!];
+      across = subtract(across, comb, dot(across, comb));
+      across = subtract(across, normal, dot(across, normal));
       const hair = Math.max(0.2, prim.fur!);
-      const lean = [0, 1, 2].map((k) => ((lock.p[k]! - p[k]!) / hair) * 0.6);
-      const scale = Math.min(1, 1.1 / (Math.hypot(...lean) || 1));
+      const lean = across.map((v) => (v / (hair * 1.7)) * 0.8 * long);
+      const scale = Math.min(1, 0.9 / (Math.hypot(...lean) || 1));
+      // Darker in the grooves between locks.
+      const groove = smooth(0.35, 1.1, Math.hypot(...across) / LOCK_HALF) * long;
+      const tone = 0.62 + 0.3 * (lock.tone - 0.5) + 0.12 * (random() - 0.5) - 0.28 * groove;
       data.push(
         index,
         ...root,
         ...lean.map((v) => v * scale),
-        lock.shade * 0.8 + random() * 0.2,
-        0.94 + 0.12 * random(),
+        Math.min(1, Math.max(0, tone)),
+        (0.95 + 0.1 * random()) * (1 + (lock.length - 1) * long),
       );
     }
   }
@@ -92,4 +124,27 @@ export function growPhotoStrands(prims: readonly PhotoPrimitive[], count = PHOTO
   const shuffled = new Float32Array(data);
   shuffleRecords(random, shuffled.length / PHOTO_STRAND_FLOATS, [[shuffled, PHOTO_STRAND_FLOATS]]);
   return shuffled;
+}
+
+function smooth(from: number, to: number, value: number): number {
+  const t = Math.min(1, Math.max(0, (value - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+}
+
+function dot(a: readonly number[], b: readonly number[]): number {
+  return a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+}
+
+function cross(a: readonly number[], b: readonly number[]): number[] {
+  return [a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!];
+}
+
+// v less a times scale.
+function subtract(v: readonly number[], a: readonly number[], scale: number): number[] {
+  return v.map((c, k) => c - a[k]! * scale);
+}
+
+function unit(v: readonly number[]): number[] {
+  const length = Math.hypot(...v) || 1;
+  return v.map((c) => c / length);
 }

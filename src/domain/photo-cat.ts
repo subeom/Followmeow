@@ -26,6 +26,7 @@ import {
   MARKS,
   mixNumber,
   pair,
+  scale,
   SHAPE,
   SLOT,
   SURFACE,
@@ -43,7 +44,7 @@ const PAW_OFFSET = [0.6, 0.6, -0.4, -0.4] as const;
 
 // The Maine Coon's plume: segment lengths and the radii of its core.
 const TAIL_LENGTHS = [1.6, 1.65, 1.7, 1.7, 1.65, 1.6, 1.5];
-const TAIL_RADII = [1.1, 1.4, 1.65, 1.8, 1.8, 1.65, 1.4, 1.05];
+const TAIL_RADII = [1.15, 1.5, 1.8, 1.95, 1.95, 1.75, 1.45, 1.05];
 
 export function isWhiteCoat(tint: string): boolean {
   return [1, 3, 5].every((i) => Number.parseInt(tint.slice(i, i + 2), 16) >= 235);
@@ -166,32 +167,32 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
   // Hair lies back along the trunk, down the ruff and out from the nose.
   const back: Vec3 = [-1, 0.45, 0];
   const down: Vec3 = [-0.3, 1, 0];
-  const torso = { marks: MARKS.tabbyTorso, fur: 0.68, flow: back };
-  const skull = { marks: MARKS.tabbyHead, fur: 0.38, flow: "nose" as const };
+  const torso = { marks: MARKS.tabbyTorso, fur: 1.0, flow: back };
+  const skull = { marks: MARKS.tabbyHead, fur: 0.42, flow: "nose" as const };
   const pale = { slot: SLOT.pale };
   const prims: PhotoPrimitive[] = [
     cone(hip, middle, mixNumber(3.2, 3.5, sit) + breath, 3.3 + breath, { ...torso, blend: 1.2, core: true }),
     cone(middle, chest, 3.3 + breath, 3.45 + breath, { ...torso, blend: 1.2, core: true }),
     ball(add(hip, [-0.6, -0.1, 0]), mixNumber(2.95, 3.6, sit), { ...torso, blend: 1.4, core: true }),
-    ball(add(chest, [0.9, 0.85, 0]), 2.85, { ...pale, blend: 1.5, core: true, fur: 0.7, flow: down }),
-    cone(add(chest, [0.8, -1.3, 0]), inFrame(head, -1.1, -1.4, 0), 2.85, 2.55, { ...torso, blend: 1.3, joined: true, fur: 0.8, flow: down }),
+    ball(add(chest, [0.9, 0.85, 0]), 2.85, { ...pale, blend: 1.5, core: true, fur: 1.1, flow: down }),
+    cone(add(chest, [0.8, -1.3, 0]), inFrame(head, -1.1, -1.4, 0), 2.85, 2.55, { ...torso, blend: 1.3, joined: true, fur: 1.15, flow: down }),
     // The ruff: a long pale bib down the chest and chops under the cheeks.
-    cone(add(chest, [1.55, 0.5, 0]), inFrame(head, -0.05, -2.55, 0), 2.5, 2.05, { ...pale, blend: 1.5, joined: true, fur: 1.1, flow: down }),
+    cone(add(chest, [1.55, 0.5, 0]), inFrame(head, -0.05, -2.55, 0), 2.5, 2.05, { ...pale, blend: 1.5, joined: true, fur: 1.4, flow: down }),
     ...([-1, 1] as const).map((side) =>
-      ball(inFrame(head, -0.15, -1.75, side * 2.7), 1.6, { ...skull, blend: 1.1, fur: 0.85 }),
+      ball(inFrame(head, -0.15, -1.75, side * 2.7), 1.6, { ...skull, blend: 1.1, fur: 0.95 }),
     ),
     // Head: skull, cheeks, muzzle, bridge, nose and mouth.
     ball(head.origin, 3.85, { ...skull, blend: 0.9 }),
-    ball(inFrame(head, 0.9, -1.25, 1.95), 1.95, { ...skull, blend: 0.9, fur: 0.45 }),
-    ball(inFrame(head, 0.9, -1.25, -1.95), 1.95, { ...skull, blend: 0.9, fur: 0.45 }),
+    ball(inFrame(head, 0.9, -1.25, 1.95), 1.95, { ...skull, blend: 0.9, fur: 0.55 }),
+    ball(inFrame(head, 0.9, -1.25, -1.95), 1.95, { ...skull, blend: 0.9, fur: 0.55 }),
     ball(inFrame(head, 2.95, -1.25, 0.6), 1.08, { ...pale, blend: 0.55 }),
     ball(inFrame(head, 2.95, -1.25, -0.6), 1.08, { ...pale, blend: 0.55 }),
     ball(inFrame(head, 2.55, -2.25, 0), 0.78, { ...pale, blend: 0.6 }),
     cone(inFrame(head, 2.45, 0.45, 0), inFrame(head, 3.55, -0.35, 0), 1.0, 0.6, { ...skull, blend: 0.8 }),
-    cone(inFrame(head, 3.93, -0.52, -0.27), inFrame(head, 3.93, -0.52, 0.27), 0.19, 0.19, {
+    cone(inFrame(head, 3.93, -0.52, -0.2), inFrame(head, 3.93, -0.52, 0.2), 0.13, 0.13, {
       surface: SURFACE.keratin, slot: SLOT.pink, blend: 0.1,
     }),
-    cone(inFrame(head, 3.99, -0.52, 0), inFrame(head, 4.05, -0.8, 0), 0.2, 0.12, {
+    cone(inFrame(head, 3.98, -0.55, 0), inFrame(head, 4.03, -0.76, 0), 0.13, 0.06, {
       surface: SURFACE.keratin, slot: SLOT.pink, blend: 0.12,
     }),
   ];
@@ -216,25 +217,35 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
         SHAPE.flatHead,
         0.35,
       ),
+      // Soft hair growing from inside the ear.
+      cone(inFrame(head, 0.3, 2.75, side * 1.9), inFrame(head, 0.4 - back, 3.6 - drop, side * 2.4), 0.3, 0.1, {
+        slot: SLOT.pale, blend: 0.1, fur: 0.55, flow: [0, -1, 0.4 * side],
+      }),
       // The lynx tuft standing off the tip.
-      cone(point, inFrame(head, -0.8 - back * 1.1, 5.7 - drop * 1.1, side * 3.0), 0.3, 0.05, {
-        slot: whiteCoat ? SLOT.stripe : SLOT.dark, blend: 0.2, fur: 0.25,
+      cone(point, inFrame(head, -0.8 - back * 1.1, 5.55 - drop * 1.1, side * 2.98), 0.26, 0.05, {
+        slot: whiteCoat ? SLOT.stripe : SLOT.dark, blend: 0.2, fur: 0.35,
       }),
     );
   }
 
   const wide = rig.startledAgo < 0.6;
-  const eyes = pair(head, 2.85, 0.3, 1.5, {
-    radius: 0.9,
+  // Set into the face, with a relaxed rounded pupil: the eyes are drawn on the
+  // skin around these spots, where the hair is kept off, with small balls buried
+  // behind for the flat icons.
+  const spots = pair(head, 2.8, 0.3, 1.5, {
+    radius: 0.92,
     open: eyeOpen(
       rig.blink,
       rig.stoppedAgo < 0.9 && rig.moveWeight < 0.5,
       rig.idleFor > 14,
       wide,
     ),
-    pupil: wide ? 0.55 : rig.idleFor > 3 ? 0.3 : 0.2,
+    pupil: wide ? 0.44 : rig.idleFor > 3 ? 0.33 : 0.29,
   });
-  prims.push(...eyeBalls(eyes));
+  const eyes = spots.map((eye) => ({ ...eye, centre: add(eye.centre, scale(eye.forward, 0.6)) }));
+  prims.push(
+    ...eyeBalls(spots.map((eye) => ({ ...eye, centre: add(eye.centre, scale(eye.forward, -0.3)), radius: 0.55 }))),
+  );
 
   const whiskers = ([-1, 1] as const).flatMap((side) =>
     [0.55, -0.05, -0.65].map((tilt) => [
@@ -245,7 +256,7 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
   );
 
   // Legs: digitigrade, with elbows bending back and knees forward.
-  const limb = { marks: MARKS.tabbyLimb, fur: 0.55 };
+  const limb = { marks: MARKS.tabbyLimb, fur: 0.65 };
   const paws = { ...pale, fur: 0.3 };
   let pawSum = 0;
   for (let i = 0; i < 4; i += 1) {
@@ -273,7 +284,7 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
   for (const side of [-1, 1] as const) {
     prims.push(
       ball(add(hip, [-1.7, mixNumber(1.5, 1.2, sit), side * 1.6]), 1.7, {
-        marks: MARKS.tabbyLimb, blend: 1.2, joined: true, fur: 1.05, flow: down,
+        marks: MARKS.tabbyLimb, blend: 1.2, joined: true, fur: 1.45, flow: down,
       }),
     );
   }
@@ -285,8 +296,8 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
   const sway = Math.sin(time * 1.7) * (1 - move * 0.5);
   const flick = rig.twitch * 1.3;
   const carried = tailAngle(rig);
-  // Head-on, the tip curls over and down, so it never reads as a straight blade.
-  const hook = 1.2 * (1 - Math.abs(nearSide));
+  // Head-on, the tip curls over, so the plume reads as an arc.
+  const hook = 1.45 * (1 - Math.abs(nearSide));
   const standing = tailPointsInside(
     [tailBase[0], tailBase[1], tailBase[2]],
     TAIL_LENGTHS,
@@ -294,7 +305,7 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
       const angle = carried(s);
       return { lift: angle.lift + 0.45 * flick * s * s + hook * s * s * s, swing: angle.swing };
     },
-    3.6,
+    3.85,
   );
   const seated = resamplePath(
     [
@@ -327,7 +338,7 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
       cone(tail[i]!, tail[i + 1]!, TAIL_RADII[i]! * puff, TAIL_RADII[i + 1]! * puff, {
         marks: MARKS.tabbyTail,
         blend: i === 0 ? 0.9 : 0.5,
-        fur: 1.15,
+        fur: 1.55,
       }),
     );
   }
@@ -353,9 +364,10 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
     head: { origin: head.origin, forward: head.forward, up: head.up },
     hip,
     tailBase,
-    colors: [coat, white, stripe, "#6b5a4e", "#2a1c18", whiteCoat ? "#d2898f" : "#b8676c", "#e3a526"],
+    colors: [coat, white, stripe, "#6b5a4e", "#2a1c18", whiteCoat ? "#d2898f" : "#b8676c", whiteCoat ? "#3f95dd" : "#e3a526"],
     // The long hair drawn over the body makes its own fringe.
     fuzz: 0.08,
+    softEyes: true,
     label,
     under: coat,
     gel: 1,

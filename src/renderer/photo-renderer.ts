@@ -47,6 +47,7 @@ uniform vec3 uColors[7];
 uniform float uFuzz;
 uniform float uEdge;
 uniform float uShade;
+uniform float uSoftEyes;
 uniform float uGel;
 
 out vec4 outColor;
@@ -437,6 +438,63 @@ vec3 eyeColor(int e, vec3 p, vec3 n, vec3 v, vec3 light, out bool lid) {
   return mix(iris, vec3(1.0), clamp(glint + small * 0.6, 0.0, 1.0));
 }
 
+// The long-haired cat's eyes, drawn into the face so they sit in the head: soft
+// almonds with a fine eye-line, a clear iris lit from below, a relaxed round
+// pupil and two catchlights, the lids keeping their curve as they close. Returns
+// the eye's colour where the eye is; elsewhere lid is set, with how much the
+// coat around it shades.
+vec3 softEye(vec3 p, vec3 n, vec3 light, out bool lid, out float socket) {
+  lid = true;
+  socket = 1.0;
+  for (int e = 0; e < 2; e++) {
+    vec3 f = uEyeF[e].xyz;
+    vec3 up = uEyeU[e].xyz;
+    vec3 right = normalize(cross(up, f));
+    vec3 d = p - uEyeC[e].xyz;
+    // None for an eye turned well away, which would show as a stray sliver.
+    if (uEyeC[e].w <= 0.0 || dot(d, f) < -1.4 || length(d) > 2.4 || (transpose(uInverse) * f).z < 0.45) continue;
+    float open = uEyeF[e].w;
+    float small = max(0.0, uShade - 0.35);
+    // Larger when the cat is small, so they still read.
+    float size = 0.74 * (1.0 + 0.6 * small);
+    // u runs from the inner corner (-1) to the outer (+1), which sits a little
+    // higher; v is up.
+    float u = dot(d, right) * (e == 0 ? -1.0 : 1.0) / size;
+    float v = dot(d, up) / size - 0.14 * u * clamp(open, 0.0, 1.0);
+    float arc = max(0.0, 1.0 - u * u);
+    float topOpen = 0.68 * pow(arc, 0.6) + 0.05 * u * arc;
+    float bottomOpen = -0.56 * pow(arc, 0.7);
+    float shut = -0.05 - 0.17 * arc;
+    bool closed = open < 0.1;
+    float top = closed ? shut : topOpen * open - 0.06 * (1.0 - min(open, 1.0));
+    float bottom = closed ? shut : bottomOpen * clamp(0.35 + 0.65 * open, 0.0, 1.0) - 0.04 * (1.0 - min(open, 1.0));
+    float outside = max(max(v - top, bottom - v), abs(u) - 1.0);
+    bool upper = closed || v > 0.5 * (top + bottom);
+    float width = (upper ? 0.07 : 0.045) + 0.16 * small;
+    if (outside > width) {
+      socket = 1.0 - 0.18 * (1.0 - smoothstep(width, 0.5, outside));
+      // The crease of the upper lid.
+      socket *= 1.0 - 0.08 * (1.0 - smoothstep(0.03, 0.1, abs(v - top - 0.34))) * (1.0 - smoothstep(0.6, 1.0, abs(u)));
+      continue;
+    }
+    lid = false;
+    vec3 ink = max((upper ? vec3(0.27, 0.19, 0.22) : vec3(0.58, 0.42, 0.47)) - 0.45 * small, vec3(0.04));
+    if (closed || outside > 0.02) return ink;
+    vec3 iris = mix(mix(uColors[6], vec3(1.0), 0.45), uColors[6], smoothstep(-0.42, 0.28, v));
+    iris = mix(iris, uColors[6] * vec3(0.3, 0.34, 0.5), smoothstep(0.62, 1.02, length(vec2(u, v) / vec2(0.95, 0.8))));
+    iris *= 0.92 + 0.16 * noise(vec3(atan(v, u) * 9.0, length(vec2(u, v)) * 2.0, 0.0));
+    iris *= (1.0 - 0.42 * smoothstep(top - 0.4, top, v)) * (0.86 + 0.2 * clamp(dot(n, light), 0.0, 1.0));
+    float pupil = length(vec2(u, v + 0.02) / vec2(uEyeU[e].w * 1.2, 0.52));
+    iris = mix(vec3(0.02, 0.03, 0.07), iris, smoothstep(0.86, 1.12, pupil));
+    // Catchlights from the upper left of the screen.
+    vec2 seen = (transpose(uInverse) * d).xy / size;
+    iris = mix(iris, vec3(1.0), 1.0 - smoothstep(0.14, 0.24, length(seen - vec2(-0.27, -0.24))));
+    iris = mix(iris, vec3(0.85, 0.94, 1.0), 1.0 - smoothstep(0.04, 0.1, length(seen - vec2(0.45, 0.18))));
+    return mix(iris, ink, smoothstep(-0.05, 0.02, outside));
+  }
+  return vec3(0.0);
+}
+
 float softShadow(vec3 p, vec3 light) {
   float result = 1.0;
   float t = 0.25;
@@ -491,7 +549,12 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float pixel, bool edge, out int surface, out
     opacity = mix(uGel, 1.0, pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 1.6));
   }
 
-  if (surface == EYE) {
+  float socket = 1.0;
+  if (uSoftEyes > 0.5 && surface == FUR) {
+    bool lid = false;
+    vec3 eye = softEye(p, n, light, lid, socket);
+    if (!lid) return eye;
+  } else if (surface == EYE) {
     int e = length(p - uEyeC[0].xyz) < length(p - uEyeC[1].xyz) ? 0 : 1;
     bool lid = false;
     vec3 eye = eyeColor(e, p, n, v, light, lid);
@@ -547,7 +610,7 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float pixel, bool edge, out int surface, out
   vec3 tuft = vec3(noise(p * freq * 0.8), noise(p * freq * 0.8 + 7.1), noise(p * freq * 0.8 + 13.7)) - 0.5;
   vec3 bumped = normalize(n + tuft * tufted);
 
-  vec3 albedo = pow(base, vec3(2.2));
+  vec3 albedo = pow(base, vec3(2.2)) * socket;
   float ao = edge ? 0.85 : occlusion(p, n);
   float shadow = 0.8;
   if (!edge && surface != GEL && surface != GLOW) {
@@ -559,9 +622,8 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float pixel, bool edge, out int surface, out
   vec3 sun = mix(vec3(1.0, 0.92, 0.8) * 1.45, vec3(1.0, 0.995, 0.985) * 0.4, uEdge);
   float sky = clamp(0.5 + 0.5 * dot(n, up), 0.0, 1.0);
   vec3 ambient = mix(vec3(0.34, 0.27, 0.22), vec3(0.55, 0.66, 0.86), sky) * 0.7;
-  // A white coat takes soft, cool-neutral light, so it stays clean and leaves
-  // room for its sheen.
-  ambient = mix(ambient, vec3(0.548, 0.56, 0.59) + 0.09 * sky, uEdge);
+  // A white coat takes soft, cool-neutral light, so it stays clean and bright.
+  ambient = mix(ambient, vec3(0.72, 0.732, 0.765) + 0.09 * sky, uEdge);
   vec3 halfway = normalize(light + v);
   float facing = clamp(dot(n, v), 0.0, 1.0);
   float rim = pow(1.0 - facing, 2.4);
@@ -578,24 +640,23 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float pixel, bool edge, out int surface, out
     metal += vec3(1.0, 0.95, 0.88) * pow(max(dot(n, halfway), 0.0), 60.0) * 1.3 * shadow;
     return develop(metal);
   }
-  // A white coat's cast shade stays soft, so it never looks dirty.
-  vec3 color = albedo * (sun * diffuse * mix(0.35 + 0.25 * uEdge, 1.0, shadow) + ambient * ao);
+  // A white coat's cast shade and crevices stay soft, so it never looks dirty.
+  vec3 color = albedo * (sun * diffuse * mix(0.35 + 0.25 * uEdge, 1.0, shadow) + ambient * mix(ao, 1.0, 0.3 * uEdge));
   color += albedo * vec3(1.0, 0.95, 0.88) * rim * rimK * ao * (1.0 - uEdge);
   float outline = uEdge * smoothstep(0.6 + 0.3 * uShade, 0.05, facing);
   color *= mix(vec3(1.0), vec3(0.73, 0.745, 0.78) - 0.26 * uShade, outline);
   // Small, a white coat shades more underneath, so its shape reads.
   color *= 1.0 - uEdge * uShade * (0.08 + 0.3 * smoothstep(0.45, -0.6, dot(n, up)));
   if (surface == FUR && uEdge > 0.0) {
-    // A white coat shows its hair as fine grain along the way it lies, and a
-    // silky band where it faces the light, both quieter on short hair.
+    // A white coat shows its hair as fine grain along the way it lies, and only
+    // a faint, broad sheen where it faces the light.
     float longHair = smoothstep(0.35, 0.7, furOf(best));
     vec3 q = p - flow * dot(p, flow) * 0.75;
     color *= 1.0 + uEdge * (noise(q * 7.0) - 0.5) * (0.06 + 0.1 * longHair);
     vec3 across = n - flow * dot(n, flow);
     vec3 toward = halfway - flow * dot(halfway, flow);
-    float band = pow(max(0.0, dot(normalize(across + 1e-4), normalize(toward + 1e-4))), 24.0);
-    float streak = mix(1.0, 0.4 + 1.2 * noise(combed(p, n) * 5.0), longHair);
-    color += vec3(0.31, 0.315, 0.33) * uEdge * band * streak * mix(0.4, 1.0, longHair) * clamp(dot(n, light) * 1.4, 0.0, 1.0);
+    float band = pow(max(0.0, dot(normalize(across + 1e-4), normalize(toward + 1e-4))), 8.0);
+    color += vec3(0.05) * uEdge * band * mix(0.4, 1.0, longHair) * clamp(dot(n, light) * 1.4, 0.0, 1.0);
   }
   if (surface == FUR || surface == FEATHER) {
     // A soft sheen along the strands.
@@ -709,7 +770,7 @@ type Uniform = WebGLUniformLocation | null;
 const UNIFORMS = [
   "uPrims", "uCount", "uInverse", "uPivot", "uOrigin", "uScale", "uHeight",
   "uFit", "uBound", "uHeadO", "uHeadF", "uHeadU", "uHip", "uTailBase",
-  "uEyeC", "uEyeF", "uEyeU", "uColors", "uFuzz", "uGel", "uEdge", "uShade",
+  "uEyeC", "uEyeF", "uEyeU", "uColors", "uFuzz", "uGel", "uEdge", "uShade", "uSoftEyes",
 ] as const;
 
 // View space back to model space: undo the camera tip, then the turn.
@@ -876,6 +937,7 @@ export class PhotoRenderer {
     gl.uniform1f(at("uGel"), scene.gel);
     gl.uniform1f(at("uEdge"), scene.edge ?? 0);
     gl.uniform1f(at("uShade"), scene.shade ?? 0);
+    gl.uniform1f(at("uSoftEyes"), scene.softEyes ? 1 : 0);
     const hairy = prims.some(furred);
     if (hairy) {
       this.hair ??= new StrandPass(gl);

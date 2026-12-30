@@ -68,7 +68,8 @@ function mouth(scene: PhotoScene): DrawOp[] {
 }
 
 // Fine hairs over the muzzle; ones on the far side only show past the face.
-function whiskers(scene: PhotoScene): DrawOp[] {
+// fade thins them where they would read as specks.
+function whiskers(scene: PhotoScene, fade = 0): DrawOp[] {
   const head = toScreen(scene.head.origin, scene.yaw);
   return scene.whiskers.flatMap((line) => {
     const [root, middle, end] = line.map((p) => toScreen(p, scene.yaw));
@@ -81,8 +82,8 @@ function whiskers(scene: PhotoScene): DrawOp[] {
       `M ${n(from.x)} ${n(from.y)} C ${n(middle!.x)} ${n(middle!.y)} ` +
       `${n(middle!.x)} ${n(middle!.y)} ${n(end!.x)} ${n(end!.y)}`;
     return [
-      { kind: "stroke" as const, path, color: "#4a403a", width: 0.09, alpha: 0.28 },
-      { kind: "stroke" as const, path, color: "#fffaf2", width: 0.05, alpha: 0.9 },
+      { kind: "stroke" as const, path, color: "#4a403a", width: 0.09, alpha: 0.28 * (1 - 0.5 * fade) },
+      { kind: "stroke" as const, path, color: "#fffaf2", width: 0.05, alpha: 0.9 * (1 - 0.7 * fade) },
     ];
   });
 }
@@ -377,7 +378,9 @@ export function paintPhoto(
       ops: [...blurred(scene, false), ...flatPhoto(scene), ...front],
     };
   }
-  const overlay = [...blurred(scene, true), ...mouth(scene), ...whiskers(scene), ...carried];
+  // On a small white cat the white whiskers would read as specks.
+  const hairs = whiskers(scene, scene.softEyes && scene.edge ? bold : 0);
+  const overlay = [...blurred(scene, true), ...mouth(scene), ...hairs, ...carried];
   const shadow = contactShadow(scene);
   return {
     ...painting,

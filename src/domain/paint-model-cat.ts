@@ -12,6 +12,7 @@ import type { ModelCatAsset, ModelMesh } from "./model-cat-asset";
 import { boneMatrices, poseModelCat, position, skeletonOf, type Point3 } from "./model-cat-pose";
 import { n, oval } from "./paint-common";
 import { clipboardProps } from "./paint-photo";
+import { eyeOpen } from "./photo-kit";
 
 // View-box units per model unit; the cat is about half a unit long.
 export const MODEL_CAT_SCALE = 34;
@@ -31,6 +32,8 @@ export type ModelCatJob = Readonly<{
   fur: Float32Array;
   // How strongly the white coat is shaded; more when drawn small.
   shade: number;
+  // How open the eyes are: 1 relaxed, 0 closed, over 1 wide.
+  eyes: number;
   // Changes when the picture would.
   key: number;
 }>;
@@ -258,6 +261,14 @@ export function paintModelCat(
           bold,
         );
   const fur = Float32Array.from([...rig.fur.trail.flat(), ...rig.fur.tail]);
+  // Blinking, contented just after stopping, asleep after a long rest, wide
+  // when startled, as the Realistic cat's eyes are.
+  const eyes = eyeOpen(
+    rig.blink,
+    rig.stoppedAgo < 0.9 && rig.moveWeight < 0.5,
+    rig.idleFor > 14,
+    rig.startledAgo < 0.6,
+  );
   const raster: ModelCatJob = {
     model: "cat",
     bones,
@@ -266,7 +277,8 @@ export function paintModelCat(
     view,
     fur,
     shade: 0.35 + 0.65 * bold,
-    key: hash(bones, [sit, lick, ...view]),
+    eyes,
+    key: hash(bones, [sit, lick, eyes, ...view]),
   };
   const glyphScale = 0.82 + 0.3 * bold;
   return {
