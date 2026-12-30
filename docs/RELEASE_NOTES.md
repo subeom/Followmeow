@@ -1,19 +1,27 @@
-# Followmeow 0.8.1
+# Followmeow 0.8.3
 
-## Natural movement and a fuller 3D Cat
+## White long-haired cats, a supple tail and coat colour by language
 
-- Companions gather speed from rest instead of jumping to full speed: half speed
-  in about 0.2 s and full running speed in about 0.3 s, then they brake into a
-  stop over about half a second. The walk, gallop and sit follow the actual
-  speed. The times are the same at every follow speed.
-- Moving diagonally, up or down, every companion tips toward its travel and
-  levels out as it slows: up to 32° for the cats, further for birds and
-  swimmers, a few degrees for robots and penguins; ghosts and jellyfish lean
-  into sideways travel. The `한`/`A` letter stays inside the body while tipped.
-- Turn round only for sideways movement that lasts, so a detour around the
-  cursor no longer spins a companion round and back.
-- Give the 3D Cat natural proportions: a fuller body and legs, a larger head and
-  a shorter tail carried lower.
+0.8.2 was only a local build and was never released; its changes are part of
+this release.
+
+- The Realistic and 3D Cat styles are now a white long-haired Maine Coon: a
+  brushed, matte coat of strands rooted all over the skin, with a ruff, belly
+  fringe, britches and a plume tail. The hair tips trail when the Cat speeds
+  off and settle when it brakes.
+- On Auto colour both long-haired cats and the tray icon are white for `한` and
+  blue-grey for `A`, fading between them; their eyes stay blue. A chosen coat
+  colour still applies to the Realistic Cat.
+- Blue almond eyes set into the face, with lids that blink and half close,
+  proportioned from photographs of blue-eyed white cats; a brow, nose bridge,
+  whisker pads and chin on the 3D Cat; short fur over the face that grows from
+  the muzzle into the ruff, and fur on the ears.
+- Every Cat, the classic one included, has a supple tail carried with a curled
+  tip instead of a stiff one: it trails when the Cat speeds up, swings on past
+  when it stops, lags through turns and tilts, sways at rest and wraps round
+  when it sits.
+- The long-haired cats' menu bar and tray icons get a thin grey rim so they
+  show on light menu bars.
 
 The 3D Cat is a modified copy of
 [“Cat named Maggie” by ChamberSu1996](https://sketchfab.com/3d-models/cat-named-maggie-7a078f6d97c748e3b19a042d71e2f012),
@@ -22,23 +30,28 @@ Realistic and 3D Cat styles need WebGL2.
 
 Known limits:
 
-- Companions now speed up and brake, so they trail a fast drag a little: at 100%
-  follow speed about 50 px behind a steady 400 px/s drag and 125 px behind
-  700 px/s, and a sudden 600 px jump takes about half a second longer to finish.
-- A cursor swept straight through a companion can hide it for an instant,
-  slightly more often than before. The cursor clearance rules are unchanged.
-- At 50% size the letter is small on the small Realistic animals and the 3D Cat,
-  and the 3D Cat hides it for an instant when it faces you head-on.
-- The classic Cat's drawn paws still glide a little.
-- The 3D Cat's coat does not follow the coat colour setting.
+- The long coat uses more GPU than 0.8.1's cats: at 75% size on an Apple silicon
+  Mac a frame of the Realistic Cat takes about 1.2 ms of GPU time (0.1 ms in
+  0.8.1) and of the 3D Cat about 0.6 ms (0.2 ms).
+- At 75% size and below the faces are small, so the face fur and eyes are hard
+  to make out.
+- The 3D Cat stays white when a coat colour is chosen.
+- As in 0.8.1, companions trail a fast drag a little, a cursor swept straight
+  through one can hide it for an instant, the letter is small at 50% size (the
+  3D Cat hides it for an instant head-on) and the classic Cat's paws glide a
+  little.
 
 ## Preview & Animations
 
-### New: speed, braking and tilt
+### New: long-haired cats, white for `한` and blue-grey for `A`
 
-![Followmeow 0.8.1 speed, braking and tilt for the Classic Cat, 3D Cat, dragon and ghost](https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-motion-demo.gif)
+![The long-haired 3D and Realistic cats running, braking and sitting, white for 한 and blue-grey for A](https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-longhair-demo.gif)
 
 3D Cat: “Cat named Maggie” by ChamberSu1996, CC BY 4.0, modified.
+
+### Speed, braking and tilt
+
+![Followmeow 0.8.3 speed, braking and tilt for the Classic Cat, 3D Cat, dragon and ghost](https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-motion-demo.gif)
 
 ### The Cat in every style
 
@@ -71,6 +84,38 @@ Known limits:
 <p align="center">
   <img src="https://raw.githubusercontent.com/subeom/Followmeow/main/docs/media/followmeow-settings.png" alt="Followmeow Settings window" width="380" />
 </p>
+
+## 0.8.1 Natural movement and a fuller 3D Cat
+
+- Companions gather speed from rest instead of jumping to full speed: half speed
+  in about 0.2 s and full running speed in about 0.3 s, then they brake into a
+  stop over about half a second. The walk, gallop and sit follow the actual
+  speed. The times are the same at every follow speed.
+- Moving diagonally, up or down, every companion tips toward its travel and
+  levels out as it slows: up to 32° for the cats, further for birds and
+  swimmers, a few degrees for robots and penguins; ghosts and jellyfish lean
+  into sideways travel. The `한`/`A` letter stays inside the body while tipped.
+- Turn round only for sideways movement that lasts, so a detour around the
+  cursor no longer spins a companion round and back.
+- Give the 3D Cat natural proportions: a fuller body and legs, a larger head and
+  a shorter tail carried lower.
+
+The 3D Cat is a modified copy of
+[“Cat named Maggie” by ChamberSu1996](https://sketchfab.com/3d-models/cat-named-maggie-7a078f6d97c748e3b19a042d71e2f012),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The
+Realistic and 3D Cat styles need WebGL2.
+
+Known limits:
+
+- Companions now speed up and brake, so they trail a fast drag a little: at 100%
+  follow speed about 50 px behind a steady 400 px/s drag and 125 px behind
+  700 px/s, and a sudden 600 px jump takes about half a second longer to finish.
+- A cursor swept straight through a companion can hide it for an instant,
+  slightly more often than before. The cursor clearance rules are unchanged.
+- At 50% size the letter is small on the small Realistic animals and the 3D Cat,
+  and the 3D Cat hides it for an instant when it faces you head-on.
+- The classic Cat's drawn paws still glide a little.
+- The 3D Cat's coat does not follow the coat colour setting.
 
 ## 0.8.0 Ten new companions, seven animation styles and a gallery
 
@@ -313,8 +358,9 @@ allowed under System Settings → Privacy & Security. The Windows builds are
 unsigned, so SmartScreen may warn. Cross-packaged targets provide architecture
 and packaging evidence, not physical-runtime proof on unavailable hardware.
 
-Not tested for 0.8.1: the Windows builds have not been run at all (CI builds them
+Not tested for 0.8.3: the Windows builds have not been run at all (CI builds them
 and checks their architecture, and its tests run the code without launching the
-app), so neither have the WebGL2 styles, the new movement or Korean IME
-detection there; the macOS x64 app has not been run on an Intel Mac. The macOS
-arm64 build was checked on Apple silicon.
+app), so neither have the WebGL2 styles, the long coat or Korean IME detection
+there; the macOS x64 app has not been run on an Intel Mac, and the long coat has
+not been tried on Intel graphics. The macOS arm64 build was checked on Apple
+silicon.

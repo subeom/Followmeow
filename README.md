@@ -25,6 +25,14 @@ under `artwork/icon/`.
 
 ![Followmeow Cat walking in Classic, anime, clay, sci-fi, watercolor, oil, realistic and 3D styles](docs/media/followmeow-styles-demo.gif)
 
+### Long-haired cats
+
+The Realistic and 3D Cat styles are a white long-haired Maine Coon with blue
+eyes and a plume tail. On Auto colour it is white for `한` and blue-grey for
+`A`.
+
+![The long-haired 3D and Realistic cats running, braking and sitting, white for 한 and blue-grey for A](docs/media/followmeow-longhair-demo.gif)
+
 ### Companion gallery
 
 <p align="center">
