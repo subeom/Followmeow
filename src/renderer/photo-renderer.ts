@@ -7,6 +7,7 @@
 // textures, libraries or external assets.
 
 import { FIT } from "../domain/companion-paint";
+import { EYE_SHAPE, IRIS_RADIUS, irisHeight, type EyeShape } from "../domain/cat-eyes";
 import { GROUND_Y } from "../domain/companion-motion";
 import { MAX_PRIMS, SHAPE, type PhotoPrimitive, type Vec3 } from "../domain/photo-kit";
 import { PHOTO_PITCH, PHOTO_PIVOT, type PhotoScene } from "../domain/photo-scene";
@@ -48,6 +49,7 @@ uniform float uFuzz;
 uniform float uEdge;
 uniform float uShade;
 uniform float uSoftEyes;
+uniform vec4 uShape; // the soft eyes' half width, height over width, iris height, slant
 uniform float uGel;
 
 out vec4 outColor;
@@ -438,66 +440,122 @@ vec3 eyeColor(int e, vec3 p, vec3 n, vec3 v, vec3 light, out bool lid) {
   return mix(iris, vec3(1.0), clamp(glint + small * 0.6, 0.0, 1.0));
 }
 
-// The long-haired cat's eyes, painted into the face so they sit in the head: an
-// almond opening between soft lids with a fine pink-brown rim, a muted iris
-// with radial fibres filling it, a vertical oval pupil and one small
-// catchlight, the lids keeping their curve as they close. Returns the eye's
-// colour where the eye is; elsewhere lid is set, with how much the coat around
-// it shades.
-vec3 softEye(vec3 p, vec3 n, vec3 light, out bool lid, out float socket) {
+// The upper and lower lid margins at x (-1 inner corner, +1 outer) in
+// half-widths above the corner line, as the eye opens; as lids() in cat-eyes.
+vec2 lids(float x, float open) {
+  float arc = max(0.0, 1.0 - x * x);
+  float height = 2.0 * uShape.y;
+  float top = 0.54 * height * pow(arc, 0.75) * (1.0 - 0.15 * x);
+  float bottom = -0.46 * height * pow(arc, 0.85) * (1.0 + 0.15 * x);
+  float shut = -0.22 * arc;
+  float relaxed = clamp(open, 0.0, 1.0);
+  float wide = max(0.0, open - 1.0) * arc;
+  float lift = 0.9 * relaxed * (1.0 - relaxed) * arc;
+  return vec2(mix(shut, top, relaxed) + lift + 0.6 * wide, mix(shut, bottom, min(1.0, 1.35 * relaxed)) + lift - 0.3 * wide);
+}
+
+float toSegment(vec2 p, vec2 a, vec2 b) {
+  vec2 ab = b - a;
+  return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
+}
+
+// The long-haired cat's muzzle: shade beside the nose bridge and round each
+// whisker pad, and the rows of whisker roots, multiplied into shade.
+void muzzleShade(vec3 p, float pixel, inout float shade) {
+  vec3 h = p - uHeadO;
+  float hf = dot(h, uHeadF);
+  float hu = dot(h, uHeadU);
+  if (hf < 2.2 || hu > 1.0 || hu < -2.6) return;
+  vec2 m = vec2(abs(dot(h, cross(uHeadU, uHeadF))), hu);
+  float side = (m.x - 0.9) / 0.27;
+  float bridge = exp(-side * side) * smoothstep(-0.55, -0.15, hu) * (1.0 - smoothstep(0.45, 0.95, hu));
+  vec2 pad = (m - vec2(0.62, -1.25)) / 1.05;
+  float off = (length(pad) - 1.0) / 0.16;
+  float crease = exp(-off * off) * smoothstep(-0.2, 0.6, max(pad.x, -pad.y));
+  shade *= 1.0 - 0.14 * bridge - 0.2 * crease;
+  const vec2 roots[6] = vec2[6](vec2(0.55, -0.98), vec2(0.86, -0.95), vec2(1.17, -1.01),
+                                vec2(0.7, -1.24), vec2(1.02, -1.27), vec2(0.6, -1.52));
+  float near = 9.0;
+  for (int i = 0; i < 6; i++) near = min(near, distance(m, roots[i]));
+  shade *= 1.0 - 0.17 * clamp(0.5 - (near - 0.045) / pixel, 0.0, 1.0) * (1.0 - smoothstep(0.05, 0.14, pixel));
+}
+
+// The long-haired cat's eyes, painted into the face so they sit in the head,
+// shaped from photographs as the 3D cat's: an almond opening with the outer
+// corner higher and a fine dark rim, the upper lid over the top of a muted iris
+// with radial fibres, an upright oval pupil, one soft catchlight, and at the
+// inner corner the tear duct and its line toward the nose. v is toward the
+// viewer and pixel a pixel's size. Returns the eye's colour where the eye or
+// its rim is; elsewhere lid is set, with how much the coat around it shades.
+vec3 softEye(vec3 p, vec3 n, vec3 v, vec3 light, float pixel, out bool lid, out float socket) {
   lid = true;
   socket = 1.0;
+  muzzleShade(p, pixel, socket);
+  float small = max(0.0, uShade - 0.35);
+  float halfWidth = uShape.x * (1.0 + 0.2 * small);
+  float px = pixel / halfWidth * 0.75;
+  vec2 slant = vec2(cos(uShape.w), sin(uShape.w));
   for (int e = 0; e < 2; e++) {
     vec3 f = uEyeF[e].xyz;
     vec3 up = uEyeU[e].xyz;
-    vec3 right = normalize(cross(up, f));
+    vec3 right = normalize(cross(up, f)) * (e == 0 ? -1.0 : 1.0);
     vec3 d = p - uEyeC[e].xyz;
     // None for an eye turned well away, which would show as a stray sliver.
-    if (uEyeC[e].w <= 0.0 || dot(d, f) < -1.4 || length(d) > 2.4 || (transpose(uInverse) * f).z < 0.45) continue;
+    if (uEyeC[e].w <= 0.0 || dot(d, f) < -1.4 || length(d) > 2.6 || (transpose(uInverse) * f).z < 0.45) continue;
     float open = uEyeF[e].w;
-    float small = max(0.0, uShade - 0.35);
-    // A little larger when the cat is small.
-    float size = 0.6 * (1.0 + 0.35 * small);
-    // u runs from the inner corner (-1) to the outer (+1), which sits a little
-    // higher; v is up.
-    float u = dot(d, right) * (e == 0 ? -1.0 : 1.0) / size;
-    float v = dot(d, up) / size - 0.11 * u * clamp(open, 0.0, 1.0);
-    float arc = max(0.0, 1.0 - u * u);
-    float topOpen = 0.62 * pow(arc, 0.65) + 0.04 * u * arc;
-    float bottomOpen = -0.52 * pow(arc, 0.75);
-    float shut = -0.05 - 0.16 * arc;
-    bool closed = open < 0.1;
-    float top = closed ? shut : topOpen * open - 0.06 * (1.0 - min(open, 1.0));
-    float bottom = closed ? shut : bottomOpen * clamp(0.35 + 0.65 * open, 0.0, 1.0) - 0.04 * (1.0 - min(open, 1.0));
-    float outside = max(max(v - top, bottom - v), abs(u) - 1.0);
-    bool upper = closed || v > 0.5 * (top + bottom);
-    float width = (upper ? 0.06 : 0.035) + 0.1 * small;
-    if (outside > width) {
-      socket = 1.0 - 0.14 * (1.0 - smoothstep(width, 0.6, outside));
-      // The crease of the upper lid.
-      socket *= 1.0 - 0.07 * (1.0 - smoothstep(0.04, 0.14, abs(v - top - 0.3))) * (1.0 - smoothstep(0.6, 1.0, abs(u)));
+    // Across and up in half-widths, along the slanting corner line.
+    vec2 flatAt = vec2(dot(d, right), dot(d, up)) / halfWidth;
+    vec2 at = vec2(dot(flatAt, slant), flatAt.y * slant.x - flatAt.x * slant.y);
+    float x = clamp(at.x, -1.0, 1.0);
+    vec2 l = lids(x, open);
+    vec2 rate = clamp((lids(min(x + 0.02, 1.0), open) - lids(max(x - 0.02, -1.0), open)) / 0.04, -1.5, 1.5);
+    vec2 gap = vec2(at.y - l.x, l.y - at.y) / sqrt(1.0 + rate * rate);
+    float s = max(gap.x, gap.y);
+    float beyond = abs(at.x) - 1.0;
+    if (beyond > 0.0) s = max(s, length(vec2(beyond, at.y - 0.5 * (l.x + l.y))));
+    bool upper = at.y > 0.5 * (l.x + l.y);
+    float rim = upper ? 0.075 : 0.045;
+    // The tear duct and the line running down toward the nose.
+    if (length((at - vec2(-1.01, -0.06)) / vec2(0.14, 0.085)) < 1.0) {
+      lid = false;
+      return vec3(0.63, 0.49, 0.52);
+    }
+    if (s > rim) {
+      float tear = toSegment(at, vec2(-1.09, -0.12), vec2(-1.22, -0.3));
+      socket *= 1.0 - 0.16 * clamp((0.035 - tear) / px + 0.5, 0.0, 1.0);
+      // The lid's soft shade and, above it, the crease.
+      socket *= 1.0 - 0.08 * (1.0 - smoothstep(rim, 0.75, s));
+      if (upper) {
+        socket *= 1.0 - 0.1 * (1.0 - smoothstep(0.02, 0.13, abs(s - 0.34))) * (1.0 - smoothstep(0.6, 1.05, abs(at.x)));
+      }
       continue;
     }
     lid = false;
-    vec3 ink = max((upper ? vec3(0.4, 0.27, 0.3) : vec3(0.64, 0.49, 0.52)) - 0.25 * small, vec3(0.04));
-    if (closed || outside > 0.015) return ink;
-    vec2 q = vec2(u, v - 0.02);
-    float r = length(q) / 0.88;
-    float a = atan(q.y, q.x);
-    vec3 tint = mix(uColors[6], vec3(dot(uColors[6], vec3(0.3, 0.6, 0.1))), 0.2);
-    vec3 iris = mix(mix(tint, vec3(1.0), 0.35), tint * 0.88, smoothstep(0.25, 0.75, r));
-    iris *= 1.0 + 0.32 * (noise(vec3(cos(a), sin(a), r * 0.25) * 13.0) - 0.5);
-    iris = mix(iris, tint * vec3(0.36, 0.4, 0.52), smoothstep(0.74, 1.0, r));
-    // Past the iris the corners show dim.
-    iris = mix(iris, vec3(0.4, 0.31, 0.33), smoothstep(0.98, 1.08, r));
-    iris *= (1.0 + 0.1 * smoothstep(0.1, -0.5, v)) * (1.0 - 0.4 * smoothstep(top - 0.45, top, v));
-    iris *= 0.88 + 0.16 * clamp(dot(n, light), 0.0, 1.0);
-    float pupil = length(q / vec2(uEyeU[e].w * 0.9, 0.56));
-    iris = mix(vec3(0.03, 0.03, 0.05), iris, smoothstep(0.86, 1.12, pupil));
+    vec3 ink = max((upper ? vec3(0.3, 0.27, 0.3) : vec3(0.5, 0.45, 0.48)) - 0.2 * small, vec3(0.04));
+    if (s > 0.0) return ink;
+    // Inside: the iris a little behind the cornea, upright in the head.
+    vec3 gaze = vec3(dot(v, right), dot(v, up), dot(v, f));
+    vec2 c = (at - vec2(0.0, uShape.z) - gaze.xy / max(gaze.z, 0.45) * 0.18) / ${IRIS_RADIUS.toFixed(3)};
+    vec2 upright = vec2(c.x * slant.x - c.y * slant.y, c.x * slant.y + c.y * slant.x);
+    float fine = 1.0 - smoothstep(0.08, 0.35, px);
+    float r = length(c);
+    float a = atan(c.y, c.x);
+    vec3 tint = mix(uColors[6], vec3(dot(uColors[6], vec3(0.3, 0.6, 0.1))), 0.42);
+    tint = mix(tint, vec3(1.0), 0.08);
+    vec3 iris = mix(mix(tint, vec3(1.0), 0.35), tint, smoothstep(0.2, 0.68, r));
+    iris = mix(iris, tint * 0.66, smoothstep(0.66, 0.96, r));
+    iris *= 1.0 + 0.22 * (noise(vec3(cos(a), sin(a), r * 0.3) * 14.0) - 0.5) * fine * smoothstep(0.15, 0.4, r);
+    iris = mix(iris, tint * vec3(0.3, 0.32, 0.4), smoothstep(0.86, 1.0, r) * (0.5 + 0.5 * fine));
+    iris = mix(iris, vec3(0.16, 0.17, 0.23), clamp((r - 1.0) / px + 0.5, 0.0, 1.0));
+    vec2 oval = vec2(uEyeU[e].w * 0.85, 0.7);
+    iris = mix(iris, vec3(0.05, 0.06, 0.085), clamp(0.5 - (length(upright / oval) - 1.0) * oval.x / (1.6 * px), 0.0, 1.0) * (0.75 + 0.25 * fine));
+    iris = mix(iris, tint * vec3(0.55, 0.62, 0.85), 0.7 * smoothstep(0.25, 0.7, px));
+    iris *= (1.0 - 0.46 * smoothstep(0.45, 0.0, l.x - at.y)) * (1.0 - 0.12 * smoothstep(0.2, 0.0, at.y - l.y));
+    iris *= 0.9 + 0.14 * clamp(dot(n, light), 0.0, 1.0);
     // A catchlight from the upper left of the screen.
-    vec2 seen = (transpose(uInverse) * d).xy / size;
-    iris = mix(iris, vec3(0.95, 0.97, 1.0), 0.85 * (1.0 - smoothstep(0.06, 0.15, length(seen - vec2(-0.26, -0.22)))));
-    return mix(iris, ink, smoothstep(-0.05, 0.015, outside));
+    vec2 seen = (transpose(uInverse) * d).xy / halfWidth;
+    iris = mix(iris, vec3(0.9, 0.94, 0.98), 0.75 * fine * clamp(0.5 - (length(seen - vec2(-0.3, -0.3)) - 0.09) / (2.5 * px), 0.0, 1.0));
+    return mix(iris, ink, clamp(s / px + 0.5, 0.0, 1.0));
   }
   return vec3(0.0);
 }
@@ -559,7 +617,7 @@ vec3 shade(vec3 p, vec3 n, vec3 rd, float pixel, bool edge, out int surface, out
   float socket = 1.0;
   if (uSoftEyes > 0.5 && surface == FUR) {
     bool lid = false;
-    vec3 eye = softEye(p, n, light, lid, socket);
+    vec3 eye = softEye(p, n, v, light, pixel, lid, socket);
     if (!lid) return eye;
   } else if (surface == EYE) {
     int e = length(p - uEyeC[0].xyz) < length(p - uEyeC[1].xyz) ? 0 : 1;
@@ -780,7 +838,7 @@ type Uniform = WebGLUniformLocation | null;
 const UNIFORMS = [
   "uPrims", "uCount", "uInverse", "uPivot", "uOrigin", "uScale", "uHeight",
   "uFit", "uBound", "uHeadO", "uHeadF", "uHeadU", "uHip", "uTailBase",
-  "uEyeC", "uEyeF", "uEyeU", "uColors", "uFuzz", "uGel", "uEdge", "uShade", "uSoftEyes",
+  "uEyeC", "uEyeF", "uEyeU", "uColors", "uFuzz", "uGel", "uEdge", "uShade", "uSoftEyes", "uShape",
 ] as const;
 
 // View space back to model space: undo the camera tip, then the turn.
@@ -867,6 +925,23 @@ export function primitiveData(prims: readonly PhotoPrimitive[]): {
   return { data, bound: [...middle, reach + 1] };
 }
 
+// The Realistic cat's face width at eye level, in view units, and how far each
+// eye faces outward.
+const FACE_WIDTH = 7.7;
+const OUTWARD = Math.atan(0.3);
+
+// The painted eyes' shape for uShape: the corner line's length corrected for
+// the eyes facing a little outward, its slant for the camera looking down on
+// the curve of the face, which would add to it, and the opening's height as the
+// turned sockets of the 3D cat show it.
+function softShape(shape: EyeShape): [number, number, number, number] {
+  const tilt = ((shape.tilt - 7) * Math.PI) / 180;
+  const half = (shape.width * FACE_WIDTH) / (2 * Math.hypot(Math.cos(tilt) * Math.cos(OUTWARD), Math.sin(tilt)));
+  const ratio = shape.ratio / Math.cos(OUTWARD);
+  return [half, ratio, irisHeight({ ...shape, ratio }), tilt];
+}
+const SOFT_EYES = softShape(EYE_SHAPE);
+
 export class PhotoRenderer {
   private readonly canvas: HTMLCanvasElement;
   private gl: WebGL2RenderingContext | null = null;
@@ -948,6 +1023,7 @@ export class PhotoRenderer {
     gl.uniform1f(at("uEdge"), scene.edge ?? 0);
     gl.uniform1f(at("uShade"), scene.shade ?? 0);
     gl.uniform1f(at("uSoftEyes"), scene.softEyes ? 1 : 0);
+    gl.uniform4f(at("uShape"), ...SOFT_EYES);
     const hairy = prims.some(furred);
     if (hairy) {
       this.hair ??= new StrandPass(gl);

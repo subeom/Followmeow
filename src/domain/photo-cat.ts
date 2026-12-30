@@ -206,6 +206,10 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
     ball(inFrame(head, 2.95, -1.25, 0.6), 1.08, { ...pale, blend: 0.55 }),
     ball(inFrame(head, 2.95, -1.25, -0.6), 1.08, { ...pale, blend: 0.55 }),
     ball(inFrame(head, 2.55, -2.25, 0), 0.78, { ...pale, blend: 0.6 }),
+    // A brow ridge over each eye, as the eyes sit under one.
+    ...([-1, 1] as const).map((side) =>
+      ball(inFrame(head, 2.45, 1.85, side * 1.4), 0.62, { ...skull, blend: 1.1, fur: 0.3 }),
+    ),
     cone(inFrame(head, 2.45, 0.45, 0), inFrame(head, 3.55, -0.35, 0), 1.0, 0.6, { ...skull, blend: 0.8 }),
     cone(inFrame(head, 3.93, -0.52, -0.2), inFrame(head, 3.93, -0.52, 0.2), 0.13, 0.13, {
       surface: SURFACE.keratin, slot: SLOT.pink, blend: 0.1,
@@ -250,7 +254,7 @@ export function buildCat(rig: Rig, tint: string | null): PhotoModel {
   // Set into the face, with a relaxed rounded pupil: the eyes are drawn on the
   // skin around these spots, where the hair is kept off, with small balls buried
   // behind for the flat icons.
-  const spots = pair(head, 2.8, 0.3, 1.5, {
+  const spots = pair(head, 2.8, 1.1, 1.51, {
     radius: 0.92,
     open: eyeOpen(
       rig.blink,

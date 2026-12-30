@@ -44,8 +44,9 @@ The 3D Cat style uses a modified copy of "Cat named Maggie" by
 ChamberSu1996 (https://sketchfab.com/3d-models/cat-named-maggie-7a078f6d97c748e3b19a042d71e2f012),
 licensed under Creative Commons Attribution 4.0 International
 (https://creativecommons.org/licenses/by/4.0/). Changes: some of the cat's
-meshes only, resized textures recoloured to a white coat, blue irises laid on
-the eyeballs, a painted nose and mouth, a fuller body, larger head, a shorter
+meshes only, resized textures recoloured to a white coat, the eyes closed into
+smooth sockets with the app's own painted eyes, a reshaped face with a painted
+nose and mouth, a fuller body, larger head, a shorter
 and thicker tail, a long coat of strands rooted on the skin with pale ear tips,
 a finer tail rig, a steadier walk and a sitting pose fitted from the author's
 static sitting model. Source, checksum and the full list of changes are under

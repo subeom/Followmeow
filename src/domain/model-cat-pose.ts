@@ -347,31 +347,6 @@ export function eyesOpen(rig: Rig): number {
   );
 }
 
-// The lids carry the eyes' openness, rolling over the eyeballs: the upper comes
-// down to meet the lower, the middle of each moving most.
-function moveLids(pose: Pose, skeleton: Skeleton, open: number): void {
-  const close = 1 - Math.min(1, open);
-  const wide = Math.max(0, open - 1) / 0.15;
-  for (const side of ["L", "R"]) {
-    const eye = skeleton.index.get(`ORG-eye.${side}`);
-    if (eye === undefined) continue;
-    const centre = position(pose, eye);
-    const o = eye * POSE_STRIDE;
-    const turn: Quat = [pose[o]!, pose[o + 1]!, pose[o + 2]!, pose[o + 3]!];
-    const [x, y, z] = rotateVector(turn, 0, 0, 1);
-    const [fx, fy, fz] = rotateVector(turn, 1, 0, 0);
-    // The inner corner lags a little when half closed, so it looks content
-    // rather than cross.
-    for (const [lid, part, closed] of [["", 0.9, close], [".001", 1, close], [".002", 0.95, close ** 1.7]] as const) {
-      const shut = part * closed;
-      rotate(pose, skeleton, `lid.T.${side}${lid}`, axisAngle(x, y, z, -0.92 * shut + 0.08 * part * wide), centre);
-      rotate(pose, skeleton, `lid.B.${side}${lid}`, axisAngle(x, y, z, 0.38 * shut - 0.04 * part * wide), centre);
-      // The upper lid meets the lower from just in front of it.
-      shift(pose, skeleton, `lid.T.${side}${lid}`, fx * 0.0008 * shut, fy * 0.0008 * shut, fz * 0.0008 * shut);
-    }
-  }
-}
-
 export function poseModelCat(asset: ModelCatAsset, rig: Rig): ModelCatPose {
   const skeleton = skeletonOf(asset);
   const move = clamp01(rig.moveWeight);
@@ -397,7 +372,7 @@ export function poseModelCat(asset: ModelCatAsset, rig: Rig): ModelCatPose {
   }
   layTail(pose, skeleton, tailShape(rig, sit), 1 + 0.16 * smooth(sit));
 
-  // Breathing, looking about, ear twitches and blinks.
+  // Breathing, looking about and ear twitches; the eyelids are drawn, not posed.
   const breath = Math.sin((rig.timeSec * 2 * Math.PI) / 2.8) * 0.013 * still;
   rotate(pose, skeleton, "spine.002", aboutZ(breath));
   rotate(pose, skeleton, "spine.004", aboutZ(-breath));
@@ -405,7 +380,6 @@ export function poseModelCat(asset: ModelCatAsset, rig: Rig): ModelCatPose {
   rotate(pose, skeleton, "spine.004", aboutY(-0.22 * gaze));
   rotate(pose, skeleton, "spine.006", aboutY(-0.26 * gaze));
   rotate(pose, skeleton, "ear.L", axisAngle(1, 0, 0, -0.35 * rig.twitch));
-  moveLids(pose, skeleton, eyesOpen(rig));
 
   // Startled: a hop with the back arched (the tail goes bolt upright).
   if (rig.startledAgo < 0.7) {

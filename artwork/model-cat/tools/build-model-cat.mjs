@@ -54,7 +54,7 @@ const MESHES = [
   { name: "ears", source: "EarFur_BrowAndBreadAndEarFur_0", color: [0.95, 0.89, 0.88] },
   { name: "whiskers", source: "BrowAndBread_BrowAndBreadAndEarFur_0", color: [0.76, 0.74, 0.72] },
   { name: "tongue", source: "Mouth_Touge_0", sitting: "Mouth.002_Touge_0", texture: "tongue" },
-  // The artist's eyeballs and irises, sitting in the head's eye openings.
+  // The artist's eyeballs and irises, only to measure where the eyes sit.
   { name: "eyeballs", source: "EyeBall_EyeBall_0", sitting: "EyeBall.002_EyeBall_0" },
   { name: "iris", source: "EyeBall_CatIris_0", sitting: "EyeBall.002_CatIris_0" },
 ];
@@ -542,6 +542,228 @@ heads = heads.map((h, j) => {
   return h;
 });
 
+// --- Face -------------------------------------------------------------------
+// The artist's head is a smooth ball. Like a cat's, it gets a brow ridge over
+// each eye, a stop and a nose bridge between them, and rounded whisker pads and
+// a chin under the nose.
+const centreOf = (vertices) => [0, 1, 2].map((k) => (Math.min(...vertices.map((v) => v.p[k])) + Math.max(...vertices.map((v) => v.p[k]))) / 2);
+const eyeAt = centreOf(meshes.find((m) => m.name === "iris").vertices.filter((v) => v.p[2] > 0));
+const noseVertex = meshes[0].vertices.filter((v) => Math.abs(v.p[2]) < 0.006).reduce((a, b) => (b.p[0] > a.p[0] ? b : a));
+const noseTipBefore = noseVertex.p.slice();
+const step = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+// The artist's eyeballs, as spheres [x, y, z, radius], the cat's right (+z)
+// one first.
+const eyeSpheres = [1, -1].map((side) =>
+  fitSphere(meshes.find((m) => m.name === "eyeballs").vertices.filter((v) => Math.sign(v.p[2]) === side).map((v) => v.p)),
+);
+// Least squares: |p|^2 = 2c.p + (r^2 - |c|^2).
+function fitSphere(points) {
+  const a = Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]);
+  for (const p of points) {
+    const row = [2 * p[0], 2 * p[1], 2 * p[2], 1];
+    const square = p[0] ** 2 + p[1] ** 2 + p[2] ** 2;
+    for (let i = 0; i < 4; i += 1) {
+      for (let j = 0; j < 4; j += 1) a[i][j] += row[i] * row[j];
+      a[i][4] += row[i] * square;
+    }
+  }
+  const x = solve(a);
+  return [...x.slice(0, 3), Math.sqrt(x[3] + x[0] ** 2 + x[1] ** 2 + x[2] ** 2)];
+}
+// Solves a square system given with its right-hand side as the last column.
+function solve(a) {
+  const n = a.length;
+  for (let i = 0; i < n; i += 1) {
+    for (let k = i + 1; k < n; k += 1) {
+      const f = a[k][i] / a[i][i];
+      for (let j = i; j <= n; j += 1) a[k][j] -= f * a[i][j];
+    }
+  }
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i -= 1) x[i] = (a[i][n] - x.reduce((s, v, j) => (j > i ? s + a[i][j] * v : s), 0)) / a[i][i];
+  return x;
+}
+const bump = (p, centre, radius) => Math.exp(-p.reduce((s, c, k) => s + ((c - centre[k]) / radius[k]) ** 2, 0));
+// How far a point of the face moves.
+function relief(p) {
+  const [x, y, z] = p;
+  const [eyeX, eyeY, eyeZ] = eyeAt;
+  const [noseX, noseY] = noseTipBefore;
+  let dx = 0;
+  let dy = 0;
+  for (const side of [1, -1]) {
+    const brow = bump(p, [eyeX, eyeY + 0.016, side * eyeZ], [0.022, 0.0065, 0.015]);
+    dx += 0.0032 * brow;
+    dy += 0.0008 * brow;
+  }
+  dx -= 0.0022 * bump(p, [noseX - 0.022, eyeY + 0.002, 0], [0.03, 0.01, 0.008]);
+  const bridge = Math.exp(-((z / 0.0065) ** 2)) * step(noseY + 0.001, noseY + 0.01, y) * (1 - step(eyeY - 0.01, eyeY + 0.004, y));
+  dx += 0.0028 * bridge;
+  for (const side of [1, -1]) dx += 0.0045 * bump(p, [noseX - 0.006, noseY - 0.011, side * 0.012], [0.022, 0.009, 0.0105]);
+  dx -= 0.0014 * bump(p, [noseX, noseY - 0.009, 0], [0.022, 0.006, 0.0028]);
+  dx += 0.002 * bump(p, [noseX - 0.014, noseY - 0.023, 0], [0.022, 0.008, 0.012]);
+  const front = step(eyeX - 0.055, eyeX - 0.025, x);
+  return [dx * front, dy * front, 0];
+}
+for (const name of ["body", "whiskers"]) {
+  for (const v of meshes.find((m) => m.name === name).vertices) {
+    const head = weightOf(v, (j) => headJoints[j]);
+    v.moved = relief(v.p).map((d) => d * head);
+    v.p = v.p.map((c, k) => c + v.moved[k]);
+  }
+}
+// Fresh smooth normals where the face moved, welding vertices split at seams.
+{
+  const body = meshes.find((m) => m.name === "body");
+  const key = (p) => p.map((c) => Math.round(c * 1e5)).join(",");
+  const sums = new Map();
+  for (let t = 0; t < body.indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => body.vertices[body.indices[t + k]]);
+    const u = b.p.map((v, k) => v - a.p[k]);
+    const w = c.p.map((v, k) => v - a.p[k]);
+    let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    if (n.reduce((s, x, k) => s + x * (a.n[k] + b.n[k] + c.n[k]), 0) < 0) n = n.map((x) => -x);
+    for (const v of [a, b, c]) {
+      const id = key(v.p);
+      sums.set(id, (sums.get(id) ?? [0, 0, 0]).map((x, k) => x + n[k]));
+    }
+  }
+  for (const v of body.vertices) {
+    if (Math.hypot(...v.moved) < 2e-4) continue;
+    const n = sums.get(key(v.p));
+    const length = Math.hypot(...n) || 1;
+    v.n = n.map((x) => x / length);
+  }
+}
+// The long brow hairs read as drawn eyebrows; only the muzzle's whiskers stay.
+{
+  const whiskers = meshes.find((m) => m.name === "whiskers");
+  const kept = [];
+  for (let t = 0; t < whiskers.indices.length; t += 3) {
+    const corners = [0, 1, 2].map((k) => whiskers.indices[t + k]);
+    const height = corners.reduce((s, i) => s + whiskers.vertices[i].p[1], 0) / 3;
+    if (height < eyeAt[1] + 0.008) kept.push(...corners);
+  }
+  whiskers.indices = kept;
+}
+
+// The artist's eyes sit in open pockets. Each is closed into a smooth socket for
+// the renderer to paint: a surface fitted to the skin round it, dished a little
+// at the lid margins and bulging with the cornea in the middle, carried by the
+// head.
+const EYE_OUTWARD = (20 * Math.PI) / 180;
+const EYE_APART = 0.025;
+const EYE_RAISE = 0.002;
+// How far the socket surface itself faces outward.
+const EYE_FACING = (22 * Math.PI) / 180;
+// In profile the eyes sat deep behind the face, so they and the skin round them
+// come straight forward, which leaves the front view as it was.
+const EYE_FORWARD = 0.002;
+{
+  const body = meshes.find((m) => m.name === "body");
+  const headBone = names.indexOf("spine.006");
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const reach = (a, b) => Math.hypot(a, b / 0.85);
+  const sockets = [];
+  eyeSpheres.forEach(([cx, cy, , r], side) => {
+    const s = side === 0 ? 1 : -1;
+    const f = [Math.cos(EYE_OUTWARD), 0, s * Math.sin(EYE_OUTWARD)];
+    const u = [-Math.sin(EYE_OUTWARD), 0, s * Math.cos(EYE_OUTWARD)];
+    const centre = [cx + r * Math.cos(EYE_OUTWARD) - 0.001, cy + EYE_RAISE, s * EYE_APART];
+    const local = (p) => {
+      const d = p.map((v, k) => v - centre[k]);
+      return [dot(d, u), d[1], dot(d, f)];
+    };
+    sockets.push({ s, local });
+    // Fit the depth w(a, b) (in cm) to the outward-facing skin round the pocket.
+    const rows = Array.from({ length: 6 }, () => new Array(7).fill(0));
+    const ring = [];
+    for (const [i, v] of body.vertices.entries()) {
+      const [a, b, w] = local(v.p);
+      const rho = reach(a, b);
+      if (rho < 0.0125 || rho > 0.024 || w < -0.015 || w > 0.012) continue;
+      if (dot(v.n, f) / Math.hypot(...v.n) < 0.35) continue;
+      ring.push(i);
+      const row = [1, a * 100, b * 100, (a * 100) ** 2, a * b * 1e4, (b * 100) ** 2];
+      for (let k = 0; k < 6; k += 1) {
+        for (let j = 0; j < 6; j += 1) rows[k][j] += row[k] * row[j];
+        rows[k][6] += row[k] * w;
+      }
+    }
+    const fit = solve(rows);
+    // Turned to look nearly forward, as a cat's eyes do, rather than round the
+    // side of the head: the outer side comes forward and the inner goes back.
+    const lean = -Math.tan(EYE_FACING - EYE_OUTWARD) - fit[1] * 100;
+    const surface = (a, b) => {
+      const [x, y] = [a * 100, b * 100];
+      const q = (a / 0.012) ** 2 + (b / 0.009) ** 2;
+      const cornea = 0.0022 * Math.max(0, 1 - q);
+      const dish = 0.0007 * Math.exp(-(((reach(a, b) - 0.0125) / 0.003) ** 2));
+      return fit[0] + fit[1] * x + fit[2] * y + fit[3] * x * x + fit[4] * x * y + fit[5] * y * y + lean * a + cornea - dish;
+    };
+    const average = (of) => ring.reduce((sum, i) => sum.map((v, k) => v + of(i)[k]), of(ring[0]).map(() => 0)).map((v) => v / ring.length);
+    const ringMorph = average((i) => body.morph[i]);
+    const ringLick = ring.reduce((sum, i) => sum + body.lick[i], 0) / ring.length;
+    body.vertices.forEach((v, i) => {
+      const [a, b, w] = local(v.p);
+      const t = 1 - step(0.0125, 0.019, reach(a, b));
+      if (t <= 0 || w < -0.025 || w > 0.012) return;
+      const depth = w + (surface(a, b) - w) * t;
+      v.p = centre.map((c, k) => c + u[k] * a + (k === 1 ? b : 0) + f[k] * depth);
+      const h = 1e-4;
+      const da = (surface(a + h, b) - surface(a - h, b)) / (2 * h);
+      const db = (surface(a, b + h) - surface(a, b - h)) / (2 * h);
+      const n = f.map((c, k) => c - u[k] * da - (k === 1 ? db : 0));
+      const length = Math.hypot(...n);
+      const old = Math.hypot(...v.n) || 1;
+      v.n = v.n.map((c, k) => (c / old) * (1 - t) + (n[k] / length) * t);
+      const weights = new Map(v.joints.map(([j, share]) => [j, share * (1 - t)]));
+      weights.set(headBone, (weights.get(headBone) ?? 0) + t);
+      const top = [...weights].sort((x, y) => y[1] - x[1]).slice(0, 4);
+      const total = top.reduce((sum, [, share]) => sum + share, 0);
+      v.joints = top.map(([j, share]) => [j, share / total]);
+      body.morph[i] = body.morph[i].map((m, k) => m + (ringMorph[k] - m) * t);
+      body.lick[i] += (ringLick - body.lick[i]) * t;
+      v.eye = Math.max(v.eye ?? 0, t);
+    });
+  });
+  // Full round each eye, fading over the skin beyond; the nose bridge stays.
+  const forward = (p, { s, local }) => {
+    const [a, b, w] = local(p);
+    if (w < -0.025) return 0;
+    return EYE_FORWARD * (1 - step(0.0125, 0.03, reach(a, b))) * step(0.004, 0.012, s * p[2]);
+  };
+  const h = 1e-4;
+  for (const socket of sockets) {
+    for (const v of body.vertices) {
+      const shift = forward(v.p, socket);
+      if (shift === 0) continue;
+      const slope = [0, 1, 2].map((k) => {
+        const at = (d) => forward(v.p.map((c, j) => (j === k ? c + d : c)), socket);
+        return (at(h) - at(-h)) / (2 * h);
+      });
+      // The normal under a shift along x that varies over the skin.
+      const n = v.n.map((c, k) => c - (slope[k] * v.n[0]) / (1 + slope[0]));
+      const length = Math.hypot(...n) || 1;
+      v.n = n.map((c) => c / length);
+      v.p = [v.p[0] + shift, v.p[1], v.p[2]];
+    }
+  }
+  // Triangles closed over the sockets may have come out facing in; wind them as
+  // their normals face, so the renderer shades them as any other skin.
+  for (let t = 0; t < body.indices.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => body.vertices[body.indices[t + k]]);
+    if (![a, b, c].some((v) => v.eye > 0)) continue;
+    const [p, q] = [b, c].map((v) => v.p.map((x, k) => x - a.p[k]));
+    const face = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    if (dot(face, [0, 1, 2].map((k) => a.n[k] + b.n[k] + c.n[k])) >= 0) continue;
+    [body.indices[t + 1], body.indices[t + 2]] = [body.indices[t + 2], body.indices[t + 1]];
+  }
+}
+
 // --- Long fur ---------------------------------------------------------------
 // A Maine Coon coat: how long the fur grows at each vertex, in model units, from
 // where on the body it sits.
@@ -619,7 +841,7 @@ function hairFlow(v) {
 }
 {
   const body = meshes.find((m) => m.name === "body");
-  body.fur = body.vertices.map(coat);
+  body.fur = body.vertices.map((v) => coat(v) * (1 - (v.eye ?? 0)));
   // Vertices split at texture seams share a position, so they share a coat,
   // and a few smoothing passes leave no hard edges between regions.
   const ids = new Map();
@@ -699,59 +921,11 @@ function lynx() {
 }
 meshes.push(lynx());
 
-// Where the renderer paints the face: the nose tip, and each eyeball as a
-// sphere [x, y, z, radius], the cat's right (+z) one first. The irises carry
-// where each point lies on its eye, in iris radii across and up.
-const IRIS_SPREAD = 1.14;
-const noseAt = meshes[0].vertices.filter((v) => Math.abs(v.p[2]) < 0.006).reduce((a, b) => (b.p[0] > a.p[0] ? b : a)).p;
-const eyeSpheres = [1, -1].map((side) => {
-  const of = (name) => meshes.find((m) => m.name === name).vertices.filter((v) => Math.sign(v.p[2]) === side);
-  const iris = of("iris");
-  const centre = [0, 1, 2].map((k) => (Math.min(...iris.map((v) => v.p[k])) + Math.max(...iris.map((v) => v.p[k]))) / 2);
-  const radius = Math.max(...iris.map((v) => Math.hypot(v.p[1] - centre[1], v.p[2] - centre[2])));
-  for (const v of iris) v.uv = [(v.p[2] - centre[2]) / radius, (v.p[1] - centre[1]) / radius];
-  return fitSphere(of("eyeballs").map((v) => v.p));
-});
-// The artist's irises are dishes seen through a clear cornea; lay each on its
-// eyeball instead, just under the lids, a little wider so it fills the opening
-// as a cat's does, with the dark of the ball only in the corners.
-[1, -1].forEach((side, i) => {
-  const [cx, cy, cz, r] = eyeSpheres[i];
-  const of = (name) => meshes.find((m) => m.name === name).vertices.filter((v) => Math.sign(v.p[2]) === side);
-  const iris = of("iris");
-  const middle = [1, 2].map((k) => (Math.min(...iris.map((v) => v.p[k])) + Math.max(...iris.map((v) => v.p[k]))) / 2);
-  for (const v of iris) {
-    const [y, z] = [1, 2].map((k, j) => middle[j] + (v.p[k] - middle[j]) * IRIS_SPREAD);
-    v.p = [cx + Math.sqrt(Math.max(0, (r - 0.0008) ** 2 - (y - cy) ** 2 - (z - cz) ** 2)), y, z];
-    v.n = unit([v.p[0] - cx, y - cy, z - cz]);
-  }
-  for (const v of of("eyeballs")) {
-    const d = [v.p[0] - cx, v.p[1] - cy, v.p[2] - cz];
-    const reach = Math.hypot(...d);
-    if (reach > r - 0.0018) v.p = [cx, cy, cz].map((c, k) => c + (d[k] * (r - 0.0018)) / reach);
-  }
-});
-// Least squares: |p|^2 = 2c.p + (r^2 - |c|^2).
-function fitSphere(points) {
-  const a = Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]);
-  for (const p of points) {
-    const row = [2 * p[0], 2 * p[1], 2 * p[2], 1];
-    const square = p[0] ** 2 + p[1] ** 2 + p[2] ** 2;
-    for (let i = 0; i < 4; i += 1) {
-      for (let j = 0; j < 4; j += 1) a[i][j] += row[i] * row[j];
-      a[i][4] += row[i] * square;
-    }
-  }
-  for (let i = 0; i < 4; i += 1) {
-    for (let k = i + 1; k < 4; k += 1) {
-      const f = a[k][i] / a[i][i];
-      for (let j = i; j < 5; j += 1) a[k][j] -= f * a[i][j];
-    }
-  }
-  const x = [0, 0, 0, 0];
-  for (let i = 3; i >= 0; i -= 1) x[i] = (a[i][4] - x.reduce((s, v, j) => (j > i ? s + a[i][j] * v : s), 0)) / a[i][i];
-  return [...x.slice(0, 3), Math.sqrt(x[3] + x[0] ** 2 + x[1] ** 2 + x[2] ** 2)];
-}
+// Where the renderer puts the face: the nose tip, and the artist's eyeball
+// spheres. The renderer paints the eyes on the closed sockets, so the artist's
+// eye meshes only measure them and are not packed.
+const noseAt = noseVertex.p;
+for (const name of ["eyeballs", "iris"]) meshes.splice(meshes.findIndex((m) => m.name === name), 1);
 for (const m of meshes) {
   m.fur ??= m.vertices.map(() => 0);
   m.flow ??= m.vertices.map(() => [0, 0, 0]);

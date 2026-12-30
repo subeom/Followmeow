@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { EYE_SHAPE, eyeFrames, opening } from "../../src/domain/cat-eyes";
 import { stillRig, type Rig } from "../../src/domain/companion-motion";
 import { paintCompanion } from "../../src/domain/companion-paint";
 import { parseModelCat, useModelCatAsset } from "../../src/domain/model-cat-asset";
@@ -9,7 +10,8 @@ import type { ModelCatJob } from "../../src/domain/paint-model-cat";
 
 const asset = parseModelCat(new Uint8Array(readFileSync("artwork/model-cat/maggie-cat.bin")));
 const body = asset.meshes.find((mesh) => mesh.name === "body")!;
-const strands = growStrands(body, asset.joints, asset.furMax, asset);
+const face = { nose: asset.nose, eyes: eyeFrames(asset.eyes, EYE_SHAPE), shape: EYE_SHAPE };
+const strands = growStrands(body, asset.joints, asset.furMax, face);
 const strand = (s: number) => strands.data.subarray(s * STRAND_FLOATS, (s + 1) * STRAND_FLOATS);
 const vertex = (i: number) => [0, 1, 2].map((k) => (body.position[i * 3 + k]! * body.positionScale) / 32767);
 
@@ -78,9 +80,9 @@ describe("the 3D cat's long coat", () => {
     let near = 0;
     for (let s = 0; s < strands.count; s += 1) {
       const d = strand(s);
-      const eye = Math.min(...asset.eyes.map(([x, y, z, r]) => Math.hypot(d[0]! - x, d[1]! - y, d[2]! - z) - r));
+      const eye = Math.min(...face.eyes.map((frame) => opening([d[0]!, d[1]!, d[2]!], frame, face.shape)));
       const mouth = Math.hypot(d[0]! - nx, d[1]! - (ny - 0.004), d[2]! - nz);
-      if (eye >= 0.0015 && mouth >= 0.006) continue;
+      if (eye >= 0.15 && mouth >= 0.006) continue;
       near += 1;
       expect(d[23]!).toBeLessThan(0.002);
     }

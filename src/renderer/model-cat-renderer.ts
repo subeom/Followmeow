@@ -3,11 +3,11 @@
 //
 // Draws the 3D cat with WebGL2: skinned on the GPU, its long white coat as
 // fine strands rooted all over the skin, grouped into locks and combed the way
-// the hair lies, their tips following the coat's motion; the eyeballs and
-// irises sit in the head's eye openings, and the lid rims, nose and mouth are
-// painted on the skin.
+// the hair lies, their tips following the coat's motion; its almond eyes, nose
+// and mouth are painted on the skin.
 
 import type { ModelCatAsset, ModelMesh } from "../domain/model-cat-asset";
+import { EYE_SHAPE, eyeFrames, IRIS_RADIUS, irisHeight, type EyeFrame } from "../domain/cat-eyes";
 import type { ModelCatJob } from "../domain/paint-model-cat";
 import { GROUND_Y } from "../domain/companion-motion";
 import { growStrands, STRAND_FLOATS, strandsFor, type Strands } from "../domain/model-cat-strands";
@@ -45,9 +45,9 @@ uniform vec3 uTail; // the plume's extra trailing
 uniform mat3 uView;
 uniform vec3 uFrame; // view units per model unit, ground line, depth scale
 uniform float uPuff; // how far the plush coat stands off the skin, by fur length
-uniform vec4 uEyeBall[2]; // the eyeballs in the rest pose: centre and radius
+uniform vec3 uEyeO[2]; // the middle of each eye's opening, in the rest pose
+uniform float uEyeHalf; // half an eye's corner line
 out vec2 vUv;
-out vec3 vPosed;
 out vec3 vNormal;
 out vec3 vTangent; // which way the hair lies, seen
 out vec3 vRest;
@@ -121,7 +121,7 @@ void main() {
   // off at its tip and lying flat round the eyes so the lids stay on them.
   float socket = 1.0;
   for (int side = 0; side < 2; side++) {
-    socket *= smoothstep(0.002, 0.012, distance(vRest, uEyeBall[side].xyz) - uEyeBall[side].w);
+    socket *= smoothstep(1.3, 2.3, distance(vRest, uEyeO[side]) / uEyeHalf);
   }
   float ground = min(posed.y, 0.006);
   posed += normal * (aFur * uFurMax * uPuff * socket * (1.0 + 0.45 * tail) * (1.0 - 0.4 * tip));
@@ -167,7 +167,6 @@ void main() {
     gl_Position = project(view);
     return;
   }
-  vPosed = posed;
   gl_Position = project(uView * posed);
 }`;
 
@@ -187,14 +186,15 @@ uniform sampler2D uTexture;
 uniform vec3 uColor;
 uniform float uStreaks; // combed streaks per model unit across the hair
 uniform float uShade; // the white coat's shading, more when drawn small
-uniform int uKind; // 0 skin, 1 tongue, 2 plain colour, 3 eyeball, 4 iris, 6 strand
+uniform int uKind; // 0 skin, 1 tongue, 2 plain colour, 6 strand
 uniform float uSoft; // 1 drawing the strands' fading outer halves
 uniform vec3 uNose; // the nose tip, in the rest pose
-uniform vec4 uEyeBall[2]; // the eyeballs in the rest pose: centre and radius
-uniform vec3 uEyeAt[2]; // the eyeballs' centres as posed
-uniform mat3 uHead; // the head's turn
-uniform float uEyes; // how open the eyes are
-in vec3 vPosed;
+uniform vec3 uEyeO[2]; // each eye's frame in the rest pose: the middle of its
+uniform vec3 uEyeR[2]; // opening, along its corner line to the outer corner,
+uniform vec3 uEyeT[2]; // up
+uniform vec3 uEyeN[2]; // and forward
+uniform vec4 uLid; // half the corner line, height over width, iris height, open
+uniform vec3 uGaze; // toward the viewer, in the head's rest frame
 out vec4 outColor;
 
 // Upper left, toward the viewer.
@@ -246,66 +246,148 @@ float segment(vec2 p, vec2 a, vec2 b) {
   return length(p - a - ab * clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0));
 }
 
-// The cat's blue eye: a soft limbus, fine radial fibres, lighter round the
-// pupil and below, shaded by the upper lid, a vertical oval pupil and one small
-// soft catchlight. p is in iris radii, across and up. Detail fades as the iris
-// shrinks to a few pixels, keeping a blue glint.
-vec3 iris(vec2 p) {
-  float px = max(length(fwidth(p)) * 0.7, 1e-4);
-  float fine = 1.0 - smoothstep(0.15, 0.6, px);
-  float r = length(p);
-  float a = atan(p.y, p.x);
-  float fibre = noise(vec3(cos(a), sin(a), r * 0.25) * 13.0) - 0.5;
-  vec3 colour = mix(vec3(0.57, 0.75, 0.87), vec3(0.3, 0.52, 0.76), smoothstep(0.25, 0.75, r));
-  colour *= 1.0 + 0.36 * fibre * fine * smoothstep(0.2, 0.5, r);
-  colour = mix(colour, vec3(0.13, 0.22, 0.36), smoothstep(0.76, 1.0, r) * (0.45 + 0.55 * fine));
-  colour *= 1.0 + 0.14 * smoothstep(0.1, -0.7, p.y);
-  colour *= 1.0 - (0.2 + 0.24 * fine) * smoothstep(0.1, 0.8, p.y);
-  // A vertical oval, rounder and wider when startled.
-  float wide = clamp((uEyes - 1.0) * 6.0, 0.0, 1.0);
-  vec2 oval = vec2(0.3 + 0.18 * wide, 0.64 + 0.04 * wide);
-  float pupil = clamp(0.5 - (length(p / oval) - 1.0) * oval.x / px, 0.0, 1.0);
-  colour = mix(colour, vec3(0.03, 0.035, 0.05), pupil * (0.7 + 0.3 * fine));
-  // Seen from afar the eyes read a deeper blue.
-  colour = mix(colour, vec3(0.08, 0.3, 0.74), 0.78 * smoothstep(0.3, 0.8, px));
-  float glint = clamp(0.5 - (length(p - vec2(0.3, 0.32)) - 0.13) / px, 0.0, 1.0);
-  return mix(colour, vec3(0.94, 0.97, 1.0), 0.85 * glint * fine);
+// The upper and lower lid margins at x (-1 inner corner, +1 outer), in
+// half-widths above the corner line, as the eye opens.
+vec2 lids(float x) {
+  float arc = max(0.0, 1.0 - x * x);
+  float height = 2.0 * uLid.y;
+  float top = 0.54 * height * pow(arc, 0.75) * (1.0 - 0.15 * x);
+  float bottom = -0.46 * height * pow(arc, 0.85) * (1.0 + 0.15 * x);
+  float shut = -0.22 * arc;
+  float relaxed = clamp(uLid.w, 0.0, 1.0);
+  float wide = max(0.0, uLid.w - 1.0) * arc;
+  float lift = 0.9 * relaxed * (1.0 - relaxed) * arc;
+  return vec2(mix(shut, top, relaxed) + lift + 0.6 * wide, mix(shut, bottom, min(1.0, 1.35 * relaxed)) + lift - 0.3 * wide);
 }
 
-// The face painted on the skin in the rest pose, so it moves with it: a fine
-// dark rim and a soft socket shade round each eye, a small rose nose with its
-// nostrils, and the mouth below. Only the body's program has it: run for every
-// hair as well, it costs more than the hair itself.
+// Where p lies against an eye's opening: e across and up in half-widths; the
+// result is the distance outside the lid margins, negative inside.
+float opening(vec3 p, int side, out vec2 e) {
+  vec3 d = p - uEyeO[side];
+  e = vec2(dot(d, uEyeR[side]), dot(d, uEyeT[side])) / uLid.x;
+  if (dot(d, uEyeN[side]) < -0.012) return 10.0;
+  float x = clamp(e.x, -1.0, 1.0);
+  vec2 l = lids(x);
+  vec2 slope = clamp((lids(min(x + 0.02, 1.0)) - lids(max(x - 0.02, -1.0))) / 0.04, -1.5, 1.5);
+  vec2 gap = vec2(e.y - l.x, l.y - e.y) / sqrt(1.0 + slope * slope);
+  float outside = max(gap.x, gap.y);
+  float beyond = abs(e.x) - 1.0;
+  return beyond > 0.0 ? max(outside, length(vec2(beyond, e.y - 0.5 * (l.x + l.y)))) : outside;
+}
+
+// The skin round an eye, s outside its opening: the lid's soft shade and
+// crease, a faint margin, a fine dark rim (heavier above), and at the inner
+// corner the tear duct and the line running down toward the nose.
+vec3 margins(vec3 colour, vec2 e, float s, float px) {
+  vec2 l = lids(clamp(e.x, -1.0, 1.0));
+  bool upper = e.y > 0.5 * (l.x + l.y);
+  colour *= 1.0 - 0.09 * (1.0 - smoothstep(0.05, 0.75, s));
+  colour = mix(colour, vec3(0.86, 0.81, 0.83), 0.45 * (1.0 - smoothstep(0.07, 0.22, s)));
+  if (upper) {
+    float crease = 1.0 - smoothstep(0.02, 0.13, abs(s - 0.34));
+    colour *= 1.0 - 0.13 * crease * (1.0 - smoothstep(0.6, 1.05, abs(e.x)));
+  }
+  float rim = upper ? 0.07 : 0.04;
+  colour = mix(colour, vec3(0.27, 0.25, 0.28), (upper ? 0.92 : 0.75) * clamp((rim - s) / px + 0.5, 0.0, 1.0));
+  vec2 duct = (e - vec2(-1.01, -0.06)) / vec2(0.15, 0.09);
+  colour = mix(colour, vec3(0.68, 0.53, 0.56), clamp((1.0 - length(duct)) * 0.11 / px + 0.5, 0.0, 1.0));
+  vec2 from = vec2(-1.1, -0.12);
+  vec2 to = vec2(-1.3, -0.4);
+  float along = clamp(dot(e - from, to - from) / dot(to - from, to - from), 0.0, 1.0);
+  float tear = segment(e, from, to);
+  return mix(colour, vec3(0.44, 0.4, 0.42), 0.45 * (1.0 - 0.75 * along) * clamp((0.03 - tear) / px + 0.5, 0.0, 1.0));
+}
+
+// Inside the opening: a muted blue iris a little behind the cornea, with fine
+// radial fibres and a darker limbus, a vertical oval pupil, the upper lid's
+// shadow and one small soft catchlight. Small, the detail fades and the blue
+// deepens.
+vec3 eyeInside(vec2 e, int side, float px) {
+  vec3 gaze = vec3(dot(uGaze, uEyeR[side]), dot(uGaze, uEyeT[side]), dot(uGaze, uEyeN[side]));
+  vec2 c = (e - vec2(0.0, uLid.z) - gaze.xy / max(gaze.z, 0.45) * 0.18) / ${IRIS_RADIUS.toFixed(3)};
+  // Upright in the head, however the eye slants.
+  vec2 rise = vec2(uEyeR[side].y, uEyeT[side].y);
+  vec2 upright = vec2(c.x * rise.y - c.y * rise.x, dot(c, rise));
+  float pixel = px / ${IRIS_RADIUS.toFixed(3)};
+  float fine = 1.0 - smoothstep(0.08, 0.35, pixel);
+  float r = length(c);
+  float a = atan(c.y, c.x);
+  float fibre = noise(vec3(cos(a), sin(a), r * 0.3) * 14.0) - 0.5;
+  vec3 colour = mix(vec3(0.66, 0.75, 0.8), vec3(0.44, 0.58, 0.72), smoothstep(0.2, 0.68, r));
+  colour = mix(colour, vec3(0.29, 0.42, 0.57), smoothstep(0.66, 0.96, r));
+  colour *= 1.0 + 0.22 * fibre * fine * smoothstep(0.15, 0.4, r);
+  colour = mix(colour, vec3(0.14, 0.18, 0.26), smoothstep(0.86, 1.0, r) * (0.5 + 0.5 * fine));
+  colour = mix(colour, vec3(0.16, 0.17, 0.23), clamp((r - 1.0) / pixel + 0.5, 0.0, 1.0));
+  // A vertical oval, rounder and wider when startled.
+  float wide = clamp((uLid.w - 1.0) * 6.0, 0.0, 1.0);
+  vec2 oval = vec2(0.25 + 0.22 * wide, 0.7);
+  float pupil = clamp(0.5 - (length(upright / oval) - 1.0) * oval.x / (1.6 * pixel), 0.0, 1.0);
+  colour = mix(colour, vec3(0.05, 0.06, 0.085), pupil * (0.75 + 0.25 * fine));
+  colour = mix(colour, vec3(0.16, 0.36, 0.64), 0.7 * smoothstep(0.25, 0.7, pixel));
+  vec2 l = lids(clamp(e.x, -1.0, 1.0));
+  colour *= (1.0 - 0.46 * smoothstep(0.45, 0.0, l.x - e.y)) * (1.0 - 0.12 * smoothstep(0.2, 0.0, e.y - l.y));
+  // The catchlight, from the upper left whichever the eye.
+  float glint = clamp(0.5 - (length(upright - vec2(side == 0 ? 0.28 : -0.28, 0.34)) - 0.1) / (2.5 * pixel), 0.0, 1.0);
+  return mix(colour, vec3(0.9, 0.94, 0.98), 0.75 * glint * fine);
+}
+
+// The muzzle round the nose: soft shade down the sides of the nose bridge and
+// round each whisker pad, and the rows of whisker roots. q is from the nose tip.
+vec3 muzzleDetail(vec3 colour, vec3 q, float px) {
+  if (q.x < -0.035 || abs(q.z) > 0.03 || q.y < -0.025 || q.y > 0.036) return colour;
+  vec2 m = vec2(abs(q.z), q.y);
+  float side = (m.x - 0.0118) / 0.0038;
+  float bridge = exp(-side * side) * smoothstep(0.002, 0.011, m.y) * (1.0 - smoothstep(0.022, 0.034, m.y));
+  vec2 pad = (m - vec2(0.012, -0.011)) / vec2(0.012, 0.0095);
+  float off = (length(pad) - 1.0) / 0.2;
+  float crease = exp(-off * off) * smoothstep(-0.2, 0.6, max(pad.x, -pad.y));
+  colour *= 1.0 - 0.07 * bridge - 0.1 * crease;
+  const vec2 roots[6] = vec2[6](vec2(0.0088, -0.0086), vec2(0.0128, -0.0083), vec2(0.0168, -0.0089),
+                                vec2(0.0106, -0.0117), vec2(0.0148, -0.012), vec2(0.0092, -0.0147));
+  float near = 1.0;
+  for (int i = 0; i < 6; i++) near = min(near, distance(m, roots[i]));
+  float dots = clamp(0.5 - (near - 0.0006) / px, 0.0, 1.0) * (1.0 - smoothstep(0.0006, 0.0014, px));
+  return mix(colour, vec3(0.6, 0.53, 0.55), 0.55 * dots);
+}
+
+// The face painted on the skin in the rest pose, so it moves with it: the eyes
+// on their sockets, a small rose nose with its nostrils, and the mouth below.
+// Only the body's program has it: run for every hair as well, it costs more
+// than the hair itself.
 #ifndef FACE
-vec3 face(vec3 colour) {
+vec3 face(vec3 colour, out float eyed, out vec3 glow) {
+  eyed = 0.0;
+  glow = vec3(0.0);
   return colour;
 }
 #else
-vec3 face(vec3 colour) {
+// glow is the eye's own colour inside the opening, eyed how much it shows.
+vec3 face(vec3 colour, out float eyed, out vec3 glow) {
+  eyed = 0.0;
+  glow = vec3(0.0);
   if (vRest.x < uNose.x - 0.07) return colour;
   float px = max(length(fwidth(vRest)) * 0.7, 1e-5);
   for (int side = 0; side < 2; side++) {
-    vec4 eye = uEyeBall[side];
-    float front = smoothstep(eye.x - 0.003, eye.x + 0.007, vRest.x);
-    if (front <= 0.0) continue;
-    float d = abs(distance(vRest, eye.xyz) - eye.w);
-    colour *= 1.0 - front * (1.0 - smoothstep(0.001, 0.01, d)) * vec3(0.08, 0.1, 0.07);
-    colour = mix(colour, vec3(0.45, 0.31, 0.34), 0.82 * front * stroke(d, max(0.001, 0.2 * px), px));
-  }
-  // Shut, the lids meet in one soft downward curve.
-  float shut = smoothstep(0.7, 0.97, 1.0 - min(uEyes, 1.0));
-  if (shut > 0.0) {
-    vec3 local = transpose(uHead) * (vPosed - uEyeAt[vRest.z > 0.0 ? 0 : 1]);
-    float along = local.z / 0.0108;
-    if (local.x > 0.004 && abs(along) < 1.1 && abs(local.y) < 0.012) {
-      float d = abs(local.y - (0.0038 * along * along - 0.0024));
-      float line = stroke(d, max(0.0008, 0.2 * px), px) * (1.0 - smoothstep(0.85, 1.05, abs(along)));
-      colour = mix(colour, vec3(0.42, 0.29, 0.32), shut * line);
-    }
+    // Skin well away from the eye skips the lid maths.
+    if (distance(vRest, uEyeO[side]) > 3.5 * uLid.x) continue;
+    vec2 e;
+    float s = opening(vRest, side, e);
+    if (s > 1.6) continue;
+    float pixel = px / uLid.x;
+    // White round the eyes, over the skin texture's own eye markings.
+    colour = mix(colour, vec3(0.97, 0.962, 0.962), 1.0 - smoothstep(0.7, 1.5, s));
+    // Turned away, as the far eye is in a side view, it is left unpainted, or a
+    // sliver of it would stick out past the nose.
+    float facing = smoothstep(0.0, 0.12, dot(uGaze, uEyeN[side]));
+    if (s > -pixel) colour = mix(colour, margins(colour, e, max(s, 0.0), pixel), facing);
+    eyed = facing * clamp(0.5 - s / pixel, 0.0, 1.0);
+    if (eyed > 0.0) glow = eyeInside(e, side, pixel);
   }
   vec3 q = vRest - uNose;
-  if (q.x < -0.02 || abs(q.y) > 0.02 || abs(q.z) > 0.02) return colour;
-  vec2 p = vec2(abs(q.z), q.y);
+  colour = muzzleDetail(colour, q, px);
+  if (q.x < -0.025 || abs(q.y) > 0.028 || abs(q.z) > 0.025) return colour;
+  vec2 p = vec2(abs(q.z), q.y) / 0.95;
+  px /= 0.95;
   // A rounded, inverted triangle of leather, a little darker at its edge.
   float down = clamp((0.0032 - p.y) / 0.0085, 0.0, 1.0);
   float width = 0.0064 * (1.0 - pow(down, 1.7)) + 0.0004;
@@ -314,28 +396,21 @@ vec3 face(vec3 colour) {
   float leather = clamp(0.5 - edge / px, 0.0, 1.0);
   vec3 rose = mix(vec3(0.74, 0.48, 0.52), vec3(0.91, 0.69, 0.7), smoothstep(-0.004, 0.003, p.y));
   rose = mix(rose, vec3(0.62, 0.39, 0.43), clamp(0.5 + (edge + 0.0008) / px, 0.0, 1.0));
-  vec2 e = p - vec2(0.0041, 0.0002);
-  e = vec2(e.x * 0.82 - e.y * 0.57, e.x * 0.57 + e.y * 0.82);
-  float nostril = clamp(0.5 - (length(e / vec2(0.0017, 0.0009)) - 1.0) * 0.0009 / px, 0.0, 1.0);
+  vec2 n = p - vec2(0.0041, 0.0002);
+  n = vec2(n.x * 0.82 - n.y * 0.57, n.x * 0.57 + n.y * 0.82);
+  float nostril = clamp(0.5 - (length(n / vec2(0.0017, 0.0009)) - 1.0) * 0.0009 / px, 0.0, 1.0);
   colour = mix(colour, mix(rose, vec3(0.34, 0.17, 0.2), nostril), leather);
   // The line under it, and the two curves of the mouth.
   float mouth = min(segment(p, vec2(0.0, -0.005), vec2(0.0, -0.0094)),
                     min(segment(p, vec2(0.0, -0.0094), vec2(0.0046, -0.0122)),
                         segment(p, vec2(0.0046, -0.0122), vec2(0.009, -0.0112))));
-  return mix(colour, vec3(0.5, 0.35, 0.39), 0.8 * stroke(mouth, max(0.0005, 0.14 * px), px) * (1.0 - leather));
+  return mix(colour, vec3(0.5, 0.35, 0.39), 0.75 * stroke(mouth, max(0.0005, 0.14 * px), px) * (1.0 - leather));
 }
 #endif
 
 void main() {
   vec3 n = normalize(vNormal);
   if (uKind != 6 && !gl_FrontFacing) n = -n;
-  if (uKind == 3 || uKind == 4) {
-    // Eyes: the dark corners of the eyeballs and the irises, lit softly.
-    float wrap = dot(n, KEY) * 0.5 + 0.5;
-    vec3 eye = uKind == 4 ? iris(vUv) * (0.9 + 0.16 * wrap) : vec3(0.36, 0.3, 0.34) * (0.8 + 0.3 * wrap);
-    outColor = vec4(min(eye, 1.0), 1.0);
-    return;
-  }
   vec3 t = vTangent - n * dot(vTangent, n) * 0.8;
   t = dot(t, t) > 1e-8 ? normalize(t) : vec3(0.0, -1.0, 0.0);
   vec4 texel = uKind == 2 ? vec4(uColor, 1.0) : texture(uTexture, vUv);
@@ -359,7 +434,12 @@ void main() {
     flow *= 2.6 / (uStreaks * max(length(flow), 1e-4));
     float streak = (noise((vRest - flow) * uStreaks) + noise(vRest * uStreaks) + noise((vRest + flow) * uStreaks)) / 3.0;
     streak = clamp((streak - 0.5) * 2.2 + 0.5, 0.0, 1.0);
-    color = coat(face(texel.rgb) * (0.95 + 0.07 * streak), n, t, 0.0, rim) * (1.0 - 0.06 * smoothstep(0.1, 0.3, vFur));
+    float eyed;
+    vec3 eye;
+    vec3 skin = face(texel.rgb, eyed, eye);
+    color = coat(skin * (0.95 + 0.07 * streak), n, t, 0.0, rim) * (1.0 - 0.06 * smoothstep(0.1, 0.3, vFur));
+    // The eyes keep their own colour, lit softly.
+    color = mix(color, eye * (0.9 + 0.14 * (dot(n, KEY) * 0.5 + 0.5)), eyed);
   } else if (uKind == 6) {
     // Darker at the root, where the hair above lies over it, lighter at the
     // tip; locks and the grooves between them keep their own tone.
@@ -386,6 +466,7 @@ type Loaded = Readonly<{
   textures: ReadonlyMap<string, WebGLTexture>;
   bones: WebGLTexture;
   joints: number;
+  eyes: readonly [EyeFrame, EyeFrame];
 }>;
 
 // The body paints the face on its skin; everything else uses the plain program.
@@ -447,7 +528,7 @@ export class ModelCatRenderer {
       this.canvas.width = width;
       this.canvas.height = height;
     }
-    const { parts, strands, textures, bones, joints } = this.loaded;
+    const { parts, strands, textures, bones, joints, eyes } = this.loaded;
     const programs = this.programs!;
     gl.viewport(0, 0, width, height);
     gl.clearColor(0, 0, 0, 0);
@@ -463,14 +544,11 @@ export class ModelCatRenderer {
     // Uniform matrices are column-major.
     const v = job.view;
     const view = [v[0]!, v[3]!, v[6]!, v[1]!, v[4]!, v[7]!, v[2]!, v[5]!, v[8]!];
-    // Where the pose carries the eyeballs, and the head's turn with them.
-    const b = job.bones;
-    const [right, left] = ["ORG-eye.R", "ORG-eye.L"].map((name) => asset.joints.indexOf(name) * 12);
-    const centres = [right!, left!].flatMap((joint, side) => {
-      const [x, y, z] = asset.eyes[side]!;
-      return [0, 4, 8].map((row) => b[joint + row]! * x + b[joint + row + 1]! * y + b[joint + row + 2]! * z + b[joint + row + 3]!);
-    });
-    const head = [0, 1, 2].flatMap((column) => [0, 4, 8].map((row) => b[right! + row + column]!));
+    // Toward the viewer (the view's third row), in the head's rest frame.
+    const head = asset.joints.indexOf("spine.006") * 12;
+    const gaze = [0, 1, 2].map((column) =>
+      [0, 1, 2].reduce((sum, row) => sum + job.bones[head + row * 4 + column]! * v[6 + row]!, 0),
+    ) as [number, number, number];
     // Strands a couple of pixels wide at the root, a little wider when small to
     // stay solid; combed streaks a few pixels, at any size.
     const pixels = (MODEL_CAT_SCALE * width) / 30;
@@ -484,10 +562,13 @@ export class ModelCatRenderer {
       gl.uniform1f(this.at("uLick"), job.lick);
       gl.uniform1f(this.at("uFurMax"), asset.furMax);
       gl.uniform3f(this.at("uNose"), ...asset.nose);
-      gl.uniform4fv(this.at("uEyeBall[0]"), asset.eyes.flat());
-      gl.uniform3fv(this.at("uEyeAt[0]"), centres);
-      gl.uniformMatrix3fv(this.at("uHead"), false, head);
-      gl.uniform1f(this.at("uEyes"), job.eyes);
+      gl.uniform3fv(this.at("uEyeO[0]"), eyes.flatMap((eye) => eye.centre));
+      gl.uniform3fv(this.at("uEyeR[0]"), eyes.flatMap((eye) => eye.right));
+      gl.uniform3fv(this.at("uEyeT[0]"), eyes.flatMap((eye) => eye.up));
+      gl.uniform3fv(this.at("uEyeN[0]"), eyes.flatMap((eye) => eye.front));
+      gl.uniform1f(this.at("uEyeHalf"), eyes[0].half);
+      gl.uniform4f(this.at("uLid"), eyes[0].half, EYE_SHAPE.ratio, irisHeight(EYE_SHAPE), job.eyes);
+      gl.uniform3f(this.at("uGaze"), ...gaze);
       gl.uniform3fv(this.at("uTrail[0]"), job.fur.subarray(0, 24));
       gl.uniform3fv(this.at("uTail"), job.fur.subarray(24, 27));
       gl.uniform1f(this.at("uWidth"), (0.9 + 0.3 * job.shade) / pixels);
@@ -520,8 +601,6 @@ export class ModelCatRenderer {
     this.use(programs.body);
     draw("body", 0, "skin");
     this.use(programs.other);
-    draw("eyeballs", 3, null);
-    draw("iris", 4, null);
     draw("ears", 2, null);
     draw("lynx", 2, null);
     draw("tongue", 1, "tongue");
@@ -606,9 +685,11 @@ export class ModelCatRenderer {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     const parts = new Map(asset.meshes.map((mesh) => [mesh.name, upload(gl, mesh)] as const));
     const body = asset.meshes.find((mesh) => mesh.name === "body")!;
-    const strands = uploadStrands(gl, growStrands(body, asset.joints, asset.furMax, asset));
+    const eyes = eyeFrames(asset.eyes, EYE_SHAPE);
+    const face = { nose: asset.nose, eyes, shape: EYE_SHAPE };
+    const strands = uploadStrands(gl, growStrands(body, asset.joints, asset.furMax, face));
     this.asset = asset;
-    this.loaded = { parts, strands, textures, bones, joints };
+    this.loaded = { parts, strands, textures, bones, joints, eyes };
     return true;
   }
 }

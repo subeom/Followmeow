@@ -8,6 +8,7 @@
 // The roots come from a fixed seed, so the coat is the same every time.
 
 import type { ModelCatAsset, ModelMesh } from "./model-cat-asset";
+import { opening, type EyeFrame, type EyeShape } from "./cat-eyes";
 import { seeded, shuffleRecords } from "./strands";
 
 export const STRAND_COUNT = 20000;
@@ -61,23 +62,30 @@ function brushed(joint: string, p: readonly number[], n: readonly number[], fur:
   return Math.min(0.092, fur * mixNumber(body, skull, head));
 }
 
+// The nose tip and the eyes, which hair keeps clear of.
+export type FaceLandmarks = Readonly<{
+  nose: ModelCatAsset["nose"];
+  eyes: readonly EyeFrame[];
+  shape: EyeShape;
+}>;
+
 // No hair over the eyes, the nose leather or the mouth, and only short hair
 // close round them.
-function clearOfFace(p: readonly number[], face: Pick<ModelCatAsset, "nose" | "eyes">): number {
+function clearOfFace(p: readonly number[], face: FaceLandmarks): number {
   let clear = 1;
-  for (const [x, y, z, r] of face.eyes) {
-    clear *= smooth(0.0015, 0.012, Math.hypot(p[0]! - x, p[1]! - y, p[2]! - z) - r);
+  for (const eye of face.eyes) {
+    clear *= smooth(0.15, 1.1, opening(p, eye, face.shape));
   }
   const [x, y, z] = face.nose;
-  const mouth = Math.hypot((p[0]! - x) * 0.6, p[1]! - (y - 0.006), (p[2]! - z) * 0.85);
-  return clear * smooth(0.008, 0.017, mouth);
+  const mouth = Math.hypot((p[0]! - x) * 0.6, p[1]! - (y - 0.008), (p[2]! - z) * 0.8);
+  return clear * smooth(0.011, 0.022, mouth);
 }
 
 export function growStrands(
   body: ModelMesh,
   jointNames: readonly string[],
   furMax: number,
-  face: Pick<ModelCatAsset, "nose" | "eyes">,
+  face: FaceLandmarks,
   count = STRAND_COUNT,
 ): Strands {
   const random = seeded(0x5eed);

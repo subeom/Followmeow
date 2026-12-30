@@ -3,11 +3,12 @@
 
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
+import { EYE_SHAPE, lids } from "../../src/domain/cat-eyes";
 import { rigArtStyle } from "../../src/domain/companion-art";
 import { stillRig, type Rig } from "../../src/domain/companion-motion";
 import { paintCompanion } from "../../src/domain/companion-paint";
 import { parseModelCat, useModelCatAsset } from "../../src/domain/model-cat-asset";
-import { poseModelCat, position, skeletonOf, TAIL } from "../../src/domain/model-cat-pose";
+import { eyesOpen, poseModelCat, position, skeletonOf, TAIL } from "../../src/domain/model-cat-pose";
 import type { ModelCatJob } from "../../src/domain/paint-model-cat";
 
 const asset = parseModelCat(new Uint8Array(readFileSync("artwork/model-cat/maggie-cat.bin")));
@@ -33,12 +34,13 @@ describe("3D model cat", () => {
     expect(joint(sitting(1, 6), raised)[1]).toBeGreaterThan(joint(sitting(1, 1), raised)[1] + 0.15);
   });
 
-  it("closes every part of the lids over the eyes in a blink", () => {
-    const open = stillRig("cat", "idle", 0);
-    const shut = { ...open, blink: 1 };
-    for (const part of ["", ".001", ".002"]) {
-      expect(joint(shut, `lid.T.L${part}`)[1]).toBeLessThan(joint(open, `lid.T.L${part}`)[1] - 0.003);
-      expect(joint(shut, `lid.B.L${part}`)[1]).toBeGreaterThan(joint(open, `lid.B.L${part}`)[1] + 0.003);
+  it("closes the drawn lids over the eyes in a blink", () => {
+    const rig = stillRig("cat", "idle", 0);
+    for (let x = -0.9; x <= 0.9; x += 0.3) {
+      const [top, bottom] = lids(x, EYE_SHAPE, eyesOpen({ ...rig, blink: 1 }));
+      expect(top).toBeCloseTo(bottom);
+      const [openTop, openBottom] = lids(x, EYE_SHAPE, eyesOpen(rig));
+      expect(openTop - openBottom).toBeGreaterThan(0.2);
     }
   });
 
